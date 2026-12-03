@@ -616,6 +616,43 @@
   margin-top: 0.2em;
 }
 
+/* Subtítulos de seção (não fazem parte do texto bíblico: bibleTitles em js/bible.js) */
+.bible-sec {
+  display: block;
+  margin: 1.6em 0 0.4em;
+  font-family: var(--font-body);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--r-text);
+  text-wrap: balance;
+}
+.bible-sec:first-child {
+  margin-top: 0.1em;
+}
+.bible-sec + .bible-sec,
+.bible-sec + .bible-ps-letter {
+  margin-top: 0.3em;
+}
+.bible-reader[data-titulos="nao"] .bible-sec {
+  display: none;
+}
+.bible-tit-toggle {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--c-primary-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.bible-reader[data-theme="escuro"] .bible-tit-toggle {
+  color: var(--r-num);
+}
+
 /* Imagem do versículo (abrirImagemVersiculo em js/bible.js) */
 .versiculo-imagem img {
   display: block;

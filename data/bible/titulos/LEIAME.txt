@@ -1,0 +1,17 @@
+Subtítulos de seção da Bíblia (títulos que guiam a leitura)
+
+Não fazem parte do texto bíblico. Foram traduzidos para o português, para este
+site, a partir dos subtítulos da Berean Standard Bible (BSB), que é de domínio
+público (https://berean.bible/ · arquivo USFM em https://ebible.org/engbsb/,
+baixado em 02/12/2026).
+
+Formato: um arquivo por livro, com o código da Bíblia Livre (JOH.json = João),
+contendo [[capítulo, versículo, "título"], ...]. O título aparece antes do
+versículo indicado. A numeração dos versículos da BSB é a mesma da Bíblia Livre
+(conferido em todos os 3.029 títulos).
+
+Ficaram de fora os subtítulos de segundo nível de Provérbios 22–24 ("Dito 1"
+a "Dito 30") e de Cantares (quem está falando: "A amada", "O amado"...).
+
+Os títulos da ARC, ARA, NVI e de outras versões têm direitos autorais das
+editoras e não foram usados.

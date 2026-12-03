@@ -111,6 +111,7 @@ assets/img/           brasão em vetor (brasao.svg), ícones do app, imagem de c
 data/harpa/           índice da Harpa Cristã (número e título)
 assets/fonts/         Fraunces e Inter (hospedadas aqui, sem Google Fonts)
 data/bible/blivre/    Bíblia Livre: index.json + um arquivo por livro (veja LICENCA.txt)
+data/bible/titulos/   subtítulos de seção por livro, traduzidos da BSB (veja LEIAME.txt)
 vendor/               supabase-js e qrcode-generator em versões fixas (VERSIONS.txt)
 css/
   fonts.css base.css intro.css site.css podcast.css extras.css bible.css ebd.css harpa.css
@@ -313,7 +314,18 @@ e abrem sem internet. Letra, tema escuro e "onde parei" ficam só no navegador d
 
 **Outras versões** (ARC, ARA, NVI, NTLH, BKJ, NAA, NVT, ACF, KJA): têm direitos das editoras, por
 isso não são copiadas — o botão "Outras versões" abre a mesma passagem no Bíblia Online, que as
-publica com autorização.
+publica com autorização. Como a igreja usa a **ARC**, cada capítulo tem um botão direto **"Ler na
+ARC"** ao lado de **"Versão: Bíblia Livre"** (a versão em uso fica sempre à vista).
+
+**Subtítulos de seção** ("No princípio", "A Palavra se fez carne"…): 3.029 títulos em
+`data/bible/titulos/<LIVRO>.json` (`[[capítulo, versículo, "título"], ...]`), traduzidos para o
+site a partir dos subtítulos da **Berean Standard Bible**, que é de domínio público (veja o
+`LEIAME.txt` da pasta). Não fazem parte do texto bíblico, e o rodapé de cada capítulo diz isso. Os
+subtítulos da ARC e de outras versões têm direitos das editoras e **não** podem ser usados. A
+numeração de versículos da BSB é a mesma da Bíblia Livre (conferida em todos). O modo ouvir não lê
+os subtítulos. "Esconder subtítulos", no rodapé do capítulo, fica guardado no navegador
+(`biblePrefs().titulos`). Se o arquivo não carregar, o capítulo abre sem eles (`bibleTitles` em
+`js/bible.js`).
 
 ## Harpa Cristã
 

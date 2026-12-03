@@ -129,6 +129,28 @@ function bibleBook(code) {
   return BIBLE.files.get(code);
 }
 
+/* ---------- Subtítulos de seção ----------
+   /data/bible/titulos/<LIVRO>.json: [[capítulo, versículo, "título"], ...].
+   Não fazem parte do texto bíblico: foram traduzidos para o site a partir dos
+   subtítulos da Berean Standard Bible (domínio público). A numeração dos
+   versículos é a mesma da Bíblia Livre. Se o arquivo não carregar (sem internet,
+   por exemplo), o capítulo abre normalmente, só sem os subtítulos. */
+const BIBLE_TITLES_BASE = "/data/bible/titulos";
+const bibleTitleFiles = new Map();
+
+function bibleTitles(code) {
+  if (!bibleTitleFiles.has(code)) {
+    const p = fetch(`${BIBLE_TITLES_BASE}/${code}.json`)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => {
+        bibleTitleFiles.delete(code);
+        return [];
+      });
+    bibleTitleFiles.set(code, p);
+  }
+  return bibleTitleFiles.get(code);
+}
+
 function findBook(name) {
   const raw = String(name ?? "").trim().toLowerCase().replace(/[\s.]/g, "");
   if (raw === "jó") return BIBLE.byCode.get("JOB");
@@ -219,9 +241,10 @@ async function initBibleView(param) {
     if (!chapterStr) return renderBibleBook(root, book);
     const chapter = Number(chapterStr);
     if (!chapter || chapter > book.chapters) return renderBibleNotFound(root, book);
-    const data = await bibleBook(book.code);
+    const [data, titulos] = await Promise.all([bibleBook(book.code), bibleTitles(book.code)]);
     if (token !== bibleViewToken) return;
-    renderBibleChapter(root, book, chapter, data.chapters[chapter - 1] || [], verses);
+    const doCapitulo = (Array.isArray(titulos) ? titulos : []).filter((t) => t[0] === chapter);
+    renderBibleChapter(root, book, chapter, data.chapters[chapter - 1] || [], verses, doCapitulo);
   } catch (e) {
     console.error("Bíblia:", e);
     if (token !== bibleViewToken) return;
@@ -234,12 +257,19 @@ async function initBibleView(param) {
   }
 }
 
-function bibleCreditHTML() {
+function bibleCreditHTML(comTitulos = false) {
   const idx = BIBLE.index;
   return `<p class="bible-credit">Texto bíblico: <strong>${esc(idx?.name || "Bíblia Livre")}</strong> (${esc(idx?.short || "BLIVRE")}),
     © 2018 Diego Santos, Mario Sérgio e Marco Teles, atualizada a partir da tradução de 1819 de João Ferreira de Almeida.
     Uso livre pela <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">licença CC BY 4.0</a> ·
-    <a href="${esc(idx?.source || "https://ebible.org/porbr2018/")}" target="_blank" rel="noopener">fonte</a>.</p>`;
+    <a href="${esc(idx?.source || "https://ebible.org/porbr2018/")}" target="_blank" rel="noopener">fonte</a>.</p>
+  ${
+    comTitulos
+      ? `<p class="bible-credit">Os subtítulos não fazem parte do texto bíblico: servem para guiar a leitura e foram traduzidos da
+    <a href="https://berean.bible/" target="_blank" rel="noopener">Berean Standard Bible</a> (domínio público).
+    <button class="bible-tit-toggle" type="button" onclick="bibleToggleTitles()">${biblePrefs().titulos === false ? "Mostrar subtítulos" : "Esconder subtítulos"}</button></p>`
+      : ""
+  }`;
 }
 
 function bibleSearchHTML() {
@@ -375,8 +405,11 @@ function neighborChapter(book, chapter, dir) {
   return next ? { book: next, chapter: 1 } : null;
 }
 
-function renderBibleChapter(root, book, chapter, verses, verseSpec) {
+function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []) {
   const prefs = biblePrefs();
+  // versículo → subtítulos que começam nele
+  const tituloPorVerso = new Map();
+  for (const [, v, t] of titulos) tituloPorVerso.set(v, [...(tituloPorVerso.get(v) || []), t]);
   const highlight = parseVerseSpec(verseSpec, verses.length);
   const prev = neighborChapter(book, chapter, -1);
   const next = neighborChapter(book, chapter, 1);
@@ -397,7 +430,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec) {
       : "<span></span>";
 
   root.innerHTML = `
-    <div class="bible-reader" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}" style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
+    <div class="bible-reader" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}"${prefs.titulos === false ? ' data-titulos="nao"' : ""} style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
       <div class="bible-bar">
         <div class="container bible-bar-inner">
           <a class="bible-title-btn" href="/biblia/${book.slug}" aria-label="Escolher outro capítulo de ${esc(book.name)}">${esc(book.name)} ${chapter} ${icon("grid", 15)}</a>
@@ -414,20 +447,22 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec) {
       <article class="container bible-text" data-listen-root data-listen-title="${esc(book.name)} ${chapter}"${next ? ` data-listen-next="/biblia/${next.book.slug}/${next.chapter}"` : ""}>
         <h1 class="bible-chapter-title" data-listen data-listen-text="${esc(book.name)}, capítulo ${chapter}."><span>${esc(book.name)}</span> ${chapter}</h1>
         <div class="bible-ver-row">
-          <span class="bible-ver-current">Bíblia Livre</span>
-          <button class="bible-ver-btn" type="button" onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARC · ARA · NVI · NTLH · BKJ</small></button>
+          <span class="bible-ver-current">Versão: <strong>Bíblia Livre</strong></span>
+          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('arc')" aria-label="Ler ${esc(book.name)} ${chapter} na Almeida Revista e Corrigida (abre o site Bíblia Online)">${icon("external", 15)} Ler na ARC</a>
+          <button class="bible-ver-btn" type="button" onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARA · NVI · NTLH</small></button>
         </div>
         <p class="bible-verses" onclick="toggleVerse(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleVerse(event)}">
           ${verses
             .map((t, i) => {
               if (t == null) return "";
               const { heading, text } = splitVerseHeading(t);
-              return `${heading ? `<span class="bible-ps-letter" role="heading" aria-level="2">${esc(heading)}</span>` : ""}<span class="v${highlight.has(i + 1) ? " hl" : ""}" id="v${i + 1}" data-v="${i + 1}" data-listen role="button" tabindex="0" aria-pressed="false"><sup>${i + 1}</sup>${esc(text)}</span> `;
+              const secoes = (tituloPorVerso.get(i + 1) || []).map((s) => `<span class="bible-sec" role="heading" aria-level="2">${esc(s)}</span>`).join("");
+              return `${secoes}${heading ? `<span class="bible-ps-letter" role="heading" aria-level="2">${esc(heading)}</span>` : ""}<span class="v${highlight.has(i + 1) ? " hl" : ""}" id="v${i + 1}" data-v="${i + 1}" data-listen role="button" tabindex="0" aria-pressed="false"><sup>${i + 1}</sup>${esc(text)}</span> `;
             })
             .join("")}
         </p>
         <nav class="bible-nav" aria-label="Capítulos">${navLink(prev, "prev")}${navLink(next, "next")}</nav>
-        ${bibleCreditHTML()}
+        ${bibleCreditHTML(titulos.length > 0)}
       </article>
       <div class="bible-selection" id="bibleSelection" role="region" aria-label="Versículos selecionados">
         <span class="bible-sel-label" id="bibleSelLabel"></span>
@@ -547,6 +582,20 @@ function bibleTheme() {
   const btn = reader.querySelector('[onclick="bibleTheme()"]');
   btn.setAttribute("aria-pressed", String(p.theme === "escuro"));
   btn.innerHTML = icon(p.theme === "escuro" ? "sun" : "moon", 17);
+}
+
+// Mostra ou esconde os subtítulos de seção (fica guardado neste navegador).
+function bibleToggleTitles() {
+  const p = biblePrefs();
+  p.titulos = p.titulos === false;
+  saveBiblePrefs(p);
+  const reader = document.querySelector(".bible-reader");
+  if (!reader) return;
+  if (p.titulos) delete reader.dataset.titulos;
+  else reader.dataset.titulos = "nao";
+  const btn = reader.querySelector(".bible-tit-toggle");
+  if (btn) btn.textContent = p.titulos ? "Esconder subtítulos" : "Mostrar subtítulos";
+  announce(p.titulos ? "Subtítulos visíveis" : "Subtítulos escondidos");
 }
 
 /* ---------- Seção da página inicial ---------- */
