@@ -878,6 +878,15 @@
 .lib-nums {
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
+/* Regras só para leitura (responsável pela biblioteca) */
+.lib-rules-ro {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+}
 .lib-closed summary {
   cursor: pointer;
   font-weight: 700;

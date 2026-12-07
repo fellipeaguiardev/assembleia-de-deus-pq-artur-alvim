@@ -199,8 +199,66 @@ ${rodape}`,
   };
 }
 
-/* ---------- Resumo da semana (segunda-feira) ---------- */
-export function emailResumo(p, agora = new Date()) {
+/* ---------- Responsável pela biblioteca ----------
+   E-mails dos admins com papel 'biblioteca' (migração 20261207120000). Sem a
+   migração, ou sem responsável cadastrado, devolve [] e tudo continua no resumo geral. */
+export async function lerBibliotecaPara(chave = process.env.ROTINA_TOKEN) {
+  if (!chave) return [];
+  try {
+    const r = await rpc("rotina_biblioteca_para", { p_key: chave });
+    return Array.isArray(r) ? r.filter(Boolean) : [];
+  } catch (e) {
+    if (!e.missing) console.error("rotina: responsáveis da biblioteca:", e.message);
+    return [];
+  }
+}
+
+/* ---------- Biblioteca da semana (segunda-feira, para o responsável) ---------- */
+export function emailBiblioteca(p) {
+  const pb = p.pedidos_biblioteca || [];
+  const la = p.livros_atrasados || [];
+  const lv = p.livros_vencendo || [];
+  const atencao = [];
+  if (pb.length)
+    atencao.push([
+      `<strong>${pb.length} pedido(s) novo(s):</strong><br>${pb.map((x) => `• ${esc(primeiroNome(x.nome))} quer “${esc(x.livro)}”`).join("<br>")}<br><span style="color:${C.soft};">Responda em Biblioteca → Pedidos.</span>`,
+      `${pb.length} pedido(s) novo(s):\n${pb.map((x) => `  - ${primeiroNome(x.nome)} quer "${x.livro}"`).join("\n")}`,
+    ]);
+  if (la.length)
+    atencao.push([
+      `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(x.leitor)}, venceu em ${diaMes(x.vence)}.${linkPequeno(linkWhatsApp(x.telefone, msgAtraso(x)), "Cobrar no WhatsApp")}`).join("<br>")}`,
+      `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${x.leitor}, venceu em ${diaMes(x.vence)}. ${linkWhatsApp(x.telefone, msgAtraso(x))}`).join("\n")}`,
+    ]);
+  let corpo = secao(
+    "Precisa da sua atenção",
+    atencao.length ? caixa("warn", atencao.map(([h]) => h).join("<br><br>")) : caixa("ok", "<strong>Tudo em dia.</strong> Nenhum pedido novo e nenhum livro atrasado."),
+  );
+  corpo += secao(
+    "Vencem esta semana",
+    lv.length
+      ? itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(x.leitor)} · vence ${esc(dataCurta(x.vence))}${linkPequeno(linkWhatsApp(x.telefone, msgLembrete(x)), "Lembrar no WhatsApp")}`))
+      : `<p style="margin:0;font-size:14px;color:${C.soft};">Nenhum empréstimo vence nos próximos 7 dias.</p>`,
+  );
+  corpo += `<p style="margin:18px 0 0;font-size:14px;color:${C.soft};">Para marcar devoluções, emprestar e cadastrar livros: <a href="${SITE_URL}/admin" style="color:${C.primary};">abra o painel</a> e entre com o seu e-mail e senha.</p>`;
+  const rodape = RODAPE_TEXTO("E-mail automático do site, toda segunda de manhã, para quem cuida da biblioteca.");
+  const subtitulo = `Semana de ${diaMes(p.hoje)} a ${diaMes(new Date(dia(p.hoje).getTime() + 6 * DIA_MS).toISOString())}`;
+  const t = [`Biblioteca da semana — ${IGREJA}`, subtitulo, "", "PRECISA DA SUA ATENÇÃO"];
+  t.push(atencao.length ? atencao.map(([, x]) => `- ${x}`).join("\n") : "Tudo em dia. Nenhum pedido novo e nenhum livro atrasado.", "");
+  t.push("VENCEM ESTA SEMANA", lv.length ? lv.map((x) => `- "${x.livro}" com ${x.leitor}, vence ${dataCurta(x.vence)}. ${linkWhatsApp(x.telefone, msgLembrete(x))}`).join("\n") : "Nenhum empréstimo vence nos próximos 7 dias.", "");
+  t.push(`Abrir o painel: ${SITE_URL}/admin`, "", rodape);
+  const n = pb.length + la.length;
+  return {
+    subject: `Biblioteca da semana · ${diaMes(p.hoje)} · ${n ? `${la.length ? `${la.length} atrasado(s)` : ""}${la.length && pb.length ? ", " : ""}${pb.length ? `${pb.length} pedido(s)` : ""}` : "tudo em dia"}`,
+    html: moldura({ titulo: "Biblioteca da semana", subtitulo, corpo, rodape: esc(rodape) }),
+    text: t.join("\n"),
+  };
+}
+
+/* ---------- Resumo da semana (segunda-feira) ----------
+   semBiblioteca: há responsável pela biblioteca, que recebe emailBiblioteca;
+   aqui ficam só uma linha avisando. */
+export function emailResumo(p, agora = new Date(), { semBiblioteca = false } = {}) {
+  if (semBiblioteca) p = { ...p, pedidos_biblioteca: [], livros_atrasados: [], livros_vencendo: [] };
   const atencao = []; // [html, texto]
   const add = (html, texto) => atencao.push([html, texto]);
   const er = p.eventos_rascunho || [];
@@ -236,6 +294,7 @@ export function emailResumo(p, agora = new Date()) {
   );
   if (av.length) corpo += secao("Avisos no ar", itens(av.map((a) => `${esc(a.texto)}${a.ate ? `<span style="color:${C.soft};"> · até ${diaMes(a.ate)}</span>` : ""}`)));
   if (lv.length) corpo += secao("Biblioteca: vencem esta semana", itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(x.leitor)} · vence ${esc(dataCurta(x.vence))}${linkPequeno(linkWhatsApp(x.telefone, msgLembrete(x)), "Lembrar no WhatsApp")}`)));
+  if (semBiblioteca) corpo += secao("Biblioteca", `<p style="margin:0;font-size:14px;color:${C.soft};">Atrasos, vencimentos e pedidos dos livros foram para quem cuida da biblioteca, no e-mail “Biblioteca da semana”.</p>`);
   if (revistas.length || ebd.length) {
     const linhas = revistas.map((r) => {
       const l = ebd.find((x) => x.revista === r);
@@ -257,6 +316,7 @@ export function emailResumo(p, agora = new Date()) {
   t.push(ev.length ? ev.map((e) => `- ${dataCurta(e.data)}${e.hora ? ` ${e.hora}` : ""}: ${e.nome}${e.local ? ` (${e.local})` : ""}`).join("\n") : "Nenhum evento cadastrado para os próximos 7 dias.", "");
   if (av.length) t.push("AVISOS NO AR", av.map((a) => `- ${a.texto}${a.ate ? ` (até ${diaMes(a.ate)})` : ""}`).join("\n"), "");
   if (lv.length) t.push("BIBLIOTECA: VENCEM ESTA SEMANA", lv.map((x) => `- "${x.livro}" com ${x.leitor}, vence ${dataCurta(x.vence)}. ${linkWhatsApp(x.telefone, msgLembrete(x))}`).join("\n"), "");
+  if (semBiblioteca) t.push("BIBLIOTECA", "Atrasos, vencimentos e pedidos dos livros foram para quem cuida da biblioteca.", "");
   if (revistas.length) t.push(`EBD DE DOMINGO (${diaMes(p.domingo)})`, revistas.map((r) => { const l = ebd.find((x) => x.revista === r); return `- ${r}: ${!l ? "lição ainda não cadastrada" : `Lição ${l.numero}: ${l.titulo} (${!l.conteudo ? "sem conteúdo" : l.publicada ? "publicada" : "não publicada"})`}`; }).join("\n"), "");
   t.push(`Abrir o painel: ${SITE_URL}/admin`, "", RODAPE_TEXTO("E-mail automático do site, toda segunda de manhã."));
 

@@ -103,7 +103,7 @@ const LOCAL_READONLY = IS_LOCALHOST && window.APP_CONFIG.SUPABASE_URL === PROD_S
    funções de api/ que mexem em dados ou mandam e-mail. Continuam: o login
    (Supabase Auth), as consultas, as RPCs que só leem e a liberação do painel
    por e-mail (/api/admin-acesso e /api/admin-aprovar). */
-const READ_ONLY_RPCS = ["admin_session_status", "is_site_admin", "library_status"];
+const READ_ONLY_RPCS = ["admin_session_status", "is_site_admin", "is_library_admin", "admin_papel", "library_status"];
 
 function localWriteBlocked(url, method) {
   if (!LOCAL_READONLY || ["GET", "HEAD", "OPTIONS"].includes(String(method || "GET").toUpperCase())) return false;

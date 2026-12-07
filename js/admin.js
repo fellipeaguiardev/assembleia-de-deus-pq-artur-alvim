@@ -69,7 +69,26 @@ let adminLoginMsg = "";
 let adminPollTimer = null;
 let adminPollBusy = false;
 
+/* Papel no painel (supabase/migrations/20261207120000_biblioteca_responsavel.sql):
+   "total" vê tudo; "biblioteca" (o responsável pela biblioteca) só a aba Biblioteca.
+   Esconder as abas é só conforto: quem barra as outras gravações é o banco. */
+let adminPapel = "total";
+
+async function adminLerPapel() {
+  const { data: papel, error } = await supabaseClient.rpc("admin_papel");
+  if (error) {
+    if (error.code !== "PGRST202") console.error("Papel no painel:", error); // PGRST202: banco sem a migração
+    return "total";
+  }
+  return papel === "biblioteca" ? "biblioteca" : "total";
+}
+
+function adminAbas() {
+  return adminPapel === "biblioteca" ? ADMIN_TABS.filter((t) => t.id === "biblioteca") : ADMIN_TABS;
+}
+
 function adminResetAccess() {
+  adminPapel = "total";
   adminAuthed = false;
   adminGate = null;
   adminCheckedAt = 0;
@@ -105,7 +124,11 @@ async function adminCheckAccess({ request = true } = {}) {
     adminAuthed = true;
     adminGate = null;
     stopAdminPoll();
-    if (first) await loadAdminOnlyData();
+    if (first) {
+      adminPapel = await adminLerPapel();
+      if (adminPapel === "biblioteca") adminTab = "biblioteca";
+      else await loadAdminOnlyData();
+    }
     return;
   }
   adminAuthed = false;
@@ -371,7 +394,9 @@ function renderAdmin() {
   const main = el.querySelector(".admin-main");
   const keepScroll = main && main.dataset.tab === adminTab ? main.scrollTop : 0;
 
-  const cur = ADMIN_TABS.find((t) => t.id === adminTab) || ADMIN_TABS[0];
+  const abas = adminAbas();
+  if (!abas.some((t) => t.id === adminTab)) adminTab = abas[0].id;
+  const cur = abas.find((t) => t.id === adminTab) || abas[0];
   el.innerHTML = `
     <div class="admin-shell">
       <aside class="admin-sidebar">
@@ -381,7 +406,7 @@ function renderAdmin() {
         </button>
         <div class="admin-menu-panel" id="adminMenuPanel">
           <nav class="admin-nav" aria-label="Seções do painel">
-            ${ADMIN_TABS.map((t) => `<button type="button" class="admin-nav-item ${adminTab === t.id ? "active" : ""}" ${adminTab === t.id ? 'aria-current="page"' : ""} onclick="setAdminTab('${t.id}')">${icon(t.icon, 16)}<span>${t.label}</span></button>`).join("")}
+            ${abas.map((t) => `<button type="button" class="admin-nav-item ${adminTab === t.id ? "active" : ""}" ${adminTab === t.id ? 'aria-current="page"' : ""} onclick="setAdminTab('${t.id}')">${icon(t.icon, 16)}<span>${t.label}</span></button>`).join("")}
           </nav>
           <div class="admin-sidebar-foot">
             <button class="btn btn-sm btn-sidebar" type="button" onclick="closeAdminPanel()">${icon("arrowBack", 15)} Ver site</button>
@@ -433,7 +458,7 @@ function setupScrollStrip(strip) {
 }
 
 function setAdminTab(id) {
-  adminTab = id;
+  adminTab = adminAbas().some((t) => t.id === id) ? id : adminAbas()[0].id;
   editingPodcastId = null;
   renderAdmin();
 }
@@ -2351,7 +2376,11 @@ async function rotinaAgora(tarefa) {
     const res = await fetch(`/api/rotina/${tarefa}`, { method: "POST", headers: { Authorization: `Bearer ${s?.session?.access_token || ""}` } });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
-    if (tarefa === "resumo") showToast(`Resumo enviado para ${body.para} pessoa(s). Confira a caixa de entrada (e o spam).`, "success");
+    if (tarefa === "resumo")
+      showToast(
+        `Resumo enviado para ${body.para} pessoa(s)${body.biblioteca?.para ? ` e “Biblioteca da semana” para ${body.biblioteca.para} responsável(is)` : ""}${body.biblioteca?.erro ? `; o da biblioteca falhou: ${body.biblioteca.erro}` : ""}. Confira a caixa de entrada (e o spam).`,
+        body.biblioteca?.erro ? "error" : "success",
+      );
     else showToast(body.problemas?.length ? `Alerta de teste enviado: ${body.problemas.length} problema(s) agora.` : "Alerta de teste enviado: nenhum problema agora.", "success");
   } catch (e) {
     console.error("rotina:", e);

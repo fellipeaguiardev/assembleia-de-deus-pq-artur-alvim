@@ -360,7 +360,9 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
   regras da biblioteca (até 2 livros por pessoa, 14 dias, renovação de 7 dias até 2× só sem
   atraso e sem fila, suspensão igual aos dias de atraso), fila de espera, mensagens prontas no
   WhatsApp (lembrete, cobrança, livro disponível), acervo (capa por foto ou busca no Open
-  Library), leitores, regras editáveis e exportação para planilha.
+  Library), leitores, regras editáveis e exportação para planilha. Pode ser cuidado por um
+  **responsável pela biblioteca** que só vê esta aba e recebe o "Biblioteca da semana" (veja
+  "Adicionar ou remover um admin").
 - **Importação**: cole o link da planilha antiga no cartão "Importar da planilha" e o painel lê as
   9 abas direto do Google (título, autor, categoria, sinopse, dono, empréstimos em andamento e
   fila). Pode rodar de novo: exemplares que já existem são pulados. O link da planilha não fica no
@@ -483,6 +485,29 @@ select policyname, cmd, roles, qual, with_check
 select tablename, policyname from pg_policies
  where coalesce(qual, '') || coalesce(with_check, '') ilike '%auth.email%';
 ```
+
+**Responsável pela biblioteca** (papel `biblioteca`, migração
+`supabase/migrations/20261207120000_biblioteca_responsavel.sql`): entra no mesmo `/admin` com e-mail e
+senha próprios, mas **só vê a aba Biblioteca** (livros, empréstimos, devoluções, fila, leitores,
+fotos de capa, "Atualizar agora" da planilha). As regras da biblioteca aparecem só para leitura, porque
+ficam nas configurações gerais do site. Quem barra o resto é o banco: as tabelas da biblioteca e a
+pasta `images/biblioteca/` do Storage usam `is_library_admin()`; todo o resto continua com
+`is_site_admin()`, que agora exige o papel `total`. O "Liberar acesso" dele vai para o **próprio
+e-mail** (não para `ADMIN_APROVADORES`), e toda segunda ele recebe o **"Biblioteca da semana"**.
+Para cadastrar (depois de criar a conta em *Authentication → Users*):
+
+```sql
+insert into public.admins (user_id, papel)
+select id, 'biblioteca' from auth.users
+ where lower(email) = lower('responsavel@exemplo.com') and email_confirmed_at is not null
+on conflict (user_id) do nothing;
+
+-- conferir os papéis
+select u.email, a.papel from public.admins a join auth.users u on u.id = a.user_id order by a.papel, u.email;
+```
+
+Para trocar o responsável, apague a linha dele (`delete` acima) e cadastre o novo. Nunca use
+`'biblioteca'` no seu próprio e-mail: você perderia as outras abas até alguém voltar para `'total'`.
 
 Tirar alguém de `public.admins` não apaga a conta: para impedir também o login, use *Authentication
 → Users → … → Delete user* (ou *Ban*). Quem **recebe** o e-mail de liberação é outra lista: a
@@ -902,6 +927,12 @@ funções), com as peças em `api/_lib/rotina.mjs`:
   - o que estiver nos alertas.
 - **Esta semana na igreja:** eventos dos próximos 7 dias e avisos no ar.
 - **Biblioteca:** livros que vencem na semana, com o link **Lembrar no WhatsApp**.
+
+Com **responsável pela biblioteca** cadastrado (papel `biblioteca`, veja "Adicionar ou remover um
+admin"), pedidos, atrasos e vencimentos saem desse resumo (fica uma linha avisando) e vão num e-mail
+só para ele, **"Biblioteca da semana"** (`emailBiblioteca` em `api/_lib/rotina.mjs`; os e-mails vêm de
+`rotina_biblioteca_para`, com a mesma chave `ROTINA_TOKEN`). Sem responsável, tudo fica como antes.
+O botão "Enviar o resumo agora" manda os dois.
 - **EBD de domingo:** cada revista com a lição publicada, sem conteúdo ou não cadastrada.
 
 **Alertas:**

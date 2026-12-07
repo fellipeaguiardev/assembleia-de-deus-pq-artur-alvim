@@ -886,6 +886,21 @@ async function libDeleteReader(id) {
 /* ---------- Regras ---------- */
 function libViewRules() {
   const L = data.library;
+  // Responsável pela biblioteca (adminPapel "biblioteca"): só vê. As regras ficam
+  // nas configurações gerais do site (tabela settings), que só o admin completo grava.
+  if (typeof adminPapel !== "undefined" && adminPapel === "biblioteca") {
+    const linha = (label, v) => `<li><strong>${esc(label)}:</strong> ${esc(String(v))}</li>`;
+    return `<div class="admin-card">
+      <h3>Regras da biblioteca</h3>
+      <ul class="lib-rules-ro">
+        ${linha("Prazo do empréstimo", `${libNum("loanDays", 14)} dias`)}
+        ${linha("Livros por pessoa", libNum("maxBooks", 2))}
+        ${linha("Renovação", `${libNum("renewDays", 7)} dias, até ${libNum("maxRenewals", 2)} vez(es)`)}
+        ${(L.rules || []).filter((r) => r.t || r.d).map((r) => `<li><strong>${esc(r.t)}${r.t && r.d ? ":" : ""}</strong>${r.d ? ` ${esc(r.d)}` : ""}</li>`).join("")}
+      </ul>
+      <p class="admin-note">Para mudar prazos, números ou o texto das regras, peça a quem administra o site.</p>
+    </div>`;
+  }
   const num = (k, label, min, max) => field(label, `<input type="number" min="${min}" max="${max}" value="${Number(L[k]) || 0}" onchange="libSetRuleNum('${k}', this.value, ${min}, ${max})">`);
   return `<div class="admin-card">
       <h3>Números usados pelo painel</h3>

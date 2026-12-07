@@ -36,7 +36,7 @@ import { timingSafeEqual } from "node:crypto";
 import { syncQuarter, readSyncConfig, quartersToSync, rpc } from "../_lib/fonte.mjs";
 import { origemDeFora } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
-import { lerPainel, registrarRotina, problemas, decidirAlerta, emailResumo, emailAlerta, emailPregacao, enviarEmail, destinatarios } from "../_lib/rotina.mjs";
+import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios } from "../_lib/rotina.mjs";
 
 const TIME_BUDGET_MS = 45000; // a função pode rodar até 60 s (vercel.json)
 
@@ -95,13 +95,28 @@ async function rotinaEbd() {
 }
 
 /* ---------- Resumo da semana ---------- */
+// Com responsável pela biblioteca (admins.papel = 'biblioteca'), os livros vão
+// num e-mail só para ele ("Biblioteca da semana") e saem do resumo geral.
 async function rotinaResumo() {
   const p = await lerPainel();
-  const email = emailResumo(p);
+  const bibliotecaPara = await lerBibliotecaPara();
+  const email = emailResumo(p, new Date(), { semBiblioteca: bibliotecaPara.length > 0 });
   const to = destinatarios();
   await enviarEmail({ to, ...email });
   console.log("resumo: enviado para", to.length, "destinatário(s):", email.subject);
-  return { status: 200, body: { ok: true, assunto: email.subject, para: to.length } };
+  let biblioteca = null;
+  if (bibliotecaPara.length) {
+    const eb = emailBiblioteca(p);
+    try {
+      await enviarEmail({ to: bibliotecaPara, ...eb });
+      console.log("resumo: biblioteca enviada para", bibliotecaPara.length, "responsável(is):", eb.subject);
+      biblioteca = { assunto: eb.subject, para: bibliotecaPara.length };
+    } catch (e) {
+      console.error("resumo: biblioteca não enviada:", e.message);
+      biblioteca = { erro: e.message };
+    }
+  }
+  return { status: 200, body: { ok: true, assunto: email.subject, para: to.length, biblioteca } };
 }
 
 /* ---------- Alertas ---------- */

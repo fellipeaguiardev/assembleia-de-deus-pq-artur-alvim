@@ -133,7 +133,11 @@ export async function POST(request) {
   if (origemDeFora(request)) return json(403, { error: "Origem não permitida." });
   const jwt = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!jwt || jwt.length > 4096) return json(401, { error: "Faça login no painel." });
-  const isAdmin = await rpc("is_site_admin", {}, jwt).catch((e) => (e.status === 401 ? "expirou" : null));
+  // Admin completo ou responsável pela biblioteca (is_library_admin; antes da
+  // migração 20261207120000 essa função não existe e vale is_site_admin).
+  const perguntar = (fn) => rpc(fn, {}, jwt).catch((e) => (e.status === 401 ? "expirou" : e.missing ? "falta" : null));
+  let isAdmin = await perguntar("is_library_admin");
+  if (isAdmin === "falta") isAdmin = await perguntar("is_site_admin");
   if (isAdmin === "expirou") return json(401, { error: "Sessão expirada. Entre de novo no painel." });
   if (isAdmin !== true) return json(403, { error: "Sem permissão. Confirme o acesso ao painel pelo e-mail." });
   const r = await runLibrarySync();

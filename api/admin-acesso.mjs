@@ -9,6 +9,8 @@
 //
 // Quem recebe o e-mail: ADMIN_APROVADORES (e-mails separados por
 // vírgula) ou, se não houver, os mesmos do pedido de oração (NOTIFY_TO).
+// Exceção: o responsável pela biblioteca (admins.papel = 'biblioteca')
+// recebe no próprio e-mail (migração 20261207120000_biblioteca_responsavel).
 // Sem domínio próprio no Resend, ele só entrega para o e-mail da conta
 // Resend — por isso o padrão é esse endereço.
 // ============================================================
@@ -52,8 +54,8 @@ export async function POST(request) {
 
   const key = process.env.ADMIN_ACCESS_TOKEN;
   const apiKey = process.env.RESEND_API_KEY;
-  const to = String(process.env.ADMIN_APROVADORES || process.env.NOTIFY_TO || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!key || !apiKey || !to.length) return json(500, { error: "Liberação por e-mail não configurada." });
+  const aprovadores = String(process.env.ADMIN_APROVADORES || process.env.NOTIFY_TO || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!key || !apiKey) return json(500, { error: "Liberação por e-mail não configurada." });
 
   const token = randomBytes(32).toString("base64url");
   const city = request.headers.get("x-vercel-ip-city");
@@ -77,6 +79,11 @@ export async function POST(request) {
     return json(400, { error: "Pedido recusado." });
   }
   if (r.status === "permitido") return json(200, { status: "permitido" });
+
+  // Responsável pela biblioteca (papel 'biblioteca', só a aba Biblioteca):
+  // libera a própria entrada, pelo próprio e-mail. Admin completo: os aprovadores.
+  const to = r.papel === "biblioteca" && r.email ? [r.email] : aprovadores;
+  if (!to.length) return json(500, { error: "Liberação por e-mail não configurada." });
 
   const email = buildAccessEmail({ email: r.email, info, token, createdAt: new Date().toISOString() });
   const message = {
