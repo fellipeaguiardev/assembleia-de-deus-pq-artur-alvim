@@ -1,8 +1,8 @@
 // ============================================================
 // GET /api/capa-livro/<id do livro>-<versão>.jpg
 // ------------------------------------------------------------
-// Capa de livro que veio da planilha (guardada no banco pela
-// sincronização, api/biblioteca-sync.mjs). Só de livro visível.
+// Capa de livro que veio da antiga planilha da biblioteca (guardada no
+// banco, tabela library_covers; a sincronização foi desligada em 07/12/2026). Só de livro visível.
 // A versão no nome muda quando a capa muda, então pode ficar em cache.
 // O site mostra pelo redutor de imagens da Vercel (vercel.json → images).
 // ============================================================

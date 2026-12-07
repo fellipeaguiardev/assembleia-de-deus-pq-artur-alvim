@@ -83,8 +83,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 O `.gitignore` deixa de fora tudo o que é segredo ou dado da igreja:
 
 - **Chaves e senhas**: ficam só nas variáveis de ambiente da Vercel (`RESEND_API_KEY`, `NOTIFY_TO`,
-  `EBD_SYNC_TOKEN`, `CRON_SECRET`, `ADMIN_ACCESS_TOKEN`, `LIB_SHEET_ID`, `LIB_SYNC_TOKEN`,
-  `LIB_TRIGGER_KEY`, `NEWS_SYNC_TOKEN`, `GEMINI_API_KEY`). A única chave no código é a **publicável** do Supabase, que é
+  `EBD_SYNC_TOKEN`, `CRON_SECRET`, `ADMIN_ACCESS_TOKEN`, `NEWS_SYNC_TOKEN`, `GEMINI_API_KEY`). A única chave no código é a **publicável** do Supabase, que é
   pública por natureza (veja "Segurança").
 - **Cópias de segurança do banco** (`supabase/backups/`), o projeto ligado ao CLI do Supabase
   (`supabase/.temp/`) e os ids do projeto na Vercel (`.vercel/`, `scripts/vercel-projeto.json`).
@@ -343,30 +342,24 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
   visitante lê só o acervo (sem o dono do exemplar nem observações) e a situação pela função
   `library_status()`; nomes e telefones de quem pegou ou pediu ficam só para o admin (RLS).
   Pedidos passam por `library_request()`, que valida, evita repetição e limita abusos.
-- **Planilha → site (automático)**: a equipe continua cadastrando os livros na planilha do Google.
-  `api/biblioteca-sync.mjs` confere a planilha todo dia às 06:30 (Vercel Cron), pelo botão
-  **Atualizar agora** do painel ou pelo link da equipe (`/api/biblioteca-sync?chave=…`, mostrado no
-  painel). Descobre as abas sozinho (aba nova = categoria nova), cadastra os exemplares novos e guarda
-  a capa colada na coluna "Capa" (o Google entrega reduzida, ~25 KB; fica no banco, tabela
-  `library_covers`, servida em `/api/capa-livro/<id>-<versão>.jpg`). Livro novo sem imagem na
-  planilha ganha capa da internet só quando título e autor batem (Open Library; Google Books se houver
-  `GOOGLE_BOOKS_KEY`). Só adiciona: não apaga nem muda o que foi editado no painel; cada livro guarda
-  de qual linha veio (`sheet_key`), então corrigir o título no painel não duplica. Livro apagado no
-  painel volta se ainda estiver na planilha. Banco: `supabase/historico/20261015_biblioteca_planilha.sql`.
-  Variáveis na Vercel: `LIB_SHEET_ID`, `LIB_SYNC_TOKEN`, `LIB_TRIGGER_KEY` (e `CRON_SECRET`).
+- **Tudo pelo painel**: livros, capas, empréstimos, devoluções, fila e leitores são cuidados só no
+  painel. A planilha do Google foi **desligada em 07/12/2026**: saíram a conferência diária
+  (`api/biblioteca-sync.mjs` e o Vercel Cron das 06:30), o botão "Atualizar agora", o link da equipe
+  e a importação da planilha antiga. Livro apagado no painel não volta mais. As capas que vieram da
+  planilha continuam no banco (tabela `library_covers`, servidas em `/api/capa-livro/<id>-<versão>.jpg`).
+  No banco ficaram, sem uso, `library_sync_apply`, `library_set_cover` e `library_books.sheet_key`
+  (`supabase/historico/20261015_biblioteca_planilha.sql`); as variáveis `LIB_SHEET_ID`, `LIB_SYNC_TOKEN`
+  e `LIB_TRIGGER_KEY` podem ser apagadas da Vercel.
 - **Capas leves**: todas as capas passam pelo redutor de imagens da Vercel (`imgThumb`, ~6 KB na
   lista em vez de ~30 KB), com `srcset` para telas comuns e de alta resolução.
 - **Painel → Biblioteca**: resumo (atrasos, vencimentos, pedidos novos), empréstimos com as
   regras da biblioteca (até 2 livros por pessoa, 14 dias, renovação de 7 dias até 2× só sem
   atraso e sem fila, suspensão igual aos dias de atraso), fila de espera, mensagens prontas no
   WhatsApp (lembrete, cobrança, livro disponível), acervo (capa por foto ou busca no Open
-  Library), leitores, regras editáveis e exportação para planilha. Pode ser cuidado por um
+  Library), leitores (excluir leitor apaga o histórico de empréstimos dele; com livro na mão, pede a devolução
+  antes), regras editáveis e exportação para planilha. Pode ser cuidado por um
   **responsável pela biblioteca** que só vê esta aba e recebe o "Biblioteca da semana" (veja
   "Adicionar ou remover um admin").
-- **Importação**: cole o link da planilha antiga no cartão "Importar da planilha" e o painel lê as
-  9 abas direto do Google (título, autor, categoria, sinopse, dono, empréstimos em andamento e
-  fila). Pode rodar de novo: exemplares que já existem são pulados. O link da planilha não fica no
-  código, porque ela tem nomes de quem pegou livros.
 - **Capas**: as capas vieram da coluna "Capa" da planilha (imagem original de cada livro), reduzidas
   e guardadas no Storage do site (`images/biblioteca/capas/<id>.jpg`). Para livros novos, use no
   painel "Foto da capa" (foto tirada no celular, já reduzida) ou "Buscar capa" (Open Library).
@@ -438,8 +431,8 @@ Correções (`supabase/migrations/20261125120000_seguranca_limites_auditoria.sql
 
 **Ficaram para depois (baixo risco):**
 - tirar `'unsafe-inline'` da CSP, o que exige trocar os `onclick` do código por `addEventListener`;
-- a chave `LIB_TRIGGER_KEY` vai no link "Atualizar agora" da planilha; se a planilha for
-  compartilhada com muita gente, troque o valor na Vercel.
+- ~~a chave `LIB_TRIGGER_KEY` vai no link "Atualizar agora" da planilha~~: resolvido em 07/12/2026,
+  a planilha da biblioteca foi desligada e o link não existe mais.
 
 **Conferir no painel do Supabase:**
 - *Authentication → Allow new users to sign up* desligado;
@@ -489,7 +482,7 @@ select tablename, policyname from pg_policies
 **Responsável pela biblioteca** (papel `biblioteca`, migração
 `supabase/migrations/20261207120000_biblioteca_responsavel.sql`): entra no mesmo `/admin` com e-mail e
 senha próprios, mas **só vê a aba Biblioteca** (livros, empréstimos, devoluções, fila, leitores,
-fotos de capa, "Atualizar agora" da planilha). As regras da biblioteca aparecem só para leitura, porque
+fotos de capa). As regras da biblioteca aparecem só para leitura, porque
 ficam nas configurações gerais do site. Quem barra o resto é o banco: as tabelas da biblioteca e a
 pasta `images/biblioteca/` do Storage usam `is_library_admin()`; todo o resto continua com
 `is_site_admin()`, que agora exige o papel `total`. O "Liberar acesso" dele vai para o **próprio
@@ -523,8 +516,7 @@ update private.admin_access
 ```
 
 - `vercel.json` define CSP (scripts, estilos e fontes só do próprio site; conexões com o Supabase e,
-  só para o painel no navegador, `docs.google.com` (importar a planilha antiga da biblioteca),
-  `openlibrary.org` ("Buscar capa") e `anchor.fm` (importar o podcast); iframes só de
+  só para o painel no navegador, `openlibrary.org` ("Buscar capa") e `anchor.fm` (importar o podcast); iframes só de
   YouTube/Spotify/Google Maps), HSTS, anti-clickjacking e outros. Nada usa o Google Fonts: um nome de
   fonte diferente de Fraunces/Inter no painel usa a fonte do aparelho.
 - Bibliotecas ficam em `vendor/` (sem CDN externa). O QR Code do PIX é gerado no
@@ -937,7 +929,7 @@ O botão "Enviar o resumo agora" manda os dois.
 
 **Alertas:**
 
-- uma rotina (EBD, biblioteca pela planilha, notícias da sede) **falhou 2 vezes seguidas** ou não
+- uma rotina (EBD, notícias da sede, programa da pregação) **falhou 2 vezes seguidas** ou não
   roda há mais de 2 dias (cada uma anota como foi com `registrarRotina`);
 - **nenhum vídeo novo do YouTube há 4 dias**;
 - de quinta a sábado: **lição de domingo** não cadastrada, sem conteúdo ou não publicada.

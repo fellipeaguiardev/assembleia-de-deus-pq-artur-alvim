@@ -1,6 +1,6 @@
 // ============================================================
 // Resumo semanal e alertas por e-mail — peças usadas por api/rotina/[tarefa].mjs
-// (e pelas rotinas que anotam como foram: EBD, biblioteca, notícias da sede).
+// (e pelas rotinas que anotam como foram: EBD, notícias da sede, pregação).
 // ------------------------------------------------------------
 // - lerPainel(): pede ao banco tudo o que entra no e-mail (rotina_painel,
 //   protegida pela chave ROTINA_TOKEN, que nunca sai da Vercel).
@@ -70,7 +70,7 @@ const msgAtraso = (x) => `${oi(x.leitor)} O prazo do livro “${x.livro}” venc
 const msgLembrete = (x) => `${oi(x.leitor)} Passando para lembrar que o livro “${x.livro}” vence em ${diaMes(x.vence)}. Você pode devolver no culto ou pedir renovação, se não houver fila. Deus abençoe!`;
 
 /* ---------- O que merece alerta ---------- */
-const ROTINAS = { ebd: "Importação das lições da EBD", biblioteca: "Atualização da biblioteca pela planilha", noticias: "Busca das notícias da sede", pregacao: "Programa da pregação no podcast (computador)" };
+const ROTINAS = { ebd: "Importação das lições da EBD", noticias: "Busca das notícias da sede", pregacao: "Programa da pregação no podcast (computador)" };
 const VIDEO_PARADO_DIAS = 4; // a igreja transmite várias vezes por semana
 const ROTINA_SUMIDA_H = 50; // rotinas diárias: mais de 2 dias sem rodar
 // O programa da pregação roda num computador que pode ficar desligado uns dias.

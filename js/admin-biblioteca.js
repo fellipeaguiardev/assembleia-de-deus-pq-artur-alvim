@@ -28,26 +28,9 @@ const libAdmin = {
   returning: null, // id do empréstimo sendo devolvido
   addQueue: null,
   covers: null, // resultados da busca de capa
-  importing: false,
-  importMsg: "",
   saving: false,
 };
 
-// Abas da planilha usada até aqui (aba → categoria). O link da planilha não
-// fica no código (ela tem nomes de quem pegou livros): na importação, quem
-// administra cola o link. A leitura é feita pelo endereço de exportação do
-// Google, direto do navegador de quem administra.
-const LIB_SHEET_TABS = [
-  ["954202693", "Teologia Sistemática"],
-  ["1591574927", "Teologia Bíblica"],
-  ["33228892", "Teologia Exegética"],
-  ["1063897307", "Teologia Prática"],
-  ["1710770784", "Teologia Histórica"],
-  ["298780643", "História Geral"],
-  ["1307237096", "Literatura e Ficção"],
-  ["638676174", "Filosofia"],
-  ["1020164895", "Literatura de Autoajuda"],
-];
 const LIB_OPEN = ["novo", "fila", "avisado"];
 const LIB_REQ_STATUS = {
   novo: { label: "Novo pedido", cls: "st-review" },
@@ -252,8 +235,6 @@ function libViewResumo() {
       ${kpi(late.length, "em atraso", late.length ? "bad" : "")}
       ${kpi(fresh.length, "pedidos novos", fresh.length ? "warn" : "")}
     </div>
-    ${libSheetSyncCardHTML()}
-    ${!libAdmin.books.length ? libImportCardHTML() : ""}
     <div class="admin-card">
       <div class="lib-card-head"><h3>Novo empréstimo</h3><button class="btn btn-primary btn-sm" type="button" onclick="libStartLend()">${icon("book", 14)} Emprestar um livro</button></div>
       <p class="admin-note">Prazo de ${libNum("loanDays", 14)} dias · até ${libNum("maxBooks", 2)} livros por pessoa · renovação de ${libNum("renewDays", 7)} dias (até ${libNum("maxRenewals", 2)}×). Os números ficam em “Regras”.</p>
@@ -736,7 +717,7 @@ async function libDeleteBook(id) {
   const b = libBook(id);
   if (!b) return;
   if (libOpenLoan(id)) return showToast("Este livro está emprestado. Registre a devolução antes de excluir.", "error");
-  if (!confirm(`Excluir “${b.title}” do acervo? O histórico de empréstimos deste livro também será apagado.\n\nSe ele ainda estiver na planilha, volta na próxima atualização: apague também da planilha. Se for só para tirar do site, desmarque “Mostrar no site”.`)) return;
+  if (!confirm(`Excluir “${b.title}” do acervo? O histórico de empréstimos deste livro também será apagado.\n\nSe for só para tirar do site, desmarque “Mostrar no site”.`)) return;
   const ok = await dbWrite(db("library_books").delete().eq("id", id), "Livro excluído");
   if (!ok) return;
   libAdmin.books = libAdmin.books.filter((x) => x.id !== id);
@@ -829,7 +810,7 @@ function libViewReaders() {
       </div>
       ${field("Observações", `<input type="text" value="${esc(e.notes)}" maxlength="1000" oninput="libAdmin.editingReader.notes=this.value">`, true)}
       <div class="lib-form-actions sticky-actions"><button class="btn btn-primary" type="button" onclick="libSaveReader()">Salvar</button>
-      ${e.id && !hist.length ? `<button class="btn btn-ghost lib-danger" type="button" onclick="libDeleteReader('${e.id}')">Excluir</button>` : ""}</div>
+      ${e.id ? `<button class="btn btn-ghost lib-danger" type="button" onclick="libDeleteReader('${e.id}')">Excluir leitor</button>` : ""}</div>
       ${hist.length ? `<h3 class="mt-12">Histórico</h3>${hist.map((l) => `<div class="admin-list-item lib-row"><div class="meta">${libBookLine(libBook(l.book_id))}<span class="lib-sub">${libDayMonth(l.loaned_on)}${l.returned_on ? ` → ${libDayMonth(l.returned_on)}` : ""}</span>${libDueChip(l)}</div></div>`).join("")}` : ""}
     </div>`;
   }
@@ -874,8 +855,21 @@ async function libSaveReader() {
   renderAdmin();
 }
 
+// O banco não deixa apagar leitor com empréstimo registrado (library_loans →
+// on delete restrict): com livro na mão, pede a devolução antes; só com
+// histórico, apaga o histórico dele junto (depois de confirmar).
 async function libDeleteReader(id) {
-  if (!confirm("Excluir este leitor?")) return;
+  const r = libReader(id);
+  const nome = r?.name || "este leitor";
+  const open = libReaderOpen(id);
+  if (open.length) return showToast(`${libFirstName(nome)} ainda está com ${open.length} livro(s). Registre a devolução antes de excluir.`, "error");
+  const hist = libAdmin.loans.filter((l) => l.reader_id === id);
+  if (!confirm(hist.length ? `Excluir ${nome}? O histórico de ${hist.length} empréstimo(s) dele(a) também será apagado.` : `Excluir ${nome}?`)) return;
+  if (hist.length) {
+    const okHist = await dbWrite(db("library_loans").delete().eq("reader_id", id).not("returned_on", "is", null), "");
+    if (!okHist) return;
+    libAdmin.loans = libAdmin.loans.filter((l) => l.reader_id !== id);
+  }
   const ok = await dbWrite(db("library_readers").delete().eq("id", id), "Leitor excluído");
   if (!ok) return;
   libAdmin.readers = libAdmin.readers.filter((r) => r.id !== id);
@@ -934,9 +928,7 @@ function libViewRules() {
     <div class="admin-card">
       <h3>Planilha</h3>
       <p class="admin-note">Exporte o acervo e os empréstimos para abrir no Excel ou no Google Planilhas.</p>
-      <div class="lib-form-actions"><button class="btn btn-ghost btn-sm" type="button" onclick="libExportCSV('acervo')">Exportar acervo</button><button class="btn btn-ghost btn-sm" type="button" onclick="libExportCSV('emprestimos')">Exportar empréstimos</button>
-      <button class="btn btn-ghost btn-sm" type="button" onclick="libImportSheet()" ${libAdmin.importing ? "disabled" : ""}>Importar da planilha antiga (só livros que faltam)</button></div>
-      ${libAdmin.importMsg ? `<p class="admin-note">${esc(libAdmin.importMsg)}</p>` : ""}
+      <div class="lib-form-actions"><button class="btn btn-ghost btn-sm" type="button" onclick="libExportCSV('acervo')">Exportar acervo</button><button class="btn btn-ghost btn-sm" type="button" onclick="libExportCSV('emprestimos')">Exportar empréstimos</button></div>
     </div>`;
 }
 
@@ -965,7 +957,7 @@ function libRuleMove(i, dir) {
   persist({ rerenderAdmin: true });
 }
 
-/* ---------- Planilha: exportar e importar ---------- */
+/* ---------- Planilha: exportar (para abrir no Excel ou no Google Planilhas) ---------- */
 function libExportCSV(kind) {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   let rows;
@@ -992,198 +984,4 @@ function libExportCSV(kind) {
     URL.revokeObjectURL(a.href);
     a.remove();
   }, 500);
-}
-
-function libParseCSV(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else quoted = false;
-      } else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
-
-// "27/09/26" ou "27/09/2026" → "2026-09-27"
-function libBRDate(v) {
-  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(String(v || "").trim());
-  if (!m) return "";
-  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  const iso = `${y}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
-  return parseISODate(iso) ? iso : "";
-}
-
-/* ---------- Planilha → site (api/biblioteca-sync.mjs) ----------
-   A equipe continua cadastrando na planilha; o site confere sozinho todo dia
-   e traz os livros novos com a capa colada na coluna "Capa". */
-function libSheetSyncCardHTML() {
-  const s = libAdmin.sync || {};
-  const r = s.result;
-  const msg = s.error
-    ? `<p class="admin-note admin-warn" role="alert">${esc(s.error)}</p>`
-    : r
-      ? `<p class="admin-note admin-ok" role="status">${r.novos.length ? `${r.novos.length} ${r.novos.length === 1 ? "livro novo" : "livros novos"}: ${esc(r.novos.slice(0, 5).join(", "))}${r.novos.length > 5 ? "…" : ""}.` : "Nenhum livro novo na planilha."}${r.capasPlanilha + r.capasInternet ? ` ${r.capasPlanilha + r.capasInternet} capa(s) adicionada(s)${r.capasInternet ? ` (${r.capasInternet} da internet — confira a edição)` : ""}.` : ""}${r.semCapa.length ? ` Sem capa: ${esc(r.semCapa.join(", "))}.` : ""}${r.pendentes ? ` Faltam ${r.pendentes} capa(s): atualize de novo.` : ""}</p>`
-      : "";
-  return `<div class="admin-card lib-sync">
-    <div class="lib-card-head"><h3>${icon("book", 16)} Planilha da biblioteca</h3>
-      <button class="btn btn-primary btn-sm ${s.busy ? "loading" : ""}" type="button" onclick="libSyncNow()" ${s.busy ? "disabled" : ""}>Atualizar agora</button></div>
-    <p class="admin-note">Continue cadastrando os livros na planilha. O site confere sozinho todo dia às 6h30 e traz os livros novos, com a capa colada na coluna “Capa” (sem capa na planilha, tenta achar na internet).</p>
-    ${msg}
-    ${
-      s.link
-        ? `<div class="field"><label for="libTeamLink">Link para a equipe atualizar sem entrar no painel</label>
-           <div class="lib-link-row"><input id="libTeamLink" type="text" readonly value="${esc(s.link)}" onclick="this.select()"><button class="btn btn-ghost btn-sm" type="button" onclick="copyText(document.getElementById('libTeamLink').value).then(() => showToast('Link copiado', 'success'))">Copiar</button></div>
-           <p class="admin-muted">Quem tiver este link só consegue mandar o site conferir a planilha. Mande para quem cuida da biblioteca.</p></div>`
-        : ""
-    }
-  </div>`;
-}
-
-async function libSyncNow() {
-  const s = (libAdmin.sync = { ...(libAdmin.sync || {}), busy: true, error: "" });
-  renderAdmin();
-  try {
-    if (!(await adminEnsureAccess())) throw new Error("Confirme o acesso ao painel pelo e-mail e tente de novo.");
-    const { data: sess } = await supabaseClient.auth.getSession();
-    const res = await fetch("/api/biblioteca-sync", { method: "POST", headers: { Authorization: `Bearer ${sess?.session?.access_token || ""}` } });
-    const body = await res.json().catch(() => ({}));
-    if (body.linkEquipe) s.link = body.linkEquipe;
-    if (!res.ok || !body.ok) throw new Error(body.error || `Erro ${res.status}`);
-    s.result = body;
-    if (body.novos.length || body.capasPlanilha || body.capasInternet) {
-      showToast(body.novos.length ? `${body.novos.length} livro(s) novo(s) da planilha` : "Capas atualizadas", "success");
-      await loadLibAdmin();
-    } else showToast("Tudo em dia com a planilha.");
-  } catch (e) {
-    s.error = e.message || String(e);
-  } finally {
-    s.busy = false;
-    if (adminTab === "biblioteca") renderAdmin();
-  }
-}
-
-function libImportCardHTML() {
-  return `<div class="admin-card lib-import">
-    <h3>Trazer os livros da planilha</h3>
-    <p class="admin-note">Importa as ${LIB_SHEET_TABS.length} abas da planilha da biblioteca (título, autor, categoria, sinopse e dono), os empréstimos em andamento e a fila de espera. Pode tocar de novo sem medo: livros que já existem são pulados.</p>
-    <div class="field"><label for="libSheetUrl">Link da planilha (Google Planilhas)</label><input type="url" id="libSheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…"></div>
-    <button class="btn btn-primary" type="button" onclick="libImportSheet()" ${libAdmin.importing ? "disabled" : ""}>${libAdmin.importing ? "Importando…" : "Importar da planilha"}</button>
-    ${libAdmin.importMsg ? `<p class="admin-note">${esc(libAdmin.importMsg)}</p>` : ""}
-  </div>`;
-}
-
-// "https://docs.google.com/spreadsheets/d/<ID>/edit…" → "<ID>"
-const libSheetId = (link) => (/\/spreadsheets\/d\/([\w-]{20,})/.exec(String(link || "")) || [])[1] || "";
-
-async function libImportSheet() {
-  if (libAdmin.importing) return;
-  const link = document.getElementById("libSheetUrl")?.value || prompt("Cole o link da planilha da biblioteca (Google Planilhas):") || "";
-  const sheetId = libSheetId(link);
-  if (!sheetId) return showToast("Cole o link da planilha do Google (docs.google.com/spreadsheets/…).", "error");
-  libAdmin.importing = true;
-  libAdmin.importMsg = "Lendo a planilha…";
-  renderAdmin();
-  // Mesmo livro pode ter mais de um exemplar (ex.: dois donos). Conta os
-  // exemplares que já existem por título + autor + dono e só traz os que faltam.
-  const key = (t, a, o) => normalizeText(`${t}|${a}|${o}`);
-  const have = new Map();
-  libAdmin.books.forEach((b) => have.set(key(b.title, b.author, b.owner), (have.get(key(b.title, b.author, b.owner)) || 0) + 1));
-  const seen = new Map();
-  const pending = [];
-  try {
-    for (const [gid, category] of LIB_SHEET_TABS) {
-      const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&gid=${gid}`);
-      if (!res.ok) throw new Error(`aba ${category}: HTTP ${res.status}`);
-      const [head, ...rows] = libParseCSV(await res.text());
-      const col = (name) => head.findIndex((h) => normalizeText(h) === normalizeText(name));
-      const c = { t: col("Título"), a: col("Autor"), cover: col("Capa"), s: col("Sinopse"), o: col("Proprietário do Livro"), lo: col("Data do Empréstimo"), du: col("Data de Devolução"), who: col("Emprestado para"), rn: col("Nº de Renovações"), q: col("Nomes Fila de Espera"), st: col("Situação") };
-      if (c.t < 0) throw new Error(`aba ${category}: coluna “Título” não encontrada`);
-      for (const r of rows) {
-        const get = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
-        const title = get(c.t);
-        if (!title) continue;
-        const author = get(c.a);
-        const k = key(title, author, get(c.o));
-        seen.set(k, (seen.get(k) || 0) + 1);
-        if (seen.get(k) <= (have.get(k) || 0)) continue;
-        const who = get(c.who);
-        const cover = safeUrl(get(c.cover));
-        pending.push({
-          row: { title: title.slice(0, 300), author: author.slice(0, 200), category, synopsis: get(c.s).slice(0, 8000), cover_url: cover.startsWith("https://") ? cover : "", owner: get(c.o).slice(0, 120), visible: true },
-          loan: who && /emprest/i.test(get(c.st)) ? { who, loaned: libBRDate(get(c.lo)), due: libBRDate(get(c.du)), renewals: Math.min(20, Math.max(0, parseInt(get(c.rn), 10) || 0)) } : null,
-          queue: get(c.q).split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length >= 2),
-        });
-      }
-    }
-    if (!pending.length) {
-      libAdmin.importMsg = "Nada novo: todos os livros da planilha já estão no acervo.";
-      return;
-    }
-    libAdmin.importMsg = `Gravando ${pending.length} livros…`;
-    renderAdmin();
-    const inserted = [];
-    for (let i = 0; i < pending.length; i += 100) {
-      const { data: rows, error } = await db("library_books").insert(pending.slice(i, i + 100).map((p) => p.row)).select();
-      if (error) throw error;
-      inserted.push(...rows);
-    }
-    let loans = 0;
-    let queued = 0;
-    for (const [i, p] of pending.entries()) {
-      const book = inserted[i]; // o insert devolve na mesma ordem
-      if (!book) continue;
-      if (p.loan) {
-        let reader = libFindReader(p.loan.who, "");
-        if (!reader) {
-          const { data: r, error } = await db("library_readers").insert({ name: p.loan.who.slice(0, 120) }).select().single();
-          if (error) throw error;
-          reader = r;
-          libAdmin.readers.push(r);
-        }
-        const loaned = p.loan.loaned || spToday();
-        const due = p.loan.due && p.loan.due >= loaned ? p.loan.due : isoAddDays(loaned, libNum("loanDays", 14));
-        const { error } = await db("library_loans").insert({ book_id: book.id, reader_id: reader.id, loaned_on: loaned, due_on: due, renewals: p.loan.renewals });
-        if (error) throw error;
-        loans++;
-      }
-      if (p.queue.length) {
-        const { error } = await db("library_requests").insert(p.queue.map((name) => ({ book_id: book.id, kind: "fila", name: name.slice(0, 120), status: "fila", source: "planilha" })));
-        if (error) throw error;
-        queued += p.queue.length;
-      }
-    }
-    libAdmin.importMsg = `Pronto: ${inserted.length} livros, ${loans} empréstimos em andamento e ${queued} ${queued === 1 ? "pessoa" : "pessoas"} na fila importados.`;
-    showToast("Planilha importada!", "success");
-    await loadLibAdmin();
-  } catch (e) {
-    console.error("Importação:", e);
-    libAdmin.importMsg = `A importação parou: ${e.message || e}. Toque de novo para continuar (o que já entrou é pulado).`;
-    showToast("A importação não terminou.", "error");
-  } finally {
-    libAdmin.importing = false;
-    if (adminTab === "biblioteca") renderAdmin();
-  }
 }
