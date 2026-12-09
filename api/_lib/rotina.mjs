@@ -144,7 +144,29 @@ export function emailPregacao(p) {
   const trecho = `Trecho: ${hms(p.inicio)} até ${hms(p.fim)} da live.`;
   const rodape = RODAPE_TEXTO("Aviso automático do programa da pregação.");
   let assunto, titulo, subtitulo, blocos, texto;
-  if (p.status === "pronta") {
+  if (p.status === "pronta" && p.episodio_status === "Rascunho") {
+    // Episódio novo (migração 20261209120000): fica em rascunho até a equipe conferir.
+    const semPregador = !p.pregador;
+    const ouvir = /^https:\/\//.test(p.episodio_audio || "") ? p.episodio_audio : "";
+    assunto = `Pregação pronta para conferir: ${p.episodio_titulo || live}`;
+    titulo = "Confira a pregação antes de publicar";
+    subtitulo = live;
+    blocos = [
+      caixa("ok", `O áudio ficou pronto e está <strong>em rascunho</strong> no podcast: ninguém ouve no site ainda.<br>Episódio: <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(p.inicio), "Conferir o início")}${linkPequeno(p.fim != null ? yt(p.fim - 15) : "", "Conferir o fim")}`),
+      semPregador ? caixa("aviso", `O Gemini não identificou o <strong>pregador</strong>. Digite o nome ${esc(ondeCorrigir)}`) : "",
+      `<p style="margin:12px 0 0;font-size:14px;color:${C.soft};">Ouça o começo e o fim do áudio. Se estiver certo, ${esc(ondeCorrigir.replace(/\.$/, ""))}, toque em <strong>“Publicar no podcast”</strong>. Se o início ou o fim estiverem errados, corrija os tempos e toque em “Salvar”: o computador gera o áudio de novo.</p>`,
+      `<p style="margin:14px 0 0;">${ouvir ? `${botao(ouvir, "Ouvir o áudio")} &nbsp; ` : ""}${botao(painel, "Conferir e publicar", C.navy)}</p>`,
+    ];
+    texto = `O áudio ficou pronto e está EM RASCUNHO no podcast (ninguém ouve no site ainda).
+Episódio: "${p.episodio_titulo || ""}".
+${trecho}
+Conferir o início no YouTube: ${yt(p.inicio)}
+${semPregador ? `
+O Gemini não identificou o pregador. Digite o nome ${ondeCorrigir}
+` : ""}
+Ouça o começo e o fim. Se estiver certo, ${ondeCorrigir.replace(/\.$/, "")}, toque em "Publicar no podcast". Se o início ou o fim estiverem errados, corrija os tempos e toque em "Salvar": o computador gera o áudio de novo.
+${ouvir ? `Ouvir o áudio: ${ouvir}\n` : ""}Painel: ${painel}`;
+  } else if (p.status === "pronta") {
     const semPregador = !p.pregador;
     assunto = `Pregação no podcast: ${p.episodio_titulo || live}`;
     titulo = "Pregação publicada no podcast";

@@ -355,8 +355,9 @@ async function rodada() {
       const { arquivo, mb } = await gerarAudio(cfg, ffmpeg, p);
       const url = await enviarEPublicar(cfg, p, arquivo);
       fs.rmSync(arquivo, { force: true });
-      log(`  → publicado no podcast (${mb.toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s): ${url}`);
-      resumo.push(`${p.video_id}: publicado`);
+      // Episódio novo fica em rascunho até a equipe conferir e publicar (migração 20261209120000).
+      log(`  → áudio no podcast, em rascunho até a equipe publicar (${mb.toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s): ${url}`);
+      resumo.push(`${p.video_id}: áudio pronto`);
       await avisar(cfg, p.video_id);
     } catch (e) {
       log(`  → falhou: ${e.message}`);

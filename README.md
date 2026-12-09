@@ -781,7 +781,15 @@ pelo cartaz"** mostra o que vai mudar e só troca depois da confirmação.
 ## Pregação em áudio no podcast (programa no computador + Gemini)
 
 Depois de cada live, o **áudio da pregação** vai sozinho para o podcast do site, sem ninguém da mídia
-precisar fazer nada. São três partes:
+precisar cortar nada. **Desde 09/12/2026 o episódio novo entra em rascunho** (ninguém ouve no site):
+o e-mail "Confira a pregação antes de publicar" traz o link do áudio, e a equipe confere o começo e o
+fim e toca em **"Publicar no podcast"** (painel → Vídeos, na live; ou muda para Publicado em Podcast).
+Se o tempo estiver errado, corrige e toca em "Salvar": o áudio é gerado de novo e o episódio continua
+em rascunho. Áudio gerado de novo para um episódio **já publicado** troca o áudio e ele continua
+publicado. Banco: `supabase/migrations/20261209120000_pregacao_rascunho.sql` (`pregacao_publicar`
+cria em `Rascunho`; `pregacao_ler` devolve `episodio_status` e `episodio_audio` para o e-mail). Antes
+dessa migração, o episódio sai publicado como antes e o e-mail continua "Pregação publicada no
+podcast". São três partes:
 
 1. **Programa no computador** (`scripts/pregacao/rodar.mjs`). O Agendador de Tarefas do Windows roda
    ele de hora em hora, sem abrir janela. A cada rodada ele:

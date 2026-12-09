@@ -1220,9 +1220,12 @@ function pregacaoHTML(v, i) {
   const d = novo ? { inicio: novo.inicio, fim: novo.fim, pregador: novo.pregador, tema: novo.tema, texto: novo.texto_biblico } : row || {};
   const yt = (seg) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${Math.max(0, seg)}s`;
   let situacao = "";
+  // Áudio pronto, mas o episódio ainda em rascunho: a equipe confere e publica.
+  const epDaLinha = row?.episodio && (data.podcasts || []).find((p) => String(p.id) === String(row.episodio));
+  const emRascunho = row?.status === "pronta" && epDaLinha && !isPublished(epDaLinha);
   if (row) {
-    const [ic, cls, txt] = PREG_SITUACAO[row.status] || ["mic", "", row.status];
-    const ep = row.episodio && (data.podcasts || []).find((p) => String(p.id) === String(row.episodio));
+    const [ic, cls, txt] = emRascunho ? ["clock", "admin-warn", "Áudio pronto, em rascunho: ninguém ouve no site ainda. Ouça o começo e o fim e, se estiver certo, toque em “Publicar no podcast”."] : PREG_SITUACAO[row.status] || ["mic", "", row.status];
+    const ep = epDaLinha;
     const extra =
       row.status === "erro"
         ? ` Tentativa ${row.tentativas} de 3: ${esc(row.detalhe || "?")}${row.tentativas >= 3 ? " Toque em “Gerar o áudio” para tentar de novo." : " O computador tenta de novo na próxima rodada."}`
@@ -1249,7 +1252,8 @@ function pregacaoHTML(v, i) {
       </div>
       ${conferir ? `<p class="field-hint pregacao-res">${conferir}</p>` : ""}
       <div class="item-actions">
-        <button class="btn btn-primary btn-sm" type="button" onclick="salvarPregacao(${i})">${esc(rotulo)}</button>
+        ${emRascunho ? `<button class="btn btn-primary btn-sm" type="button" onclick="publicarPregacao(${i})">${icon("check", 14)} Publicar no podcast</button>` : ""}
+        <button class="btn ${emRascunho ? "btn-ghost" : "btn-primary"} btn-sm" type="button" onclick="salvarPregacao(${i})">${esc(rotulo)}</button>
         ${row && !["ignorar", "arquivada"].includes(row.status) ? `<button class="btn btn-ghost btn-sm" type="button" onclick="naoPublicarPregacao(${i})">Não publicar</button>` : ""}
       </div>
     </div>`;
@@ -1293,6 +1297,21 @@ async function salvarPregacao(i) {
     if (ep) data.podcasts = data.podcasts.map((x) => (String(x.id) === String(ep.id) ? mapPodcast(ep) : x));
   }
   showToast(status === "fila" ? "Pronto! O computador gera o áudio na próxima rodada (de hora em hora)." : "Salvo! O episódio do podcast foi atualizado.", "success");
+  renderAdmin();
+}
+
+// Publica o episódio que o programa deixou em rascunho (depois de conferir o áudio).
+async function publicarPregacao(i) {
+  const v = data.videos[i];
+  const row = v?.youtube_id && pregRows?.[v.youtube_id];
+  const ep = row?.episodio && (data.podcasts || []).find((p) => String(p.id) === String(row.episodio));
+  if (!ep) return;
+  const campo = (k) => document.getElementById(`preg-${k}-${i}`)?.value.trim();
+  const mudou = [["pregador", row.pregador], ["tema", row.tema], ["texto", row.texto], ["ini", row.inicio == null ? "" : hmsDe(row.inicio)], ["fim", row.fim == null ? "" : hmsDe(row.fim)]].some(([k, antes]) => campo(k) != null && campo(k) !== String(antes || ""));
+  if (mudou) return showToast("Você mudou algum campo: toque em “Salvar” antes de publicar.", "error");
+  if (!row.pregador && !confirm("Ainda falta o nome do pregador. Publicar assim mesmo?")) return;
+  if (!(await dbWrite(db("podcasts").update({ status: "Publicado" }).eq("id", ep.id), "Publicado no podcast!", "Não foi possível publicar."))) return;
+  ep.status = "Publicado";
   renderAdmin();
 }
 
@@ -1354,8 +1373,8 @@ function tabVideos() {
     <div class="admin-card admin-sync-note">
       ${icon("headphones", 20)}
       <p><strong>Pregação em áudio no podcast.</strong> Um programa no computador da equipe confere o canal de hora em hora. Mais ou menos 1 hora depois de cada live,
-      o Gemini acha a pregação e o áudio dela vai sozinho para o podcast do site (você recebe um e-mail). Quando o Gemini não souber o pregador ou errar o horário,
-      corrija na live abaixo e toque em “Salvar” ou “Gerar o áudio”. Cada pregação fica 3 meses no podcast; depois sai sozinha e o áudio é apagado (para não lotar o espaço do site).
+      o Gemini acha a pregação e o áudio dela vai para o podcast <strong>em rascunho</strong> (você recebe um e-mail). Ouça o começo e o fim e, se estiver certo,
+      toque em “Publicar no podcast” na live abaixo. Quando o Gemini não souber o pregador ou errar o horário, corrija e toque em “Salvar” ou “Gerar o áudio”. Cada pregação fica 3 meses no podcast; depois sai sozinha e o áudio é apagado (para não lotar o espaço do site).
       ${pregSemTabela ? `<br><strong class="text-warn">Falta rodar no Supabase o arquivo supabase/migrations/20261123120000_pregacao_audio.sql.</strong>` : ""}</p>
     </div>
     ${
