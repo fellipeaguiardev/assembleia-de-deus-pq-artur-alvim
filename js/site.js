@@ -631,9 +631,9 @@ function nextHighlightHTML() {
   <div class="next-wrap container">
     <article class="next-card" data-reveal>
       <div class="next-date" aria-hidden="true">
-        <span class="weekday">${esc(n.date.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""))}</span>
-        <span class="day">${n.date.getDate()}</span>
-        <span class="month">${esc(n.date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""))}</span>
+        <span class="weekday">${esc(spFormata(n.date, { weekday: "short" }).replace(".", ""))}</span>
+        <span class="day">${esc(spFormata(n.date, { day: "numeric" }))}</span>
+        <span class="month">${esc(spFormata(n.date, { month: "short" }).replace(".", ""))}</span>
       </div>
       <div class="next-body">
         <span class="eyebrow">${isEvent ? "Próximo evento" : "Próximo culto"}</span>

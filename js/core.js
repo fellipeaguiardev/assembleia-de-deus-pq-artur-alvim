@@ -376,7 +376,7 @@ function activeAnnouncements() {
 }
 
 function upcomingEvents() {
-  const today = localISO();
+  const today = SITE_SHARED.spToday(); // "hoje" em Brasília, não no fuso do aparelho (AUD-37)
   return (data.events || [])
     .filter((e) => e.active !== false && e.date && e.date >= today)
     .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
@@ -487,36 +487,64 @@ function serviceLines(d) {
   return lines;
 }
 
+/* ---------- Horário de Brasília (AUD-37) ----------
+   Os horários dos cultos e eventos são de Brasília. Quem abre o site em outro
+   fuso (Lisboa, Manaus…) precisa ver o mesmo "Hoje · 19:00" e o mesmo "Acontecendo
+   agora" que quem está em São Paulo. O Brasil não tem horário de verão desde 2019. */
+const SP_FUSO = "America/Sao_Paulo";
+const spISO = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: SP_FUSO }).format(date);
+const spInstante = (iso, hhmm) => new Date(`${iso}T${hhmm}:00-03:00`);
+const somaDiasISO = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const diaSemanaISO = (iso) => new Date(iso + "T12:00:00Z").getUTCDay();
+// "19:00", "19h", "19h30" → "19:00"/"19:30"; texto sem horário → null
+function horaMinuto(t) {
+  const m = String(t || "").trim().match(/^(\d{1,2})(?:[:h](\d{2}))?/i);
+  if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return null;
+  return `${m[1].padStart(2, "0")}:${m[2] || "00"}`;
+}
+// Data e hora de Brasília como texto (para o cartão), em qualquer fuso do aparelho.
+const spFormata = (date, opts) => date.toLocaleDateString("pt-BR", { timeZone: SP_FUSO, ...opts });
+
 // Próximo horário de culto, calculado a partir da programação semanal.
 function nextScheduledService(now = new Date()) {
   let best = null;
+  const hoje = spISO(now);
   for (const d of data.services || []) {
     const wd = weekdayIndex(d.day);
     if (wd < 0) continue;
     for (const it of d.items || []) {
-      const [hh, mm] = String(it.time || "").split(":").map(Number);
-      if (!Number.isFinite(hh)) continue;
-      const date = new Date(now);
-      date.setHours(hh, mm || 0, 0, 0);
-      let add = (wd - now.getDay() + 7) % 7;
+      const hm = horaMinuto(it.time);
+      if (!hm) continue;
+      let add = (wd - diaSemanaISO(hoje) + 7) % 7;
       // Considera o culto "atual" até 90 min depois do início.
-      if (add === 0 && date.getTime() + 90 * 60000 < now.getTime()) add = 7;
-      date.setDate(date.getDate() + add);
-      const name = serviceNameOn(it, date);
-      if (!best || date < best.date) best = { date, name, baseName: it.name, monthly: name !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, date) };
+      if (add === 0 && spInstante(hoje, hm).getTime() + 90 * 60000 < now.getTime()) add = 7;
+      const dia = somaDiasISO(hoje, add);
+      const date = spInstante(dia, hm);
+      const civil = new Date(dia + "T12:00:00"); // só para "que semana do mês é" (dia do calendário)
+      const name = serviceNameOn(it, civil);
+      if (!best || date < best.date) best = { date, name, baseName: it.name, monthly: name !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
     }
   }
   return best;
 }
 
+// Evento com horário que começou há mais de 90 min já não é o "próximo" (AUD-36).
+function eventoInstante(ev) {
+  return spInstante(ev.date, horaMinuto(ev.time) || "23:59");
+}
+function eventoAcabou(ev, now = Date.now()) {
+  return !!horaMinuto(ev.time) && now - eventoInstante(ev).getTime() > 90 * 60000;
+}
+
 // O que mostrar no card "Próximo culto": o que acontecer primeiro,
 // um evento cadastrado ou o próximo culto da programação.
 function nextHighlight() {
-  const ev = upcomingEvents()[0];
+  const ev = upcomingEvents().find((e) => !eventoAcabou(e));
   const svc = nextScheduledService();
-  const evDate = ev ? parseISODate(ev.date + "T" + (ev.time || "23:59") + ":00") : null;
+  const evDate = ev ? eventoInstante(ev) : null;
   if (ev && (!svc || evDate <= svc.date)) {
-    return { kind: "event", date: evDate, title: ev.name, time: ev.time, location: ev.location, ev };
+    // Sem "local", mostra o endereço (AUD-96)
+    return { kind: "event", date: evDate, title: ev.name, time: ev.time, location: ev.location || ev.address, ev };
   }
   if (svc) {
     return {
@@ -535,14 +563,11 @@ function nextHighlight() {
 }
 
 function relativeDayLabel(date) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  const diff = Math.round((d - today) / 86400000);
-  if (diff === 0) return "Hoje";
-  if (diff === 1) return "Amanhã";
-  return d.toLocaleDateString("pt-BR", { weekday: "long" });
+  const hoje = SITE_SHARED.spToday();
+  const dia = spISO(date);
+  if (dia === hoje) return "Hoje";
+  if (dia === somaDiasISO(hoje, 1)) return "Amanhã";
+  return spFormata(date, { weekday: "long" });
 }
 
 /* ============================================================
