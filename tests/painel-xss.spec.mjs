@@ -15,7 +15,9 @@ test.beforeEach(async ({ page }) => {
 
 test("AUD-51: nome do dia na aba Cultos não executa código", async ({ page }) => {
   await page.goto("/admin");
-  await page.waitForFunction(() => typeof setAdminTab === "function" && typeof renderAdmin === "function");
+  // O painel só abre depois do último arquivo (admin-podcast.js): antes disso, abas como a da
+  // biblioteca ainda não existem.
+  await page.waitForFunction(() => typeof setAdminTab === "function" && document.getElementById("adminRoot")?.classList.contains("open"));
   await page.evaluate((dia) => {
     adminAuthed = true;
     adminEnsureAccess = async () => true;

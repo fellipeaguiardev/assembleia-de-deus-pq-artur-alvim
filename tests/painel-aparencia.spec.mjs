@@ -9,7 +9,9 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route(/supabase\.co\//, (r) => (["GET", "HEAD", "OPTIONS"].includes(r.request().method()) ? r.continue() : r.abort()));
   await page.goto("/admin");
-  await page.waitForFunction(() => typeof setAdminTab === "function" && typeof renderAdmin === "function");
+  // O painel só abre depois do último arquivo (admin-podcast.js): antes disso, abas como a da
+  // biblioteca ainda não existem.
+  await page.waitForFunction(() => typeof setAdminTab === "function" && document.getElementById("adminRoot")?.classList.contains("open"));
   await page.evaluate(() => {
     adminAuthed = true;
     adminEnsureAccess = async () => false; // nada é salvo no banco
