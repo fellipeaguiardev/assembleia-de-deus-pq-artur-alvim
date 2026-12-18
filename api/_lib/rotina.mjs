@@ -384,6 +384,12 @@ export function decidirAlerta(lista, ultimo, agora = new Date()) {
   return sig !== antes || velho ? { enviar: true, resolvido: false, sig } : { enviar: false, sig };
 }
 
+// Erro que pode voltar ao painel: os nossos ("Falta RESEND_API_KEY na Vercel."). O que vem
+// de dentro do banco ou de outro serviço (rpc: "fn: HTTP 400 {...}", falha de rede) fica só
+// no log da Vercel (AUD-64).
+export const mensagemSegura = (e, padrao = "Falhou. Veja os logs da Vercel.") =>
+  e?.status && e.message && !/HTTP \d{3}|[{}]/.test(e.message) ? e.message : padrao;
+
 /* ---------- Envio pelo Resend ---------- */
 export async function enviarEmail({ to, subject, html, text }, { apiKey = process.env.RESEND_API_KEY, fetchImpl = fetch } = {}) {
   if (!apiKey) throw Object.assign(new Error("Falta RESEND_API_KEY na Vercel."), { status: 500 });
@@ -394,6 +400,9 @@ export async function enviarEmail({ to, subject, html, text }, { apiKey = proces
     body: JSON.stringify({ from: REMETENTE, to, subject, html, text, headers: { "X-Entity-Ref-ID": `rotina-${Date.now()}` } }),
     signal: AbortSignal.timeout(10000),
   });
-  if (!res.ok) throw Object.assign(new Error(`O Resend recusou o e-mail (${res.status}): ${(await res.text()).slice(0, 200)}`), { status: 502 });
+  if (!res.ok) {
+    console.error("Resend recusou:", res.status, (await res.text()).slice(0, 300)); // detalhe só no log (AUD-64)
+    throw Object.assign(new Error(`O Resend recusou o e-mail (${res.status}). Detalhes nos logs da Vercel.`), { status: 502 });
+  }
   return true;
 }

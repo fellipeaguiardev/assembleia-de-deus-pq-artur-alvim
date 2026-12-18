@@ -24,3 +24,26 @@ test("as rotinas diárias continuam avisando quando param", () => {
   const l = problemas({ rotinas: { ebd: { ok: true, falhas: 0, em: ha(60) } } }, agora);
   assert.deepEqual(l.map((x) => x.chave), ["rotina-ebd-parada"]);
 });
+
+test("AUD-64: erro de dentro do banco ou de outro serviço não volta ao painel", async () => {
+  const { mensagemSegura } = await import("../../api/_lib/rotina.mjs");
+  const deFora = Object.assign(new Error('rotina_painel: HTTP 400 {"message":"relation private.rotina_status does not exist"}'), { status: 400 });
+  assert.equal(mensagemSegura(deFora), "Falhou. Veja os logs da Vercel.");
+  assert.equal(mensagemSegura(new TypeError("fetch failed")), "Falhou. Veja os logs da Vercel.");
+  const nosso = Object.assign(new Error("Falta RESEND_API_KEY na Vercel."), { status: 500 });
+  assert.equal(mensagemSegura(nosso), "Falta RESEND_API_KEY na Vercel.");
+});
+
+test("AUD-64: recusa do Resend não traz o texto dele", async () => {
+  const { enviarEmail } = await import("../../api/_lib/rotina.mjs");
+  const erroOriginal = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(
+      enviarEmail({ to: ["a@exemplo.invalid"], subject: "x", html: "x", text: "x" }, { apiKey: "re_teste", fetchImpl: async () => new Response('{"message":"segredo interno"}', { status: 422 }) }),
+      (e) => e.status === 502 && !e.message.includes("segredo") && /\(422\)/.test(e.message),
+    );
+  } finally {
+    console.error = erroOriginal;
+  }
+});

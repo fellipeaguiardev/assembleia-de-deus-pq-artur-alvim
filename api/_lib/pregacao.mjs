@@ -155,7 +155,7 @@ export async function acharPregacao({ videoId, chave, modelos, fetchImpl = fetch
       // depois da live, enquanto o YouTube ainda processa a gravação (mensagem no fim).
       if (res.status === 403) continue fora;
       if (res.status === 400) {
-        ultimo = new ErroPregacao(502, `O Gemini não respondeu (${res.status}): ${msg.slice(0, 140)}`);
+        ultimo = new ErroPregacao(502, `O Gemini não respondeu (${res.status}). Detalhes nos logs da Vercel.`); // texto do Gemini só no log acima (AUD-64)
         continue; // tenta a próxima forma de mandar o vídeo
       }
       if (res.status === 429) {
@@ -163,7 +163,7 @@ export async function acharPregacao({ videoId, chave, modelos, fetchImpl = fetch
         break;
       }
       if (res.status !== 200) {
-        ultimo = new ErroPregacao(502, `O Gemini não respondeu (${res.status}): ${msg.slice(0, 140)}`);
+        ultimo = new ErroPregacao(502, `O Gemini não respondeu (${res.status}). Detalhes nos logs da Vercel.`); // texto do Gemini só no log acima (AUD-64)
         break;
       }
       const saida = (j?.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");

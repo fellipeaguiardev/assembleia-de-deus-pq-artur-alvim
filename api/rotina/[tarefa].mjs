@@ -36,9 +36,9 @@ import { timingSafeEqual } from "node:crypto";
 import { syncQuarter, readSyncConfig, quartersToSync, rpc } from "../_lib/fonte.mjs";
 import { origemDeFora } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
-import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios } from "../_lib/rotina.mjs";
+import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura } from "../_lib/rotina.mjs";
 
-const TIME_BUDGET_MS = 45000; // a função pode rodar até 60 s (vercel.json)
+const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até 300 s no vercel.json, por causa da pregação)
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const sameSecret = (a, b) => {
@@ -168,8 +168,9 @@ async function pregacaoDoPrograma(request, chave) {
     }
     return json(400, { error: "Ação desconhecida." });
   } catch (e) {
-    if (!(e instanceof ErroPregacao)) console.error("pregacao (programa):", e.message);
-    return json(e.status || 500, { error: e.message || "Falhou." });
+    if (e instanceof ErroPregacao) return json(e.status, { error: e.message });
+    console.error("pregacao (programa):", e.message);
+    return json(e.status && e.status < 500 ? e.status : 500, { error: mensagemSegura(e) });
   }
 }
 
@@ -181,7 +182,7 @@ async function rodar(tarefa, opcoes) {
     return { status: 404, body: { error: "Rotina desconhecida." } };
   } catch (e) {
     console.error(`rotina ${tarefa}:`, e.message);
-    return { status: e.status || 500, body: { error: e.message || "Falhou." } };
+    return { status: e.status || 500, body: { error: mensagemSegura(e) } };
   }
 }
 
@@ -208,8 +209,9 @@ export async function POST(request) {
       const r = await acharPregacao({ videoId: String(corpo?.video || ""), chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       return json(200, r);
     } catch (e) {
-      if (!(e instanceof ErroPregacao)) console.error("pregacao:", e);
-      return json(e.status || 500, { error: e.message || "Não deu para achar a pregação agora." });
+      if (e instanceof ErroPregacao) return json(e.status, { error: e.message });
+      console.error("pregacao:", e);
+      return json(500, { error: "Não deu para achar a pregação agora. Veja os logs da Vercel." });
     }
   }
   const r = await rodar(tarefa, { teste: true });

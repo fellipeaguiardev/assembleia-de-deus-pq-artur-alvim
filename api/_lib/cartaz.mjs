@@ -237,7 +237,10 @@ ${mensagem}
         ultimo = new ErroCartaz(502, `O Gemini não respondeu (${r.status}). Tente de novo.`);
         break;
       }
-      if (r.status !== 200) throw new ErroCartaz(502, `O Gemini recusou o pedido (${r.status}): ${msg.slice(0, 160)}`);
+      if (r.status !== 200) {
+        console.error("cartaz: o Gemini recusou", r.status, msg.slice(0, 300)); // detalhe só no log (AUD-64)
+        throw new ErroCartaz(502, `O Gemini recusou o pedido (${r.status}). Detalhes nos logs da Vercel.`);
+      }
       if (r.json?.promptFeedback?.blockReason) throw new ErroCartaz(422, "O Gemini não aceitou ler essa imagem.");
       const cand = r.json?.candidates?.[0];
       const saida = (cand?.content?.parts || []).filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
