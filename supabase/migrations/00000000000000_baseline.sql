@@ -1287,7 +1287,6 @@ do $$
 declare
   admin_token text := '<ADMIN_ACCESS_TOKEN>'; -- liberação do painel por e-mail
   ebd_token   text := '<EBD_SYNC_TOKEN>';     -- importação da EBD
-  lib_token   text := '<LIB_SYNC_TOKEN>';     -- planilha da biblioteca
   hash text;
 begin
   if admin_token like '<%' then
@@ -1304,13 +1303,8 @@ begin
     insert into private.ebd_sync_key (id, token_hash) values (1, hash)
     on conflict (id) do update set token_hash = excluded.token_hash, updated_at = now();
   end if;
-  if lib_token like '<%' then
-    raise notice 'LIB_SYNC_TOKEN não informado: a sincronização da biblioteca fica desligada.';
-  else
-    hash := encode(sha256(convert_to(lib_token, 'UTF8')), 'hex');
-    insert into private.library_sync_key (id, key_hash) values (1, hash)
-    on conflict (id) do update set key_hash = excluded.key_hash;
-  end if;
+  -- (A chave da planilha da biblioteca, LIB_SYNC_TOKEN, saiu em 07/12/2026: a
+  -- sincronização foi desligada e a migration 20261218100000 apaga o que sobrou.)
 end $$;
 
 -- ------------------------------------------------------------

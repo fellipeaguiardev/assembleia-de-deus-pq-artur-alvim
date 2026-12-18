@@ -347,9 +347,10 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
   (`api/biblioteca-sync.mjs` e o Vercel Cron das 06:30), o botão "Atualizar agora", o link da equipe
   e a importação da planilha antiga. Livro apagado no painel não volta mais. As capas que vieram da
   planilha continuam no banco (tabela `library_covers`, servidas em `/api/capa-livro/<id>-<versão>.jpg`).
-  No banco ficaram, sem uso, `library_sync_apply`, `library_set_cover` e `library_books.sheet_key`
-  (`supabase/historico/20261015_biblioteca_planilha.sql`); as variáveis `LIB_SHEET_ID`, `LIB_SYNC_TOKEN`
-  e `LIB_TRIGGER_KEY` podem ser apagadas da Vercel.
+  As funções `library_sync_apply`/`library_set_cover` (que visitantes ainda conseguiam chamar com a
+  chave antiga) e as tabelas da chave e do estado da sincronização saem com a migration
+  `20261218100000_planilha_biblioteca_remover.sql`; fica só a coluna `library_books.sheet_key`, sem uso.
+  As variáveis `LIB_SHEET_ID`, `LIB_SYNC_TOKEN` e `LIB_TRIGGER_KEY` podem ser apagadas da Vercel.
 - **Capas leves**: todas as capas passam pelo redutor de imagens da Vercel (`imgThumb`, ~6 KB na
   lista em vez de ~30 KB), com `srcset` para telas comuns e de alta resolução.
 - **Painel → Biblioteca**: resumo (atrasos, vencimentos, pedidos novos), empréstimos com as
