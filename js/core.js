@@ -360,6 +360,15 @@ function ytThumb(url) {
   return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : "";
 }
 
+// Miniatura como <img> (e não fundo): se o vídeo saiu do ar, o YouTube devolve 404 ou
+// uma imagem cinza de 120 px; aí a imagem some e fica a cor do cartão com o ▶ (AUD-101).
+function ytThumbImg(url) {
+  const src = ytThumb(url);
+  return src
+    ? `<img class="thumb-img" src="${esc(src)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onload="if(this.naturalWidth<=120)this.remove()" onerror="this.remove()">`
+    : "";
+}
+
 function spotifyEmbed(url) {
   const m = String(url || "").match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(episode|track|show|playlist|album)\/([A-Za-z0-9]+)/);
   return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=generator` : "";

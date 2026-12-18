@@ -297,7 +297,7 @@ async function renderLibBook(root, id, alive) {
 function libNotFound(root) {
   setMeta("Livro não encontrado", ROUTE_META.biblioteca[1], location.pathname, { noindex: true });
   announce("Livro não encontrado");
-  root.innerHTML = `<div class="container lib-body">${emptyState("book", "Livro não encontrado", "Ele pode ter saído do acervo. Veja os outros livros da biblioteca.", `<a class="btn btn-primary btn-sm" href="/biblioteca">Ver o acervo</a>`)}</div>`;
+  root.innerHTML = `<div class="container lib-body">${emptyState("book", "Livro não encontrado", "Ele pode ter saído do acervo. Veja os outros livros da biblioteca.", `<a class="btn btn-primary btn-sm" href="/biblioteca">Ver o acervo</a>`, "h1")}</div>`;
   initReveal(root);
   settleTop();
 }

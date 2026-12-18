@@ -107,6 +107,7 @@ async function initHarpaView(param) {
       "Hino não encontrado",
       `A Harpa Cristã vai do hino 1 ao ${d.hinos.length}.`,
       `<a class="btn btn-primary btn-sm" href="/harpa">Ver todos os hinos</a>`,
+      "h1",
     )}</div>`;
     initReveal(root);
     settleTop();

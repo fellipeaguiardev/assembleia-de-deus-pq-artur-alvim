@@ -416,7 +416,7 @@ function headerHTML(route) {
   <a class="skip-link" href="#main" onclick="event.preventDefault(); const m = document.getElementById('main'); m.focus(); m.scrollIntoView();">Pular para o conteúdo</a>
   <header class="site-header">
     <div class="header-inner">
-      <a href="/" class="brand" aria-label="${esc(c.name)} — página inicial" title="Ir para a página inicial">${brandHTML()}</a>
+      <a href="/" class="brand" title="Ir para a página inicial">${brandHTML()}<span class="sr-only">, página inicial</span></a>
       <nav class="main-nav" aria-label="Principal">
         ${NAV_PRIMARY.map(([r, l]) => navLink(r, l, "nav-link", base)).join("")}
         <div class="nav-more">
@@ -553,10 +553,13 @@ function sectionHead(eyebrow, title, actions = "") {
       </div>`;
 }
 
-function emptyState(iconName, title, text = "", action = "") {
+// heading: "h1" nas telas de "não encontrado", que trocam a página inteira e ficariam
+// sem nenhum título para o leitor de tela (AUD-93). O título visível continua o mesmo.
+function emptyState(iconName, title, text = "", action = "", heading = "") {
+  const h = /^h[1-3]$/.test(heading) ? heading : "";
   return `<div class="empty-state" data-reveal>
     <span class="empty-icon">${icon(iconName, 22)}</span>
-    <strong>${esc(title)}</strong>
+    ${h ? `<${h} class="sr-only">${esc(title)}</${h}>` : ""}<strong${h ? ' aria-hidden="true"' : ""}>${esc(title)}</strong>
     ${text ? `<p>${esc(text)}</p>` : ""}
     ${action}
   </div>`;
@@ -698,8 +701,8 @@ function latestVideoHTML() {
       ${sectionHead("Fique por dentro", "Última transmissão", `<a class="btn btn-ghost btn-sm" href="/videos">Ver todos os vídeos</a>`)}
       ${prox ? proximaTransmissaoHTML(prox) : ""}
       ${v ? `<article class="latest-video" data-reveal>
-        <button class="thumb" type="button" style="${bgImage(ytThumb(v.youtubeUrl))}" data-id="${esc(v.id)}" onclick="openVideoModal(this.dataset.id)" aria-label="Assistir ${esc(v.title)}">
-          <span class="play-btn">${icon("play", 26)}</span>
+        <button class="thumb" type="button" data-id="${esc(v.id)}" onclick="openVideoModal(this.dataset.id)" aria-label="${esc(String(v.title || "").trim())}, assistir">
+          ${ytThumbImg(v.youtubeUrl)}<span class="play-btn">${icon("play", 26)}</span>
         </button>
         <div class="info">
           <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDate(v.date) : ""}</span>
@@ -809,7 +812,7 @@ function eventsHomeHTML() {
 function eventCardHTML(ev) {
   const d = parseISODate(ev.date);
   return `
-  <div class="card event-card" ${pressable("openEventModal", ev.id, "Ver detalhes de " + ev.name)}>
+  <div class="card event-card" ${pressable("openEventModal", ev.id, `${String(ev.name || "").trim()}, ver detalhes`)}>
     <div class="card-media" style="${bgImage(ev.image)}">
       <span class="badge">${esc(ev.category || "Evento")}</span>
       ${d ? `<span class="date-chip"><b>${d.getDate()}</b>${esc(d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""))}</span>` : ""}
@@ -862,7 +865,7 @@ function ministriesHomeHTML() {
 
 function ministryCardHTML(m, slide = false) {
   return `
-  <div class="card ministry-card ${slide ? "carousel-slide" : ""}" ${pressable("openMinistryModal", m.id, "Ver " + m.name)}>
+  <div class="card ministry-card ${slide ? "carousel-slide" : ""}" ${pressable("openMinistryModal", m.id, `${String(m.name || "").trim()}, ver departamento`)}>
     <div class="card-media" style="${bgImage(m.image)}">
       <span class="card-hint">Ver departamento ${icon("external", 13)}</span>
     </div>
@@ -992,6 +995,7 @@ function eventsPageHTML() {
     `
   <section class="block">
     <div class="container">
+      <h2 class="sr-only">Próximos eventos</h2>
       ${cats.length > 2 ? filterChipsHTML(cats, activeEventFilter, "setEventFilter") : ""}
       <div id="eventsList">${eventsListHTML()}</div>
     </div>
@@ -1190,8 +1194,8 @@ function videosListHTML() {
     .map((v) => {
       const agendada = videoAgendado(v);
       return `
-    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, (agendada ? "Transmissão agendada: " : "Assistir ") + v.title)}>
-      <div class="thumb" style="${bgImage(ytThumb(v.youtubeUrl))}">${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}</div>
+    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, `${String(v.title || "").trim()}, ${agendada ? "transmissão agendada" : "assistir"}`)}>
+      <div class="thumb">${ytThumbImg(v.youtubeUrl)}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}</div>
       <span class="card-kicker">${esc(v.category)}</span>
       <h3>${esc(v.title)}</h3>
       <span class="date">${agendada ? "Começa " + esc(quandoComeca(v)) : fmtDateLong(v.date)}</span>
@@ -1251,7 +1255,7 @@ function newsCardHTML(n) {
 function newsDetailPageHTML(slug) {
   const n = publishedNews().find((x) => x.slug === slug);
   if (!n) {
-    return `<section class="block"><div class="container">${emptyState("megaphone", "Notícia não encontrada", "Ela pode ter sido removida.", `<a class="btn btn-primary btn-sm" href="/noticias">Ver todas as notícias</a>`)}</div></section>`;
+    return `<section class="block"><div class="container">${emptyState("megaphone", "Notícia não encontrada", "Ela pode ter sido removida.", `<a class="btn btn-primary btn-sm" href="/noticias">Ver todas as notícias</a>`, "h1")}</div></section>`;
   }
   const paragraphs = esc(n.content || (n.sourceUrl ? n.summary : ""))
     .split(/\n\s*\n/)
@@ -1577,9 +1581,19 @@ function conviteVisitaTexto() {
     "",
     `⛪ ${c.name || "Assembleia de Deus Belém – Parque Artur Alvim"}`,
   ];
-  if (dias.length) linhas.push("", "📅 Cultos", ...dias.map((d) => `• ${d.day}: ${d.items.map((it) => `${it.time} ${it.name}`).join(" · ")}`));
+  // A troca do mês entra junto: "09:00 Escola Bíblica Dominical (no 3º domingo: Ceia do Senhor)" (AUD-124)
+  const comTroca = (d, it) => {
+    const m = monthlyRule(it);
+    return `${it.time} ${it.name}${m ? ` (no ${nthWeekdayLabel(m.week, d.day)}: ${m.name})` : ""}`;
+  };
+  if (dias.length) linhas.push("", "📅 Cultos", ...dias.map((d) => `• ${d.day}: ${d.items.map((it) => comTroca(d, it)).join(" · ")}`));
   if (c.address) linhas.push("", `📍 ${c.address}`);
-  if (chegar && chegar.length <= 220) linhas.push(`🚶 ${chegar}`);
+  // "Como chegar" longo: vai só a 1ª frase, se ela couber (antes, um texto com mais de
+  // 220 letras nunca entrava). Conta letras de verdade, não pedaços de emoji.
+  const letras = (t) => [...t].length;
+  const primeiraFrase = chegar.split(/(?<=[.!?])\s/)[0];
+  const trecho = letras(chegar) <= 220 ? chegar : letras(primeiraFrase) <= 220 ? primeiraFrase : "";
+  if (trecho) linhas.push(`🚶 ${trecho}`);
   if (safeUrl(c.mapsUrl)) linhas.push(`🗺️ Mapa: ${c.mapsUrl}`);
   linhas.push("", `Tudo sobre a primeira visita: ${window.APP_CONFIG.SITE_URL}/primeira-visita`);
   return linhas.join("\n");
