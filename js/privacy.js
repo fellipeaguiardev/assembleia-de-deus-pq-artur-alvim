@@ -189,7 +189,8 @@ function privacyPageHTML() {
         <li><strong>Painel administrativo:</strong> e-mail e sessão de login de quem administra o site e, a cada entrada no painel, um
         registro de segurança (data, navegador, cidade aproximada e endereço IP) usado no e-mail de confirmação de acesso. As
         alterações feitas no painel (o que mudou, quando e por qual login) ficam registradas por até 1 ano, para a equipe saber
-        quem mudou o quê. <em>Base legal: legítimo interesse em proteger o site (art. 7º, IX).</em></li>
+        quem mudou o quê. Os cadastros de leitores e os pedidos da biblioteca (que têm nome e WhatsApp) não entram nesse
+        registro: quando são excluídos, não sobra cópia. <em>Base legal: legítimo interesse em proteger o site (art. 7º, IX).</em></li>
         <li><strong>Proteção contra envios em massa:</strong> quando você envia o formulário de contato ou pede um livro, guardamos
         por até 1 dia um código criado a partir do seu endereço IP (não o endereço em si), só para limitar quantos envios saem do
         mesmo lugar e barrar robôs. Depois de 1 dia ele é apagado. <em>Base legal: legítimo interesse em proteger o site (art. 7º, IX).</em></li>
