@@ -493,7 +493,8 @@ fotos de capa). As regras da biblioteca aparecem só para leitura, porque
 ficam nas configurações gerais do site. Quem barra o resto é o banco: as tabelas da biblioteca e a
 pasta `images/biblioteca/` do Storage usam `is_library_admin()`; todo o resto continua com
 `is_site_admin()`, que agora exige o papel `total`. O "Liberar acesso" dele vai para o **próprio
-e-mail** (não para `ADMIN_APROVADORES`), e toda segunda ele recebe o **"Biblioteca da semana"**.
+e-mail**, com cópia para `ADMIN_APROVADORES` (desde 18/12/2026, AUD-06: assim alguém de fora da conta
+também vê a entrada e pode tocar em "Não fui eu"), e toda segunda ele recebe o **"Biblioteca da semana"**.
 Para cadastrar (depois de criar a conta em *Authentication → Users*):
 
 ```sql
@@ -514,13 +515,28 @@ Tirar alguém de `public.admins` não apaga a conta: para impedir também o logi
 variável `ADMIN_APROVADORES` (ou `NOTIFY_TO`) na Vercel.
 
 **Emergência** (o e-mail não chega e ninguém consegue liberar): entre em `/admin`, deixe na tela
-“Confirme pelo e-mail” e rode no *SQL Editor* do Supabase:
+“Confirme pelo e-mail” e rode no *SQL Editor* do Supabase, **com o e-mail da sua conta** (sem o
+filtro do e-mail, quem pedisse acesso no mesmo minuto seria liberado no seu lugar — AUD-60):
 
 ```sql
 update private.admin_access
    set status = 'permitido', decided_at = now(), approved_until = now() + interval '12 hours'
- where id = (select id from private.admin_access where status = 'pendente' order by created_at desc limit 1);
+ where id = (select s.id from private.admin_access s join auth.users u on u.id = s.user_id
+              where s.status = 'pendente' and lower(u.email) = lower('seu@email.com')
+              order by s.created_at desc limit 1);
 ```
+
+**"Não fui eu" trava a conta por 6 horas** (desde 18/12/2026, AUD-05): nesse tempo o painel mostra
+"Acesso bloqueado" e não manda outro e-mail. O freio é de 6 e-mails por hora por rede (IP) e 20 por
+hora por conta. **Destravar uma conta** antes das 6 horas (foi engano, ou a senha já foi trocada):
+
+```sql
+update private.admin_access set status = 'expirado'
+ where status = 'negado'
+   and user_id = (select id from auth.users where lower(email) = lower('conta@email.com'));
+```
+
+O botão **Sair** encerra a liberação da sessão na hora (função `admin_encerrar`, AUD-58).
 
 - `vercel.json` define CSP (scripts, estilos e fontes só do próprio site; conexões com o Supabase e,
   só para o painel no navegador, `openlibrary.org` ("Buscar capa") e `anchor.fm` (importar o podcast); iframes só de
