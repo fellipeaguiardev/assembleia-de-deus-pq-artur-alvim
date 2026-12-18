@@ -241,12 +241,13 @@ export function quartersToSync(today = spToday()) {
 export const SUPABASE_URL = (process.env.SUPABASE_URL || "https://rtludbkopxbhiwlwycid.supabase.co").replace(/\/+$/, "");
 export const SUPABASE_KEY = process.env.SUPABASE_KEY || "sb_publishable_eRsl3xo3p7Qe_DanIB4Z7A_5V6Q0p9m"; // chave pública (a mesma do site)
 
-export async function rpc(fn, args, bearer = SUPABASE_KEY) {
+// ms: prazo da chamada (o formulário de contato usa prazos menores, AUD-65).
+export async function rpc(fn, args, bearer = SUPABASE_KEY, ms = 8000) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
     body: JSON.stringify(args),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(ms),
   });
   const body = await res.text();
   if (!res.ok) {

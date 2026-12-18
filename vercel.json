@@ -3,7 +3,7 @@
   "trailingSlash": false,
   "functions": {
     "api/contato.mjs": {
-      "maxDuration": 15
+      "maxDuration": 30
     },
     "api/ebd-sincronizar.mjs": {
       "maxDuration": 30

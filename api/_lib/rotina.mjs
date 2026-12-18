@@ -75,11 +75,12 @@ const ROTINAS = {
   noticias: "Busca das notícias da sede",
   pregacao: "Programa da pregação no podcast (computador)",
   lgpd: "Limpeza diária da LGPD (banco)", // private.lgpd_limpeza, pg_cron 04:30 (migration 20261218120000)
+  contato: "Formulário de contato (pedidos de oração)", // api/contato.mjs a cada envio (AUD-12)
 };
 const VIDEO_PARADO_DIAS = 4; // a igreja transmite várias vezes por semana
 const ROTINA_SUMIDA_H = 50; // rotinas diárias: mais de 2 dias sem rodar
 // O programa da pregação roda num computador que pode ficar desligado uns dias.
-const SUMIDA_H = { pregacao: 8 * 24 };
+const SUMIDA_H = { pregacao: 8 * 24, contato: Infinity }; // contato: semana sem mensagem não é problema
 
 export function problemas(p, agora = new Date()) {
   const out = [];

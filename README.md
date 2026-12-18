@@ -411,6 +411,13 @@ Correções (`supabase/migrations/20261125120000_seguranca_limites_auditoria.sql
    liberação do painel.
    - POST sem cabeçalho `Origin` é recusado. O navegador sempre manda; o `curl` não.
    - Banco fora do ar: o formulário continua funcionando, com o freio da memória.
+   - Desde 18/12/2026 (`20261218210000_contato_vaga_e_alerta.sql`, AUD-12): quando o e-mail não
+     sai (Resend fora do ar), a vaga é devolvida (`contato_liberar`), e cada envio anota só
+     "deu certo / falhou" (`contato_registrar`, sem nada da mensagem). Duas falhas seguidas, o
+     limite geral atingido ou o limite fora do ar entram no **alerta diário**. A chave do limite
+     pode ser própria (`CONTATO_TOKEN`, hash em `private.contato_key`); sem ela, vale o
+     `ROTINA_TOKEN`. Se o Resend não responder a tempo, o site **não** tenta de novo (a primeira
+     pode ter saído); só tenta sem o brasão anexado quando o Resend recusa o anexo (400/422).
 2. **Pedidos da biblioteca:** `library_request` passou a ter também um limite de 5 por endereço
    por hora, lido dos cabeçalhos que o PostgREST passa ao banco. Antes, quem trocava de telefone
    esgotava o limite geral de 40 por hora. Em 18/12/2026
@@ -1063,7 +1070,7 @@ envio rápido demais, POST sem `Origin`, limite no banco por endereço e por hor
 Variáveis na Vercel (*Settings → Environment Variables*): `RESEND_API_KEY`, `NOTIFY_TO`
 (e-mails separados por vírgula: a secretaria), `EBD_SYNC_TOKEN`, `CRON_SECRET`, `ADMIN_ACCESS_TOKEN` e,
 opcionais, `NOTIFY_PASTOR` (o assunto **"Quero conversar com um pastor" vai só para ele**; sem a
-variável, vai para `NOTIFY_TO`), `NOTIFY_FROM` e `ADMIN_APROVADORES`.
+variável, vai para `NOTIFY_TO`), `NOTIFY_FROM`, `ADMIN_APROVADORES` e `CONTATO_TOKEN` (chave só do limite do formulário).
 O brasão vai anexado ao e-mail (imagem `cid:`, arquivo
 `assets/img/logo-email.png`) para aparecer mesmo quando o Gmail bloqueia imagens de fora. O assunto
 leva data e hora para o Gmail não juntar pedidos diferentes na mesma conversa.
