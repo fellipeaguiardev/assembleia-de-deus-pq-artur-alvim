@@ -28,12 +28,14 @@ const semAcento = (s) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
+// Número fora do Unicode (&#99999999;) vira nada, em vez de derrubar a leitura (AUD-66).
+const doCodigo = (c) => (c > 0 && c < 0x110000 ? String.fromCodePoint(c) : "");
 const ENTIDADES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", ndash: "–", mdash: "—", laquo: "«", raquo: "»", ordm: "º", ordf: "ª" };
 export function textoLimpo(html) {
   return String(html || "")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => doCodigo(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => doCodigo(parseInt(n, 16)))
     .replace(/&([a-z]+);/gi, (m, n) => ENTIDADES[n.toLowerCase()] ?? m)
     .replace(/\s+/g, " ")
     .trim();
@@ -92,30 +94,50 @@ export function slugDe(titulo, id) {
   return `sede-${id}-${base || "noticia"}`;
 }
 
+const MAX_BYTES = 2_000_000; // 40 notícias com resumo ficam bem abaixo disto
+
 // Lê as notícias recentes da sede. Devolve só o que pode ir para o site.
+// Uma notícia com dados estranhos é só descartada: as outras continuam (AUD-66).
 export async function lerNoticiasSede({ agora = new Date(), fetchImpl = fetch } = {}) {
   const desde = new Date(agora.getTime() - DIAS_RECENTES * 86400000).toISOString().slice(0, 19);
   const url = `${SEDE_HOST}/wp-json/wp/v2/posts?per_page=40&orderby=date&order=desc&after=${desde}&_fields=id,date,title,link,excerpt`;
   const res = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw Object.assign(new Error(`O site da sede respondeu ${res.status}`), { status: 502 });
-  const lista = await res.json();
+  if (res.url && !res.url.startsWith(SEDE_HOST + "/")) throw Object.assign(new Error("O site da sede redirecionou para fora"), { status: 502 });
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > MAX_BYTES) throw Object.assign(new Error("Resposta grande demais do site da sede"), { status: 502 });
+  let lista;
+  try {
+    lista = JSON.parse(new TextDecoder("utf-8").decode(buf));
+  } catch {
+    throw Object.assign(new Error("Resposta inesperada do site da sede"), { status: 502 });
+  }
   if (!Array.isArray(lista)) throw Object.assign(new Error("Resposta inesperada do site da sede"), { status: 502 });
   const hoje = agora.toISOString().slice(0, 10);
   return lista.map((p) => {
-    const titulo = textoLimpo(p?.title?.rendered).slice(0, 300);
-    const data = String(p?.date || "").slice(0, 10); // dia em que a sede publicou (horário de São Paulo)
-    const link = String(p?.link || "");
-    const valido = /^\d+$/.test(String(p?.id)) && titulo && /^\d{4}-\d{2}-\d{2}$/.test(data) && data <= hoje && link.startsWith(SEDE_HOST + "/");
-    const c = valido ? classificar(titulo) : { entra: false, motivo: "dados incompletos" };
-    return {
-      source_id: `adbelem:${p?.id}`,
-      title: titulo,
-      summary: resumoCurto(p?.excerpt?.rendered),
-      url: link,
-      date: data,
-      slug: slugDe(titulo, p?.id),
-      entra: c.entra,
-      motivo: c.motivo,
-    };
+    try {
+      return lerItem(p, hoje);
+    } catch (e) {
+      console.warn("notícias da sede: item descartado:", p?.id, e.message);
+      return { source_id: `adbelem:${p?.id}`, title: "", summary: "", url: "", date: "", slug: slugDe("", p?.id), entra: false, motivo: "não deu para ler" };
+    }
   });
+}
+
+function lerItem(p, hoje) {
+  const titulo = textoLimpo(p?.title?.rendered).slice(0, 300);
+  const data = String(p?.date || "").slice(0, 10); // dia em que a sede publicou (horário de São Paulo)
+  const link = String(p?.link || "");
+  const valido = /^\d+$/.test(String(p?.id)) && titulo && /^\d{4}-\d{2}-\d{2}$/.test(data) && data <= hoje && link.startsWith(SEDE_HOST + "/");
+  const c = valido ? classificar(titulo) : { entra: false, motivo: "dados incompletos" };
+  return {
+    source_id: `adbelem:${p?.id}`,
+    title: titulo,
+    summary: resumoCurto(p?.excerpt?.rendered),
+    url: link,
+    date: data,
+    slug: slugDe(titulo, p?.id),
+    entra: c.entra,
+    motivo: c.motivo,
+  };
 }
