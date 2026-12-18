@@ -670,9 +670,13 @@ tanto no modo normal quanto com alto contraste e letra "Muito grande". Para isso
   painel Acessibilidade; a política cita o serviço e o item `acessibilidade` do aparelho.
 - A política fica em `/privacidade`. Preencha em **Painel → Igreja & redes** o
   “E-mail para assuntos de privacidade”, que aparece na política.
-- **Prazos de guarda automáticos:** `supabase/historico/20261014_lgpd_limpeza.sql` agenda no pg_cron uma
-  limpeza diária (pedidos de livros encerrados há 6 meses; registros de entrada no painel com mais de 30 dias).
-  Rode no *SQL Editor* do Supabase; sem ele a limpeza só acontece quando o painel é aberto.
+- **Prazos de guarda automáticos:** o agendamento `lgpd-limpeza-diaria` do pg_cron (04:30 de Brasília)
+  chama `private.lgpd_limpeza()` (`supabase/migrations/20261218120000_lgpd_limpeza_completa.sql`), que
+  apaga: pedidos de livros encerrados há 6 meses; registros de entrada no painel com mais de 30 dias;
+  códigos de IP do contato e da biblioteca com mais de 1 dia; vales de envio da pregação vencidos; e a
+  auditoria com mais de 1 ano. Cada rodada fica anotada em `private.rotina_status` (tarefa `lgpd`), e o
+  e-mail de alerta diário avisa se ela passar mais de 2 dias sem rodar. Conferir à mão:
+  `select * from private.rotina_status where tarefa = 'lgpd';`
 - **Como as estatísticas estão ligadas** (feito em 03/11/2026):
   1. Vercel → projeto **assembleia-de-deus-pq-artur-alvim** → aba **Analytics** → **Enable**. A
      Vercel só serve o script **depois da publicação seguinte**. O plano Hobby inclui uma cota
