@@ -128,7 +128,8 @@ async function refPorNome(ref) {
 }
 
 async function metaPalavra(param) {
-  const iso = S.palavraDia(param); // data inválida (2026-02-31), antiga ou futura: hoje (AUD-99)
+  const hoje = S.spToday();
+  const iso = S.palavraDia(param, hoje); // data inválida (2026-02-31), antiga ou futura: hoje (AUD-99)
   const r = await refPorNome(S.palavraRefFor(iso));
   if (!r) return { title: S.ROUTE_META.palavra[0], description: S.ROUTE_META.palavra[1] };
   const texto = (await bibliaLivro(r.book.code)).chapters[r.cap - 1] || [];

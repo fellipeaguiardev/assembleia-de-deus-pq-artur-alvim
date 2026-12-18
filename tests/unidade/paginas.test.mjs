@@ -64,3 +64,12 @@ test("partes extras depois dos versículos dão 404", async () => {
   const m = await metaDaRota("/biblia/joao/3/16/qualquer-coisa");
   assert.equal(m.status, 404);
 });
+
+test("AUD-99: Palavra Diária com data inexistente usa a de hoje, sem erro", async () => {
+  const hoje = globalThis.SITE_SHARED.spToday();
+  const ontem = new Date(Date.parse(hoje + "T12:00:00Z") - 864e5).toISOString().slice(0, 10);
+  assert.equal((await metaDaRota("/palavra")).title, "Palavra Diária");
+  assert.equal((await metaDaRota("/palavra/2026-02-31")).title, "Palavra Diária");
+  assert.equal((await metaDaRota("/palavra/0000-00-00")).title, "Palavra Diária");
+  assert.match((await metaDaRota(`/palavra/${ontem}`)).title, /^Palavra de \d{2} de /);
+});
