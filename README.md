@@ -1162,8 +1162,11 @@ migrations até `20261209120000` estão no banco e registradas (conferido com a 
    - rodar de novo **não muda nada** (`if not exists`, `create or replace`, `on conflict … do nothing`);
      nada de "pode rodar de novo" que desfaça mudança (as antigas têm aviso de **não rodar de novo**);
    - terminam com um bloco `-- ---------- Conferir ----------` e um `select` que diz o esperado;
-   - **nunca** gravam hash de chave (o repositório é público): a chave nova vai por um passo à parte,
-     colado só no SQL Editor.
+   - **nunca** gravam hash de chave (o repositório é público): no arquivo fica o marcador `<HASH>`
+     (por exemplo `update private.x_key set key_hash = '<HASH>' where id = 1;`) e o hash de verdade
+     só é colado no SQL Editor, na hora. Os hashes antigos que já estão no repositório e no
+     histórico do Git ficam lá: o que protege é a chave ter sido gerada ao acaso
+     (`openssl rand -hex 32`), e trocar uma chave é o passo do PARA-O-FELLIPE (AUD-53).
 3. Cole o arquivo no SQL Editor, confira o resultado do "Conferir" e registre:
    `npx supabase@3 migration repair --status applied <versão> --remote=rtludbkopxbhiwlwycid`.
 4. **Não use `db push` na produção** sem antes conferir com `migration list`: ele rodaria tudo o que
