@@ -347,7 +347,7 @@ function ensurePlayer() {
       </div>
       <div class="player-timeline">
         <span class="player-time t-cur">0:00</span>
-        <input class="player-range" type="range" min="0" max="1000" value="0" step="1" aria-label="Posição do episódio">
+        <input class="player-range" type="range" min="0" max="1000" value="0" step="10" aria-label="Posição do episódio" aria-valuetext="0 segundos">
         <span class="player-time t-dur">0:00</span>
       </div>
       <button class="player-speed" type="button" onclick="cycleSpeed()" aria-label="Velocidade: ${velocidadeTexto(player.speeds[player.speedIndex])}. Toque para mudar" title="Velocidade (1x, 1,25x, 1,5x, 2x)">${velocidadeTexto(player.speeds[player.speedIndex])}</button>
@@ -376,6 +376,30 @@ function paintProgress(ratio) {
   const pct = Math.max(0, Math.min(1, ratio || 0)) * 100;
   player.el.style.setProperty("--p", pct + "%");
   if (!player.seeking) player.el.querySelector(".player-range").value = Math.round(pct * 10);
+  rangeValueText();
+}
+
+// "12 minutos e 5 segundos": o leitor de tela lê "12:05" como hora do dia.
+function tempoFalado(seconds) {
+  const t = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor(t / 60) % 60;
+  const s = t % 60;
+  const un = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  if (h) return m ? `${un(h, "hora", "horas")} e ${un(m, "minuto", "minutos")}` : un(h, "hora", "horas");
+  if (m) return s ? `${un(m, "minuto", "minutos")} e ${un(s, "segundo", "segundos")}` : un(m, "minuto", "minutos");
+  return un(s, "segundo", "segundos");
+}
+
+// Texto que o leitor de tela fala na barra de posição ("12 minutos de 40 minutos"),
+// em vez do número de 0 a 1000. Sai da posição da barra (cada seta = 1% do
+// episódio), então só muda quando a barra muda, não a cada segundo do áudio.
+function rangeValueText() {
+  const range = player.el?.querySelector(".player-range");
+  if (!range) return;
+  const d = player.audio.duration;
+  const txt = Number.isFinite(d) && d > 0 ? `${tempoFalado((range.value / 1000) * d)} de ${tempoFalado(d)}` : tempoFalado(0);
+  if (range.getAttribute("aria-valuetext") !== txt) range.setAttribute("aria-valuetext", txt);
 }
 
 function updatePlayerUI() {
@@ -435,6 +459,7 @@ function loadEpisodeIntoPlayer(p) {
     navigator.mediaSession.setActionHandler("seekforward", () => seekBy(15));
   }
 
+  el.inert = false;
   requestAnimationFrame(() => {
     el.classList.add("open");
     document.body.classList.add("has-player");
@@ -444,7 +469,8 @@ function loadEpisodeIntoPlayer(p) {
 function togglePlayEpisode(id) {
   const p = findEpisode(id);
   if (!p || !safeUrl(p.audio_url)) return;
-  if (player.id !== String(p.id)) loadEpisodeIntoPlayer(p);
+  // Também recarrega se o player acabou de ser fechado (ainda com o mesmo episódio).
+  if (player.id !== String(p.id) || player.el?.inert) loadEpisodeIntoPlayer(p);
   if (player.audio.paused) {
     player.audio.play().catch((e) => {
       // "AbortError": o navegador interrompeu este pedido de play (ex.: o áudio ainda
@@ -477,11 +503,27 @@ function cycleSpeed() {
   announce(`Velocidade ${velocidadeTexto(s)}`);
 }
 
+// Depois de fechar o player pelo teclado, o foco não pode ficar no botão
+// escondido: vai para o botão "Ouvir" do mesmo episódio, se estiver na tela;
+// senão, para a janela aberta (episódio) ou para o conteúdo da página.
+function focusAfterPlayer(id) {
+  const visivel = (b) => b.getClientRects().length > 0 && !b.closest("[inert]");
+  const ouvir = [...document.querySelectorAll("[data-ep-play]")].find((b) => b.dataset.epPlay === id && visivel(b));
+  const alvo = ouvir || document.querySelector("#modalRoot [data-modal] .modal-close") || document.getElementById("main");
+  alvo?.focus({ preventScroll: true });
+}
+
 function closePlayer() {
+  const id = player.id;
+  const tinhaFoco = !!player.el?.contains(document.activeElement);
   savePosition(true);
   player.audio.pause();
   player.el?.classList.remove("open");
+  // Fechado, o player só sai da tela (CSS): fica inerte para o Tab e o leitor
+  // de tela não entrarem nos botões escondidos.
+  if (player.el) player.el.inert = true;
   document.body.classList.remove("has-player");
+  if (tinhaFoco) focusAfterPlayer(id);
   setTimeout(() => {
     if (player.el?.classList.contains("open")) return;
     player.audio.removeAttribute("src");
@@ -504,6 +546,7 @@ player.audio.addEventListener("ended", () => {
 });
 player.audio.addEventListener("loadedmetadata", () => {
   if (player.el) player.el.querySelector(".t-dur").textContent = fmtTime(player.audio.duration);
+  rangeValueText();
 });
 player.audio.addEventListener("timeupdate", () => {
   const a = player.audio;
