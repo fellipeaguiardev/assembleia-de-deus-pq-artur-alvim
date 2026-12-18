@@ -1599,15 +1599,9 @@ function conviteVisitaTexto() {
   return linhas.join("\n");
 }
 
-async function convidarAmigo() {
-  const text = conviteVisitaTexto();
-  try {
-    // Só o texto (o link já vai dentro): com "url" junto, alguns apps repetem o link.
-    if (navigator.share) await navigator.share({ title: "Sua primeira visita", text });
-    else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-  } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
-  }
+function convidarAmigo() {
+  // Só o texto (o link já vai dentro): com "url" junto, alguns apps repetem o link.
+  return compartilhar({ title: "Sua primeira visita", text: conviteVisitaTexto(), fallback: "whatsapp" });
 }
 
 /* ============================================================
@@ -1763,8 +1757,10 @@ function donationsPageHTML() {
 
 async function copyText(value) {
   if (navigator.clipboard?.writeText && window.isSecureContext) {
-    await navigator.clipboard.writeText(value);
-    return;
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {} // permissão negada, iframe, navegador do Instagram…: tenta o jeito antigo (AUD-100)
   }
   const ta = document.createElement("textarea");
   ta.value = value;
@@ -1795,18 +1791,31 @@ async function copyDonationValue(button, value, message = "Chave PIX copiada!") 
   }
 }
 
-async function shareLink(title) {
-  const url = location.href;
+/* Compartilhar, um jeito só para o site todo (AUD-100). No celular, abre a janela de
+   compartilhar do aparelho. Sem ela (computador): fallback "copiar" copia o link (ou o
+   texto, se não houver link) e avisa; fallback "whatsapp" abre o WhatsApp com o texto
+   e o link. Cancelar a janela do aparelho não é erro. */
+async function compartilhar({ title = "", text = "", url = "", fallback = "copiar" } = {}) {
   try {
     if (navigator.share) {
-      await navigator.share({ title, url });
-      return;
+      await navigator.share({ title, ...(text ? { text } : {}), ...(url ? { url } : {}) });
+      return true;
     }
-    await copyText(url);
-    showToast("Link copiado!", "success");
+    if (fallback === "whatsapp") {
+      window.open(`https://wa.me/?text=${encodeURIComponent([text, url].filter(Boolean).join("\n"))}`, "_blank", "noopener");
+      return true;
+    }
+    await copyText(url || text);
+    showToast(url ? "Link copiado!" : "Texto copiado!", "success");
+    return true;
   } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.");
+    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
+    return false;
   }
+}
+
+function shareLink(title) {
+  return compartilhar({ title, url: location.href });
 }
 
 /* ============================================================

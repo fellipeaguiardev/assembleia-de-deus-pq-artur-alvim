@@ -399,13 +399,5 @@ async function libSubmitRequest(e, bookId) {
 
 async function libShare() {
   const title = document.querySelector(".lib-book-info h1")?.textContent || "Biblioteca dos Jovens";
-  try {
-    if (navigator.share) await navigator.share({ title, url: location.href });
-    else {
-      await copyText(location.href);
-      showToast("Link copiado!", "success");
-    }
-  } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
-  }
+  return compartilhar({ title, url: location.href }); // js/site.js
 }

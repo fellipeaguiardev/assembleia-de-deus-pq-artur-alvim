@@ -66,16 +66,7 @@ function harpaToggleFav(n) {
 async function harpaShare(n) {
   const t = HARPA.data?.hinos[n - 1] || "";
   const url = `${location.origin}/harpa/${n}`;
-  const title = `Hino ${n} da Harpa Cristã — ${t}`;
-  try {
-    if (navigator.share) await navigator.share({ title, url });
-    else {
-      await copyText(url);
-      showToast("Link copiado!", "success");
-    }
-  } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
-  }
+  return compartilhar({ title: `Hino ${n} da Harpa Cristã — ${t}`, url }); // js/site.js
 }
 
 /* ---------- Páginas ---------- */
