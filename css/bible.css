@@ -136,6 +136,10 @@
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 10px;
 }
+/* O filtro da busca esconde com [hidden]; o display:grid abaixo não pode desfazer isso */
+.bible-book[hidden] {
+  display: none;
+}
 .bible-book {
   display: grid;
   gap: 2px;
@@ -614,6 +618,10 @@
 }
 .bible-ps-letter:first-child {
   margin-top: 0.2em;
+}
+/* Leitor escuro com o site claro: o azul do site some no fundo escuro (1,66:1) */
+.bible-reader[data-theme="escuro"] .bible-ps-letter {
+  color: var(--r-num);
 }
 
 /* Subtítulos de seção (não fazem parte do texto bíblico: bibleTitles em js/bible.js) */

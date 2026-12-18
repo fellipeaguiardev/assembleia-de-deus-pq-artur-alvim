@@ -259,6 +259,10 @@
   font-weight: 600;
   color: var(--r-faint);
 }
+/* No leitor escuro, o cinza mais claro passa de 4,5:1 sobre o botão (o "faint" dava 4,32:1) */
+.bible-reader[data-theme="escuro"] .bible-ver-btn small {
+  color: var(--r-soft);
+}
 @media (max-width: 380px) {
   .bible-ver-btn small {
     display: none;
