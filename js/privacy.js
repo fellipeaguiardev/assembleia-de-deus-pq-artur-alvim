@@ -11,7 +11,7 @@
    carregam depois que a pessoa permite.
    ============================================================ */
 const CONSENT_KEY = "cookie-consent-v1";
-const PRIVACY_UPDATED = "2026-11-25";
+const { PRIVACY_UPDATED } = SITE_SHARED; // js/compartilhado.js (também vai no e-mail do formulário)
 
 let consent = readConsent();
 
@@ -94,12 +94,15 @@ function renderCookieBanner() {
   el.innerHTML = `
     <div class="cookie-text">
       <strong>Sua privacidade importa</strong>
-      <p>Usamos apenas armazenamento essencial para o site funcionar. Vídeos do YouTube, o player do Spotify e o mapa do Google
-      podem usar cookies próprios, e só carregam com a sua permissão. <a href="/privacidade">Saiba mais</a>.</p>
+      <p>O site guarda no seu aparelho só o essencial para funcionar${
+        window.APP_CONFIG?.ANALYTICS_SCRIPT ? " e conta as visitas sem cookies e sem identificar você" : ""
+      }. Vídeos do YouTube, o player do Spotify e o mapa do Google podem usar cookies próprios, e só carregam com a sua
+      permissão. <a href="/privacidade">Saiba mais</a>.</p>
     </div>
     <div class="cookie-actions">
       <button type="button" class="btn btn-ghost btn-sm" onclick="openCookiePreferences()">Personalizar</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="saveConsent(false)">Só essenciais</button>
+      <!-- As duas escolhas com o mesmo destaque, como pede o guia de cookies da ANPD (AUD-123) -->
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveConsent(false)">Só essenciais</button>
       <button type="button" class="btn btn-primary btn-sm" onclick="saveConsent(true)">Aceitar todos</button>
     </div>`;
   document.body.appendChild(el);
@@ -180,11 +183,14 @@ function privacyPageHTML() {
         }
         <li><strong>Formulário de pedido de oração e contato:</strong> nome, forma de contato e mensagem, apenas se você escolher enviar.
         Um pedido de oração pode revelar informações sobre a sua fé, que a LGPD considera <em>dado sensível</em>. Por isso só tratamos
-        esses dados com o seu consentimento específico, marcado no próprio formulário. <em>Base legal: consentimento (art. 7º, I, e
-        art. 11, I).</em></li>
+        esses dados com o seu consentimento específico, marcado no próprio formulário. O e-mail que a equipe recebe registra que a caixa
+        foi marcada, com a data e a versão desta política. <em>Base legal: consentimento (art. 7º, I, e art. 11, I).</em></li>
         <li><strong>Biblioteca dos Jovens:</strong> nome e WhatsApp, apenas se você pedir um livro pelo site, para a equipe combinar o
         empréstimo. Quem pega livros fica registrado (nome, WhatsApp, datas de retirada e devolução) para controlar devoluções,
-        renovações e a fila de espera. Esses dados ficam visíveis só para a equipe; no site aparece apenas se o livro está disponível.
+        renovações e a fila de espera. Esses dados ficam visíveis só para a equipe (os administradores do site e o responsável pela
+        biblioteca); no site aparece apenas se o livro está disponível. Toda segunda, o responsável recebe por e-mail um resumo só com o
+        primeiro nome e o livro de quem tem empréstimo vencendo ou atrasado. Neste aparelho, o nome e o WhatsApp só ficam guardados se
+        você marcar “Lembrar meu nome e WhatsApp”, por 30 dias, e você pode apagá-los em “Esquecer meus dados”.
         <em>Base legal: procedimentos para o empréstimo que você pediu (art. 7º, V) e legítimo interesse em cuidar do acervo (art. 7º, IX).</em></li>
         <li><strong>Painel administrativo:</strong> e-mail e sessão de login de quem administra o site e, a cada entrada no painel, um
         registro de segurança (data, navegador, cidade aproximada, o começo do endereço IP e um código criado a partir dele, não o endereço inteiro) usado no e-mail de confirmação de acesso. As
@@ -194,9 +200,14 @@ function privacyPageHTML() {
         <li><strong>Proteção contra envios em massa:</strong> quando você envia o formulário de contato ou pede um livro, guardamos
         por até 1 dia um código criado a partir do seu endereço IP (não o endereço em si), só para limitar quantos envios saem do
         mesmo lugar e barrar robôs. Depois de 1 dia ele é apagado. <em>Base legal: legítimo interesse em proteger o site (art. 7º, IX).</em></li>
-        <li><strong>Podcast:</strong> o site não registra o que você ouve. Ao tocar um episódio, o áudio vem dos servidores do
-        Spotify for Creators (anchor.fm), que recebem o seu endereço IP e o navegador, como em qualquer player de podcast.
-        Onde você parou fica só no seu aparelho.</li>
+        <li><strong>Podcast:</strong> o site não registra o que você ouve. O áudio das pregações fica nos arquivos do próprio site
+        (Supabase). Os episódios publicados pelo Spotify for Creators (anchor.fm), e algumas capas dos episódios, vêm dos servidores
+        desse serviço, que recebem o seu endereço IP e o navegador, como em qualquer player de podcast, sem cookies. Onde você parou e
+        a velocidade escolhida ficam só no seu aparelho.</li>
+        <li><strong>Transmissões dos cultos:</strong> os cultos são transmitidos ao vivo no canal público da igreja no YouTube e
+        podem mostrar quem está no templo. Depois da transmissão, para montar o episódio de áudio da pregação, a gravação pública
+        é analisada pelo Google Gemini (veja a seção 5), que indica onde a pregação começa e termina. Se você não quer aparecer nas
+        transmissões, fale com a equipe.</li>
       </ul>
 
       <h2>3. Para que usamos</h2>
@@ -214,17 +225,20 @@ function privacyPageHTML() {
         <div role="row"><span role="cell">cookie-consent-v1</span><span role="cell">Guarda as suas escolhas sobre cookies</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">site-theme</span><span role="cell">Mostra as cores da igreja já na abertura do site</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">site-data-cache</span><span role="cell">Cópia das informações públicas (cultos, eventos) para o site abrir sem internet</span><span role="cell">Essencial</span></div>
-        <div role="row"><span role="cell">podcast-pos-*</span><span role="cell">Lembra onde você parou em cada episódio</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">podcast-pos-*, podcast-velocidade</span><span role="cell">Lembra onde você parou em cada episódio e a velocidade escolhida</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">harpa-favoritos</span><span role="cell">Os hinos da Harpa que você marcou como favoritos</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">bible-prefs, bible-last</span><span role="cell">Tamanho da letra, tema escuro e o último capítulo lido na Bíblia</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">listen-prefs, listen-pos</span><span role="cell">Velocidade, voz e onde você parou no modo ouvir (o texto é lido pela voz do próprio aparelho, nada é enviado)</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">ebd-cache-v1, ebd-daily</span><span role="cell">Cópia das lições da EBD já abertas, para ler sem internet, e as leituras diárias que você marcou</span><span role="cell">Essencial</span></div>
-        <div role="row"><span role="cell">biblioteca-pedidos, biblioteca-contato</span><span role="cell">Lembra quais livros você pediu neste aparelho e o nome e WhatsApp que você digitou, para não precisar digitar de novo</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">biblioteca-pedidos</span><span role="cell">Lembra quais livros você pediu neste aparelho</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">biblioteca-contato</span><span role="cell">O nome e o WhatsApp do pedido de livro, só se você marcar “Lembrar”; some depois de 30 dias ou em “Esquecer meus dados”</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">acessibilidade</span><span role="cell">Suas escolhas do painel Acessibilidade (tamanho da letra, contraste, animações, Libras e legendas)</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">intro-vista</span><span role="cell">Lembra que a vinheta de abertura já foi mostrada, para não repetir a cada visita</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">intro-curta</span><span role="cell">Quando o site recarrega sozinho para atualizar, mostra a abertura curta em vez da vinheta (apagado logo em seguida)</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">ebd-off</span><span role="cell">Evita perguntar de novo pelas lições da EBD quando elas estão fora do ar (até fechar a aba)</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">prayer-last-sent</span><span role="cell">Evita envios repetidos do formulário (guarda só o horário do último envio, até fechar a aba)</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">Cópia do app (service worker)</span><span role="cell">Guarda as páginas, imagens e textos públicos já abertos para o site funcionar sem internet e abrir mais rápido</span><span role="cell">Essencial</span></div>
-        <div role="row"><span role="cell">sb-*-auth-token, admin-email</span><span role="cell">Sessão do painel e o último e-mail usado para entrar, só para administradores</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">sb-*-auth-token, admin-email, ebd-sync-last</span><span role="cell">Sessão do painel e o último e-mail usado para entrar, só para administradores</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">YouTube, Spotify, Google Maps</span><span role="cell">Exibir vídeos, o player do Spotify e o mapa dentro do site. Só carregam com a sua permissão</span><span role="cell">Terceiros</span></div>
         <div role="row"><span role="cell">VLibras (@vlibras-widget)</span><span role="cell">Tradutor de Libras do Governo Federal. Só carrega se você ligar “Tradutor de Libras” no painel Acessibilidade</span><span role="cell">Terceiros</span></div>
       </div>
@@ -232,12 +246,16 @@ function privacyPageHTML() {
       terceiros a qualquer momento: <button type="button" class="link-btn" onclick="openCookiePreferences()">abrir preferências de cookies</button>.</p>
 
       <h2>5. Com quem compartilhamos</h2>
-      <p>Usamos serviços de terceiros para o site funcionar: <strong>Supabase</strong> (banco de dados e arquivos, servidores em São Paulo),
+      <p>Usamos serviços de terceiros para o site funcionar: <strong>Supabase</strong> (banco de dados e arquivos, inclusive o áudio das pregações, servidores em São Paulo),
       <strong>Vercel</strong> (hospedagem do site, envio do formulário, redução das imagens das capas${stats ? " e estatísticas de visitas" : ""}), <strong>Resend</strong>
-      (entrega do e-mail do formulário à equipe e do resumo semanal interno da equipe, que lista os empréstimos da
-      biblioteca com nome e WhatsApp de quem está com o livro, nos Estados Unidos), <strong>Spotify for Creators</strong> (áudio dos episódios do
-      podcast, quando você aperta play), <strong>Google Gemini</strong> (lê os cartazes de eventos que a equipe envia no painel, para
-      preencher os dados do evento; nenhum dado de visitante passa por ele) e, quando você permite, <strong>YouTube/Google</strong> e <strong>Spotify</strong>. Se você ligar o tradutor de Libras no painel
+      (entrega, nos Estados Unidos, do e-mail do formulário à equipe, dos e-mails internos da equipe e do resumo semanal da
+      biblioteca, que traz só o primeiro nome e o livro de quem tem empréstimo vencendo ou atrasado), <strong>Spotify for Creators</strong>
+      (áudio de episódios do podcast, quando você aperta play, e algumas capas dos episódios), <strong>Open Library</strong> (Internet
+      Archive, capas de livros que a equipe escolhe para a biblioteca; podem vir direto de lá, que recebe o endereço IP e o navegador,
+      sem cookies), <strong>Google Gemini</strong> (lê os cartazes de eventos e os banners de notícias que a equipe envia no painel, para
+      preencher os dados, e analisa a gravação pública das transmissões dos cultos no YouTube para achar o trecho da pregação; nada do
+      que você digita no site passa por ele; no plano gratuito, o Google pode usar o material recebido para melhorar os próprios
+      produtos, e pessoas podem revisá-lo) e, quando você permite, <strong>YouTube/Google</strong> e <strong>Spotify</strong>. Se você ligar o tradutor de Libras no painel
       Acessibilidade, o <strong>VLibras</strong> (Governo Federal, vlibras.gov.br) recebe o texto em que você tocar, para fazer a tradução.
       As miniaturas (imagens) dos vídeos vêm dos servidores do YouTube, que recebem o endereço IP e o navegador de quem abre a página, sem cookies.
       As fontes de texto ficam no próprio site.
@@ -246,8 +264,10 @@ function privacyPageHTML() {
       <h2>6. Por quanto tempo guardamos</h2>
       <p>Mensagens do formulário não ficam guardadas no site: são enviadas na hora por e-mail para a equipe da igreja, que as
       guarda só pelo tempo necessário para o atendimento (no máximo 12 meses).
-      Pedidos de livros concluídos ou cancelados são apagados depois de 6 meses; o histórico de empréstimos da biblioteca fica guardado
-      enquanto for útil para controlar o acervo e pode ser apagado a seu pedido.
+      Pedidos de livros concluídos ou cancelados, e pedidos em aberto sem nenhuma mudança, são apagados depois de 6 meses. Quem fica 24
+      meses sem pegar, renovar ou devolver livro tem o cadastro de leitor e o histórico de empréstimos apagados. A seu pedido, apagamos
+      antes: ao excluir um leitor, os pedidos dele saem junto. A cópia nos e-mails internos da equipe segue o mesmo cuidado das mensagens
+      do formulário.
       Os registros de entrada no painel são apagados depois de 30 dias. Dados de acesso técnicos seguem os prazos da hospedagem.</p>
 
       <h2>7. Seus direitos</h2>
