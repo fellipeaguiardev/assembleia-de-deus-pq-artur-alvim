@@ -467,11 +467,22 @@ function toggleNavMore(force) {
 function toggleMobileMenu(open) {
   const menu = document.getElementById("mobileMenu");
   if (!menu) return;
+  const estavaAberto = menu.classList.contains("open");
   menu.classList.toggle("open", open);
   menu.setAttribute("aria-hidden", String(!open));
   document.querySelector(".hamburger")?.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("mobile-menu-open", open);
-  if (open) menu.querySelector(".mobile-link.active, .mobile-link")?.focus({ preventScroll: true });
+  // Com o menu aberto, a página por trás sai do Tab e do leitor de tela (AUD-31).
+  // O #mobileMenu fica fora do header, então continua ativo.
+  document.querySelectorAll("#siteRoot > header, #siteRoot > main, #siteRoot > footer").forEach((el) => (el.inert = open));
+  if (open) {
+    const foca = () => menu.querySelector(".mobile-link.active, .mobile-link")?.focus({ preventScroll: true });
+    foca();
+    // Com "reduzir movimento", o menu ainda pode estar invisível neste instante: tenta de novo.
+    setTimeout(() => menu.contains(document.activeElement) || foca(), 60);
+  } else if (estavaAberto) {
+    document.querySelector(".hamburger")?.focus({ preventScroll: true }); // o foco volta ao ☰
+  }
 }
 
 function footerHTML() {
@@ -1821,6 +1832,11 @@ function closeModal({ instant = false } = {}) {
   setTimeout(finish, 160);
 }
 
+// "Mais" fecha quando o foco do teclado sai dele (AUD-31).
+document.addEventListener("focusin", (e) => {
+  if (!e.target.closest?.(".nav-more") && document.querySelector(".nav-more-btn[aria-expanded='true']")) toggleNavMore(false);
+});
+
 // Mantém o foco do teclado dentro do modal aberto.
 function trapFocus(e) {
   const modal = document.querySelector(".photo-lightbox") || document.querySelector("[data-modal] .modal");
@@ -1845,6 +1861,11 @@ window.addEventListener("keydown", (e) => {
     if (document.getElementById("photoLightbox")) closePhotoLightbox();
     else if (document.querySelector("[data-modal]")) closeModal();
     else if (document.body.classList.contains("mobile-menu-open")) toggleMobileMenu(false);
+    else if (document.querySelector(".nav-more-btn[aria-expanded='true']")) {
+      // "Mais" (computador): Esc fecha e devolve o foco ao botão (AUD-31)
+      toggleNavMore(false);
+      document.querySelector(".nav-more-btn")?.focus({ preventScroll: true });
+    }
   } else if (e.key === "Tab") {
     trapFocus(e);
   } else if (document.getElementById("photoLightbox") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
