@@ -1164,6 +1164,11 @@ const UPLOAD_RULES = {
   image: { types: ["image/jpeg", "image/png", "image/webp", "image/gif"], maxMB: 8, label: "imagem (JPG, PNG, WEBP ou GIF)" },
   audio: { types: ["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/ogg", "audio/wav"], maxMB: 50, label: "áudio (MP3, M4A, AAC, OGG ou WAV)" },
 };
+const UPLOAD_EXT = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+  "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a",
+  "audio/aac": "aac", "audio/ogg": "ogg", "audio/wav": "wav",
+};
 
 function uploadError(message) {
   const err = new Error(message);
@@ -1175,7 +1180,9 @@ async function uploadFile(file, folder) {
   const rule = UPLOAD_RULES[folder.includes("audio") ? "audio" : "image"];
   if (!rule.types.includes(file.type)) throw uploadError(`Arquivo inválido: envie uma ${rule.label}.`);
   if (file.size > rule.maxMB * 1024 * 1024) throw uploadError(`Arquivo grande demais: o limite é ${rule.maxMB} MB.`);
-  const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  // A extensão vem do tipo do arquivo, não do nome: o banco só aceita jpg/png/webp/gif
+  // (e áudio em podcasts/audio), e "foto.JPEG.exe" ou um nome sem ponto não passariam (AUD-55)
+  const ext = UPLOAD_EXT[file.type];
   const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const bucket = window.APP_CONFIG.STORAGE_BUCKET;
   if (!(await adminEnsureAccess())) throw uploadError("Confirme o acesso ao painel pelo e-mail e envie de novo.");

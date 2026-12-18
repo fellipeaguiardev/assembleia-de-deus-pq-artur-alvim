@@ -44,7 +44,7 @@ $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/')
 create or replace function storage.filename(name text) returns text language sql immutable as
 $$ select (string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)] $$;
 create or replace function storage.extension(name text) returns text language sql immutable as
-$$ select lower(reverse(split_part(reverse(storage.filename(name)), '.', 1))) $$;
+$$ select reverse(split_part(reverse(storage.filename(name)), '.', 1)) $$; -- como o Supabase: sem lower()
 grant usage on schema storage to anon, authenticated, service_role;
 grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
 
