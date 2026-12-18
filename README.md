@@ -907,8 +907,14 @@ alta.
 **Espaço e limpeza** (`supabase/migrations/20261124120000_pregacao_limpeza.sql`):
 - Cerca de 23 MB por pregação de 50 min; o Storage grátis tem 1 GB, junto com as fotos.
 - **Cada pregação fica 3 meses no podcast** (decisão da equipe em 23/11/2026). Uma vez por dia o
-  programa chama `pregacao_arquivar_antigas`: culto com mais de 90 dias tem o episódio apagado (só
-  episódio de número 0, nunca o Parque Cast) e o MP3 vai para o `lixo`.
+  programa chama `pregacao_arquivar_antigas`: pregação há mais de 90 dias no podcast tem o episódio
+  apagado (só episódio de número 0, nunca o Parque Cast) e o MP3 vai para o `lixo`. Desde 18/12/2026
+  (`20261218130000_pregacao_arquivar.sql`):
+  - o prazo conta de quando o áudio **entrou no podcast** (`pregacoes.no_podcast_desde`, gravada por
+    `pregacao_publicar`), então "Gerar o áudio" num culto antigo não é desfeito no dia seguinte (as
+    pregações de antes dessa data contam pelo culto);
+  - episódio que a equipe **numerou** para manter fica no ar **com** o áudio (antes ficava sem o MP3);
+  - `pregacao_publicar` só aceita o endereço do áudio no Storage do próprio projeto.
 - O MP3 de episódio de pregação excluído à mão no painel também vai para o `lixo`.
 - Depois o programa apaga o lixo do Storage. As regras "Programa da pregação vê/apaga o lixo"
   liberam para visitantes **só** arquivos que estão no lixo (`pregacao_apagavel`).
