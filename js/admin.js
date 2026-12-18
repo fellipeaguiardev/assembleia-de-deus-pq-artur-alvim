@@ -648,7 +648,7 @@ function tabServices() {
               ${field("Nome do culto", `<input type="text" value="${esc(it.name)}" onchange="updateServiceItem(${di},${ii},'name',this.value)">`)}
               ${field("Muda numa semana do mês?", `<select onchange="updateServiceMonthly(${di},${ii},'week',this.value)">
                 <option value="">Não muda</option>
-                ${[1, 2, 3, 4, 5].map((w) => `<option value="${w}" ${Number(it.monthly?.week) === w ? "selected" : ""}>No ${nthWeekdayLabel(w, d.day)} do mês</option>`).join("")}
+                ${[1, 2, 3, 4, 5].map((w) => `<option value="${w}" ${Number(it.monthly?.week) === w ? "selected" : ""}>No ${esc(nthWeekdayLabel(w, d.day))} do mês</option>`).join("")}
               </select>`)}
               ${it.monthly?.week ? field("Nessa semana vira", `<input type="text" value="${esc(it.monthly?.name || "")}" placeholder="Ex.: Ceia do Senhor" onchange="updateServiceMonthly(${di},${ii},'name',this.value)">`) : ""}
               ${it.monthly?.week ? field(isEbdService(it.name) ? "A lição vai para" : "O conteúdo normal vai para", `<select onchange="updateServiceMonthly(${di},${ii},'moveTo',this.value)">
