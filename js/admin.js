@@ -533,6 +533,9 @@ function tabAppearance() {
         ${colorField("Destaque (accent)", "accent", t.accent)}
         ${colorField("Fundo", "background", t.background)}
       </div>
+      <p id="corAviso" class="login-error" role="alert" hidden></p>
+      <p class="admin-note">A cor só é salva quando você fecha o seletor. Uma cor que deixa textos difíceis de ler não é aceita.</p>
+      <button class="btn btn-ghost btn-sm" type="button" onclick="restaurarCoresPadrao()">Restaurar cores e fontes padrão</button>
     </div>
     <div class="admin-card">
       <h3>Tipografia (Google Fonts)</h3>
@@ -561,13 +564,65 @@ function tabAppearance() {
 function colorField(label, key, value) {
   return field(
     label,
-    `<div class="swatch-row"><input type="color" value="${esc(value)}" oninput="updateTheme('${key}', this.value); this.nextElementSibling.textContent=this.value"><code>${esc(value)}</code></div>`,
+    `<div class="swatch-row"><input type="color" value="${esc(value)}" aria-describedby="corAviso" oninput="this.nextElementSibling.textContent=this.value" onchange="updateThemeColor('${key}', this)"><code>${esc(value)}</code></div>`,
   );
 }
 
 function updateTheme(key, value) {
   data.theme[key] = value;
   persist();
+}
+
+/* Contraste das cores do tema (WCAG: 4,5:1 para texto). Os pares são os que o site usa:
+   letra branca sobre a primária e a secundária, primária e secundária como texto sobre o
+   fundo, secundária sobre o destaque, texto sobre o fundo e destaque sobre o fundo escuro. */
+function luminancia(hex) {
+  const m = String(hex).replace("#", "").match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return 0;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contraste(a, b) {
+  const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function problemasDeCor(t) {
+  const pares = [
+    [t.primary, "#ffffff", "letra branca sobre a Primária"],
+    [t.primary, t.background, "a Primária sobre o Fundo"],
+    [t.secondary, "#ffffff", "letra branca sobre a Secundária (menu e rodapé)"],
+    [t.secondary, t.background, "a Secundária sobre o Fundo"],
+    [t.secondary, t.accent, "a Secundária sobre o Destaque"],
+    [t.text || defaultData.theme.text, t.background, "o texto sobre o Fundo"],
+    [t.accent, "#0b1220", "o Destaque no tema escuro"],
+  ];
+  return pares.filter(([a, b]) => contraste(a, b) < 4.5).map(([, , nome]) => nome);
+}
+
+// Cor nova só entra se continuar legível (AUD-30); senão, volta a anterior e avisa.
+function updateThemeColor(key, input) {
+  const aviso = document.getElementById("corAviso");
+  const ruins = problemasDeCor({ ...data.theme, [key]: input.value });
+  if (ruins.length) {
+    input.value = data.theme[key];
+    input.nextElementSibling.textContent = data.theme[key];
+    if (aviso) {
+      aviso.textContent = `Essa cor não foi salva: deixaria difícil de ler ${ruins.join("; ")}. Escolha uma cor mais clara ou mais escura.`;
+      aviso.hidden = false;
+    }
+    return;
+  }
+  if (aviso) aviso.hidden = true;
+  updateTheme(key, input.value);
+}
+
+function restaurarCoresPadrao() {
+  if (!confirm("Voltar às cores, fontes e bordas originais do site?")) return;
+  const d = defaultData.theme;
+  ["primary", "secondary", "accent", "background", "text", "radius", "fontHeading", "fontBody"].forEach((k) => (data.theme[k] = d[k]));
+  persist();
+  renderAdmin();
+  showToast("Cores e fontes padrão restauradas", "success");
 }
 
 /* ---- PÁGINA INICIAL ---- */
