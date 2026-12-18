@@ -20,7 +20,7 @@ export const preparar = (sql) =>
   sql
     .replace(/create extension if not exists pg_cron[^;]*;/gi, "-- pg_cron: casca de teste")
     .replace(/create extension if not exists pg_net[^;]*;/gi, "-- pg_net: casca de teste")
-    .replace(/create extension if not exists pgcrypto[^;]*;/gi, "create extension if not exists pgcrypto;");
+    .replace(/create extension if not exists pgcrypto[^;]*;/gi, "-- pgcrypto: já instalado em extensions");
 
 export async function rodarArquivo(db, arquivo) {
   try {
@@ -33,8 +33,9 @@ export async function rodarArquivo(db, arquivo) {
 // Banco novo com tudo até (e inclusive) `ate`; sem `ate`, todas as migrations.
 export async function montarBanco({ ate = null } = {}) {
   const db = await PGlite.create({ extensions: { pgcrypto } });
-  await db.exec("create extension if not exists pgcrypto;");
   await db.exec(fs.readFileSync(path.join(AQUI, "supabase-cascas.sql"), "utf8"));
+  // Igual ao Supabase: pgcrypto no schema "extensions" (as funções chamam extensions.hmac etc.)
+  await db.exec("create extension if not exists pgcrypto with schema extensions;");
   for (const f of listarMigrations()) {
     if (ate && f > ate) break;
     await rodarArquivo(db, f);
