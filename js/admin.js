@@ -34,6 +34,9 @@ async function openAdmin() {
   if (typeof a11yAplicarTema === "function") a11yAplicarTema(); // o painel fica sempre claro
   root.classList.add("open");
   root.removeAttribute("aria-hidden");
+  // O site por baixo sai do teclado e do leitor de tela enquanto o painel está aberto (AUD-94)
+  const site = document.getElementById("siteRoot");
+  if (site) site.inert = true;
 
   if (!adminAuthed || Date.now() - adminCheckedAt > ADMIN_RECHECK_MS) {
     const { data: s } = await supabaseClient.auth.getSession();
@@ -47,6 +50,8 @@ function closeAdminPanel({ keepHash = false } = {}) {
   const root = adminRoot();
   root.classList.remove("open");
   root.setAttribute("aria-hidden", "true");
+  const site = document.getElementById("siteRoot");
+  if (site) site.inert = false;
   document.body.classList.remove("admin-open");
   if (typeof a11yAplicarTema === "function") a11yAplicarTema(); // volta o tema escolhido no site
   if (!keepHash && currentRoute() === "admin") {
@@ -323,10 +328,10 @@ async function adminLogout() {
 
 function adminLoginHTML() {
   return `
-    <div class="login-screen">
+    <main class="login-screen" aria-labelledby="adminLoginTitulo">
       <form class="login-box" onsubmit="adminLogin(event)">
         <span class="login-badge">${icon("lock", 22)}</span>
-        <h2>Painel administrativo</h2>
+        <h2 id="adminLoginTitulo">Painel administrativo</h2>
         <p>Entre com o e-mail e a senha de administrador. Depois, confirme o acesso pelo e-mail.</p>
         <label class="sr-only" for="adminEmail">E-mail</label>
         <input type="email" id="adminEmail" placeholder="E-mail" autocomplete="username" inputmode="email" value="${esc(lastAdminEmail())}" required>
@@ -336,20 +341,20 @@ function adminLoginHTML() {
         <button id="adminLoginBtn" class="btn btn-primary btn-block" type="submit">Entrar</button>
         <button class="btn btn-ghost btn-sm btn-block" type="button" onclick="closeAdminPanel()">Voltar ao site</button>
       </form>
-    </div>`;
+    </main>`;
 }
 
 function adminGateHTML() {
   const g = adminGate;
   const sair = `<button class="btn btn-ghost btn-sm btn-block" type="button" onclick="adminLogout()">Sair</button>`;
   const box = (ic, title, body) => `
-    <div class="login-screen">
+    <main class="login-screen" aria-labelledby="adminGateTitulo">
       <div class="login-box gate-box">
         <span class="login-badge">${icon(ic, 22)}</span>
-        <h2>${title}</h2>
+        <h2 id="adminGateTitulo">${title}</h2>
         ${body}
       </div>
-    </div>`;
+    </main>`;
   if (g.state === "pendente") {
     const para = g.para?.length ? `para <strong>${g.para.map(esc).join(", ")}</strong>` : "para os administradores";
     const cooldown = g.sentAt && Date.now() - g.sentAt < 30000;
