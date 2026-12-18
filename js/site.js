@@ -363,12 +363,22 @@ function pageHTML(route) {
       return bibliotecaPageHTML();
     case "primeira-visita":
       return firstVisitPageHTML();
-    case "home":
     case "admin":
+      return painelSemRede ? painelSemRedeHTML() : homePageHTML();
+    case "home":
       return homePageHTML();
     default:
       return notFoundPageHTML();
   }
+}
+
+function painelSemRedeHTML() {
+  return `<section class="block"><div class="container"><h1 class="sr-only">Painel</h1>${emptyState(
+    "lock",
+    "O painel precisa de internet",
+    "Conecte-se e toque em “Tentar de novo”. O resto do site continua funcionando sem internet.",
+    `<button class="btn btn-primary btn-sm" type="button" onclick="openAdminRoute()">Tentar de novo</button> <a class="btn btn-ghost btn-sm" href="/">Ir para o início</a>`,
+  )}</div></section>`;
 }
 
 function notFoundPageHTML() {

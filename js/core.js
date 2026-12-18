@@ -869,14 +869,21 @@ function loadAdminAssets() {
   return adminAssetsLoading;
 }
 
+// Sem internet, /admin mostra "O painel precisa de internet" no lugar da página
+// inicial (AUD-88). O código do painel não fica guardado no aparelho, de propósito.
+let painelSemRede = false;
+
 async function openAdminRoute() {
   try {
+    if (navigator.onLine === false) throw new Error("sem internet");
     await loadAdminAssets();
   } catch (e) {
     console.error("Painel:", e);
-    showToast("Não foi possível abrir o painel agora. Verifique a internet e tente de novo.", "error");
+    painelSemRede = true;
+    if (currentRoute() === "admin") renderSite();
     return;
   }
+  painelSemRede = false;
   if (currentRoute() === "admin") openAdmin();
 }
 
@@ -1100,7 +1107,7 @@ function restoreSnapshot() {
     const snap = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || "null");
     if (!snap?.data) return;
     data = { ...structuredClone(defaultData), ...snap.data, homeSections: mergeHomeSections(snap.data.homeSections) };
-    setTimeout(() => showToast("Você está sem internet. Mostrando as últimas informações salvas."), 1200);
+    if (currentRoute() !== "admin") setTimeout(() => showToast("Você está sem internet. Mostrando as últimas informações salvas."), 1200);
   } catch {}
 }
 
