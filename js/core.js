@@ -224,7 +224,9 @@ function esc(s) {
 
 // Aceita apenas links http(s), mailto, tel e âncoras internas.
 function safeUrl(url) {
-  const u = String(url ?? "").trim();
+  // O navegador ignora TAB e quebra de linha dentro do link: "/<TAB>/site.com" viraria
+  // "//site.com" (externo). Tira os caracteres de controle antes de conferir (AUD-67).
+  const u = String(url ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
   if (!u) return "";
   if (/^(https?:|mailto:|tel:)/i.test(u) || u.startsWith("#")) return u;
   if (u.startsWith("/") && !u.startsWith("//") && !u.startsWith("/\\")) return u; // "//site.com" é externo
