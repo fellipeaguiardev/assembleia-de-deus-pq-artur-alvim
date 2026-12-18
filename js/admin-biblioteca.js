@@ -308,9 +308,20 @@ function libRequestRowHTML(x, pos = 0) {
       ${free && first ? `<button class="btn btn-primary btn-sm" type="button" onclick="libStartLend('${x.book_id}','${x.id}')">Emprestar</button>` : ""}
       <button class="btn btn-ghost btn-sm lib-cancel" type="button" onclick="libSetRequest('${x.id}','cancelado')">Cancelar</button>
     </div>`
-        : ""
+        : `<div class="item-actions"><button class="btn btn-ghost btn-sm lib-cancel" type="button" onclick="libDeleteRequest('${x.id}')" aria-label="Apagar o pedido de ${esc(x.name)}">Apagar pedido</button></div>`
     }
   </div>`;
+}
+
+// LGPD: apagar de vez um pedido (nome, WhatsApp e recado), por exemplo a pedido da
+// pessoa. Pedidos abertos primeiro são cancelados (para não sumir da fila sem querer). AUD-16.
+async function libDeleteRequest(id) {
+  const x = libAdmin.requests.find((r) => r.id === id);
+  if (!confirm(`Apagar de vez o pedido de ${x?.name || "esta pessoa"}? O nome, o WhatsApp e o recado somem do banco.`)) return;
+  const ok = await dbWrite(db("library_requests").delete().eq("id", id), "Pedido apagado");
+  if (!ok) return;
+  libAdmin.requests = libAdmin.requests.filter((r) => r.id !== id);
+  renderAdmin();
 }
 
 async function libSetRequest(id, status) {
@@ -864,7 +875,17 @@ async function libDeleteReader(id) {
   const open = libReaderOpen(id);
   if (open.length) return showToast(`${libFirstName(nome)} ainda está com ${open.length} livro(s). Registre a devolução antes de excluir.`, "error");
   const hist = libAdmin.loans.filter((l) => l.reader_id === id);
-  if (!confirm(hist.length ? `Excluir ${nome}? O histórico de ${hist.length} empréstimo(s) dele(a) também será apagado.` : `Excluir ${nome}?`)) return;
+  // Os pedidos feitos por ele (ligados ao cadastro ou com o mesmo WhatsApp) saem junto:
+  // senão ficavam no banco com nome, telefone e recado (AUD-16).
+  const tel = libDigits(r?.phone);
+  const pedidos = libAdmin.requests.filter((x) => x.reader_id === id || (tel.length >= 8 && libDigits(x.phone) === tel));
+  const partes = [hist.length && `o histórico de ${hist.length} empréstimo(s)`, pedidos.length && `${pedidos.length} pedido(s) de livro`].filter(Boolean);
+  if (!confirm(partes.length ? `Excluir ${nome}? Também serão apagados ${partes.join(" e ")} dele(a).` : `Excluir ${nome}?`)) return;
+  if (pedidos.length) {
+    const okPed = await dbWrite(db("library_requests").delete().in("id", pedidos.map((x) => x.id)), "");
+    if (!okPed) return;
+    libAdmin.requests = libAdmin.requests.filter((x) => !pedidos.includes(x));
+  }
   if (hist.length) {
     const okHist = await dbWrite(db("library_loans").delete().eq("reader_id", id).not("returned_on", "is", null), "");
     if (!okHist) return;
@@ -960,6 +981,13 @@ function libRuleMove(i, dir) {
 /* ---------- Planilha: exportar (para abrir no Excel ou no Google Planilhas) ---------- */
 function libExportCSV(kind) {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // Empréstimos têm nomes de leitores: o WhatsApp só entra se a equipe pedir, e o
+  // arquivo deve ser apagado depois de usado (AUD-73).
+  let comTelefone = false;
+  if (kind !== "acervo") {
+    if (!confirm("A planilha de empréstimos tem o nome dos leitores (dado pessoal). Guarde só enquanto precisar e apague depois. Continuar?")) return;
+    comTelefone = confirm("Incluir também o WhatsApp dos leitores? (OK = incluir, Cancelar = sem WhatsApp)");
+  }
   let rows;
   if (kind === "acervo") {
     rows = [["Título", "Autor", "Categoria", "Situação", "Com", "Devolução prevista", "Na fila", "Dono do exemplar", "No site", "Sinopse"]];
@@ -968,10 +996,10 @@ function libExportCSV(kind) {
       rows.push([b.title, b.author, b.category, l ? "Emprestado" : "Disponível", l ? libReader(l.reader_id)?.name : "", l ? libDayMonth(l.due_on) : "", libQueue(b.id).length, b.owner, b.visible ? "sim" : "não", b.synopsis]);
     });
   } else {
-    rows = [["Livro", "Leitor", "WhatsApp", "Retirada", "Devolução prevista", "Devolvido em", "Dias de atraso", "Renovações"]];
+    rows = [["Livro", "Leitor", ...(comTelefone ? ["WhatsApp"] : []), "Retirada", "Devolução prevista", "Devolvido em", "Dias de atraso", "Renovações"]];
     libAdmin.loans.forEach((l) => {
       const r = libReader(l.reader_id);
-      rows.push([libBook(l.book_id)?.title, r?.name, r?.phone, l.loaned_on, l.due_on, l.returned_on || "", libLate(l), l.renewals]);
+      rows.push([libBook(l.book_id)?.title, r?.name, ...(comTelefone ? [r?.phone] : []), l.loaned_on, l.due_on, l.returned_on || "", libLate(l), l.renewals]);
     });
   }
   const csv = "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");

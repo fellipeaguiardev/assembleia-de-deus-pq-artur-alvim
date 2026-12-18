@@ -364,7 +364,11 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
 - **Capas**: as capas vieram da coluna "Capa" da planilha (imagem original de cada livro), reduzidas
   e guardadas no Storage do site (`images/biblioteca/capas/<id>.jpg`). Para livros novos, use no
   painel "Foto da capa" (foto tirada no celular, já reduzida) ou "Buscar capa" (Open Library).
-- Pedidos concluídos ou cancelados são apagados pelo painel depois de 6 meses.
+- Pedidos concluídos ou cancelados são apagados depois de 6 meses; pedidos abertos sem nenhuma mudança
+  há 6 meses e leitores sem movimento há 24 meses (com o histórico deles) também saem (limpeza diária
+  da LGPD, abaixo). **Excluir leitor** apaga junto os pedidos dele (pelo cadastro ou pelo mesmo
+  WhatsApp), e cada pedido concluído tem o botão **Apagar pedido**. **Exportar empréstimos** avisa que
+  a planilha tem dados pessoais e pergunta se inclui o WhatsApp (AUD-16, AUD-72, AUD-73).
 
 ## Segurança
 
@@ -702,7 +706,8 @@ tanto no modo normal quanto com alto contraste e letra "Muito grande". Para isso
   “E-mail para assuntos de privacidade”, que aparece na política.
 - **Prazos de guarda automáticos:** o agendamento `lgpd-limpeza-diaria` do pg_cron (04:30 de Brasília)
   chama `private.lgpd_limpeza()` (`supabase/migrations/20261218120000_lgpd_limpeza_completa.sql`), que
-  apaga: pedidos de livros encerrados há 6 meses; registros de entrada no painel com mais de 30 dias;
+  apaga: pedidos de livros encerrados há 6 meses; pedidos abertos parados há 6 meses e leitores sem
+  movimento há 24 meses, com o histórico deles (`20261218230000_lgpd_biblioteca_prazos.sql`); registros de entrada no painel com mais de 30 dias;
   códigos de IP do contato e da biblioteca com mais de 1 dia; vales de envio da pregação vencidos; e a
   auditoria com mais de 1 ano. Cada rodada fica anotada em `private.rotina_status` (tarefa `lgpd`), e o
   e-mail de alerta diário avisa se ela passar mais de 2 dias sem rodar. Conferir à mão:
@@ -977,10 +982,12 @@ de problemas, não o texto.
   - eventos desativados esperando conferência;
   - notícias da sede esperando aprovação;
   - pedidos novos da biblioteca;
-  - livros atrasados, com o link **Cobrar no WhatsApp** já com a mensagem pronta (a mesma do painel);
+  - livros atrasados (só o primeiro nome do leitor e o livro; desde 18/12/2026 o e-mail não leva
+    telefone nem link do WhatsApp, AUD-73: a cobrança com a mensagem pronta fica no painel, em
+    Biblioteca → Empréstimos);
   - o que estiver nos alertas.
 - **Esta semana na igreja:** eventos dos próximos 7 dias e avisos no ar.
-- **Biblioteca:** livros que vencem na semana, com o link **Lembrar no WhatsApp**.
+- **Biblioteca:** livros que vencem na semana (primeiro nome e livro; o lembrete pelo WhatsApp fica no painel).
 
 Com **responsável pela biblioteca** cadastrado (papel `biblioteca`, veja "Adicionar ou remover um
 admin"), pedidos, atrasos e vencimentos saem desse resumo (fica uma linha avisando) e vão num e-mail
