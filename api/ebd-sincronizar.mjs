@@ -16,7 +16,11 @@ const env = (key) => process.env[key];
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
+// A função tem 60 s (vercel.json); depois das lições ainda é preciso gravar.
+const PRAZO_MS = 45000;
+
 export async function POST(req) {
+  const inicio = Date.now();
   if (req.method !== "POST") return json(405, { error: "Use POST." });
   // Só aceita chamadas do próprio site (o navegador sempre manda Origin no POST).
   if (origemDeFora(req)) return json(403, { error: "Origem não permitida." });
@@ -46,7 +50,7 @@ export async function POST(req) {
 
   try {
     const cfg = await readSyncConfig();
-    const result = await syncQuarter({ year, quarter, slug, token, autoPublish: cfg.autoPublish, maxLessons: 3, pauseMs: 500, after });
+    const result = await syncQuarter({ year, quarter, slug, token, autoPublish: cfg.autoPublish, maxLessons: 3, pauseMs: 500, after, prazo: inicio + PRAZO_MS });
     return json(200, result);
   } catch (e) {
     console.error("ebd-sincronizar:", e.message);

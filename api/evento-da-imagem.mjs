@@ -21,11 +21,14 @@ import { lerCartaz, ErroCartaz } from "./_lib/cartaz.mjs";
 const TIPOS = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BASE64 = 4_000_000; // ~3 MB de imagem (a Vercel aceita até 4,5 MB por pedido)
 const MAX_TEXTO = 4000; // mensagem de divulgação
+// A função tem 60 s (vercel.json): o tempo do login e da leitura do pedido sai do prazo do Gemini (AUD-65).
+const PRAZO_GEMINI_MS = 52000;
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const hojeEmSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 export async function POST(request) {
+  const inicio = Date.now();
   if (origemDeFora(request)) return json(403, { error: "Origem não permitida." });
   const jwt = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!jwt || jwt.length > 4096) return json(401, { error: "Faça login no painel." });
@@ -52,7 +55,7 @@ export async function POST(request) {
 
   try {
     const para = corpo?.para === "noticia" ? "noticia" : "evento";
-    const r = await lerCartaz({ ...(texto ? { texto } : { imagem, tipo }), para, hoje: hojeEmSP(), chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
+    const r = await lerCartaz({ ...(texto ? { texto } : { imagem, tipo }), para, hoje: hojeEmSP(), chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL], prazoMs: PRAZO_GEMINI_MS - (Date.now() - inicio) });
     return json(200, r);
   } catch (e) {
     if (e instanceof ErroCartaz) {

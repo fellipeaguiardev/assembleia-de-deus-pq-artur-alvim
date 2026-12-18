@@ -6,7 +6,7 @@
       "maxDuration": 30
     },
     "api/ebd-sincronizar.mjs": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/rotina/[tarefa].mjs": {
       "maxDuration": 300

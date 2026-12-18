@@ -52,11 +52,11 @@ function consultas() {
 }
 
 // { data, error } — o mesmo formato que o supabase-js devolve no navegador
-async function ler(caminho, umaLinha) {
+async function ler(caminho, umaLinha, ms = 6000) {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, {
       headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(ms),
     });
     if (!res.ok) return { data: null, error: `HTTP ${res.status}` };
     const linhas = await res.json();
@@ -71,7 +71,8 @@ const umMinuto = (corpo, segundos = 60) =>
 
 async function aoVivo() {
   try {
-    const { data, error } = await ler("settings?id=eq.main&select=canal:data->church->>liveChannelId", true);
+    // 4 s no banco + 5 s no YouTube: cabe nos 10 s da função (AUD-65)
+    const { data, error } = await ler("settings?id=eq.main&select=canal:data->church->>liveChannelId", true, 4000);
     if (error) throw new Error(`settings: ${error}`); // não confundir com "sem canal cadastrado"
     const status = await statusDoCanal(String(data?.canal || "").trim());
     return umMinuto({ ...status, conferidoEm: new Date().toISOString() });

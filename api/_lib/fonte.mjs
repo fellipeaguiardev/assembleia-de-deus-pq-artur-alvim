@@ -283,8 +283,11 @@ export async function readSyncConfig() {
    volta). Sem isso, uma lição cuja página nunca traz as três referências
    ficaria sempre entre as primeiras da lista e travaria as seguintes.
    Devolve "next" (a última baixada, para passar como "after" na próxima
-   chamada) e "remaining" (quantas faltam nesta volta, depois do cursor). */
-export async function syncQuarter({ year, quarter, slug, token, autoPublish = false, maxLessons = 3, pauseMs = 700, after = 0, log = () => {} }) {
+   chamada) e "remaining" (quantas faltam nesta volta, depois do cursor).
+   "prazo" (hora, em ms): não começa outra lição se faltar menos de 12 s
+   para ele — sobra tempo para gravar (ebd_sync_apply) antes de a função
+   ser cortada (AUD-65). */
+export async function syncQuarter({ year, quarter, slug, token, autoPublish = false, maxLessons = 3, pauseMs = 700, after = 0, prazo = Infinity, log = () => {} }) {
   const mag = MAGAZINES[slug];
   if (!mag) throw new Error("revista desconhecida");
   const qUrl = await quarterUrl(slug, year, quarter);
@@ -299,7 +302,13 @@ export async function syncQuarter({ year, quarter, slug, token, autoPublish = fa
   const depois = wanted.filter((l) => l.number > after);
   const lote = [...depois, ...wanted.filter((l) => l.number <= after)].slice(0, maxLessons);
   const details = {};
+  const feitas = [];
   for (const l of lote) {
+    if (Date.now() + pauseMs + 12000 > prazo) {
+      log("prazo desta chamada: o resto fica para a próxima");
+      break;
+    }
+    feitas.push(l);
     await sleep(pauseMs);
     try {
       const lh = await getPage(l.url);
@@ -325,7 +334,8 @@ export async function syncQuarter({ year, quarter, slug, token, autoPublish = fa
     lessons: info.lessons.map((l) => ({ number: l.number, title: l.title, source_url: l.url, ...(details[l.number] || {}) })),
   };
   const result = await rpc("ebd_sync_apply", { p_token: token, p_data: payload });
-  const next = lote.length ? lote[lote.length - 1].number : after;
-  const remaining = lote.length && lote[lote.length - 1].number > after ? depois.filter((l) => l.number > next).length : 0;
-  return { year, quarter, slug, ...result, fetched: lote.length, next, remaining };
+  const ultima = feitas[feitas.length - 1];
+  const next = ultima ? ultima.number : after;
+  const remaining = ultima && ultima.number > after ? depois.filter((l) => l.number > next).length : 0;
+  return { year, quarter, slug, ...result, fetched: feitas.length, next, remaining };
 }
