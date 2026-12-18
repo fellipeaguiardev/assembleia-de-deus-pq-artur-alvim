@@ -6,7 +6,7 @@
 // POST t=...&acao=...    decide: liberar (12 h) ou "não fui eu"
 // ============================================================
 import { origemDeFora } from "./_lib/site.mjs";
-import { rpc, sha256, esc, page, when } from "./_lib/acesso.mjs";
+import { rpc, sha256, esc, page, when, mascararIp } from "./_lib/acesso.mjs";
 
 const tokenOk = (t) => /^[A-Za-z0-9_-]{40,64}$/.test(String(t || ""));
 const voltar = `<a class="link" href="/admin">Abrir o painel</a>`;
@@ -18,6 +18,7 @@ function details(r) {
     <dt>Quando</dt><dd>${esc(when(r.created_at))}</dd>
     <dt>Aparelho</dt><dd>${esc(r.info?.aparelho || "não identificado")}</dd>
     <dt>Local aproximado</dt><dd>${esc(local)}</dd>
+    ${mascararIp(r.info?.ip) ? `<dt>Rede (IP)</dt><dd>${esc(mascararIp(r.info.ip))}</dd>` : ""}
   </dl>`;
 }
 
@@ -82,7 +83,7 @@ export async function POST(request) {
   return page(
     "Acesso bloqueado",
     `<h1>⛔ Acesso bloqueado</h1>
-    <p>Essa entrada no painel não consegue gravar nada no site.</p>
+    <p>Essa entrada no painel não consegue gravar nada no site, e a conta fica <strong>6 horas</strong> sem poder pedir outro acesso.</p>
     <p>Alguém tem a senha da conta <strong>${esc(r.email || "do painel")}</strong>. <strong>Troque a senha agora</strong>: no Supabase, em
     Authentication → Users → (a conta) → “Send password recovery”, ou peça ao responsável pelo site.</p>`,
   );

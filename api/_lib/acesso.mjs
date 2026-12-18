@@ -25,6 +25,35 @@ export function deviceLabel(ua = "") {
 
 export const maskEmail = (e) => String(e || "").replace(/^(.{2}).*(@.*)$/, "$1***$2");
 
+// IP só com o começo, para o aprovador comparar sem guardar o endereço inteiro (AUD-05):
+// "203.0.113.x", "2804:14c:5b::…".
+export function mascararIp(ip = "") {
+  const s = String(ip).trim();
+  if (/^\d{1,3}(\.\d{1,3}){2}\.x$/.test(s) || /^[0-9a-f:]+::…$/i.test(s)) return s; // já mascarado
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return s.replace(/\.\d{1,3}$/, ".x");
+  if (/^[0-9a-f:]+$/i.test(s) && s.includes(":")) return s.split(":").filter(Boolean).slice(0, 3).join(":") + "::…";
+  return "";
+}
+
+// O que vai junto com o pedido de liberação (cabeçalhos postos pela Vercel).
+// "rede" é um código embaralhado do IP (com a chave do servidor), só para o banco
+// contar os pedidos por rede; o IP inteiro não é guardado.
+export function infoDoPedido(headers, sal) {
+  const h = (k) => headers.get(k) || "";
+  let cidade = "";
+  try {
+    cidade = decodeURIComponent(h("x-vercel-ip-city")).slice(0, 80); // AUD-61: cabeçalho malformado não derruba
+  } catch {}
+  const ip = h("x-forwarded-for").split(",")[0].trim();
+  return {
+    aparelho: deviceLabel(h("user-agent")),
+    cidade,
+    pais: h("x-vercel-ip-country").slice(0, 2),
+    ip: mascararIp(ip),
+    rede: ip ? sha256(`${sal}|${ip}`).slice(0, 16) : "",
+  };
+}
+
 // E-mail "alguém entrou no painel": Liberar acesso / Não fui eu.
 export function buildAccessEmail({ email, info, token, createdAt }) {
   const page = `${SITE_URL}/api/admin-aprovar?t=${encodeURIComponent(token)}`;
@@ -46,6 +75,7 @@ export function buildAccessEmail({ email, info, token, createdAt }) {
           ${line("Quando", when(createdAt))}
           ${line("Aparelho", info?.aparelho || "não identificado")}
           ${line("Local aproximado", local)}
+          ${info?.ip ? line("Rede (IP)", info.ip) : ""}
         </table>
       </td></tr>
       <tr><td style="padding:16px 28px 6px;">
@@ -54,11 +84,11 @@ export function buildAccessEmail({ email, info, token, createdAt }) {
       </td></tr>
       <tr><td style="padding:6px 28px 24px;color:${C.soft};font-size:13px;line-height:1.6;">
         O botão abre uma página para você confirmar. O link vale por 20 minutos e o acesso liberado dura 12 horas.
-        Se não foi você, toque em <strong>Não fui eu</strong> e troque a senha do painel.
+        Se não foi você, toque em <strong>Não fui eu</strong>: a conta fica 6 horas sem poder pedir outro acesso. Depois, troque a senha do painel.
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
-  const text = `Alguém entrou no painel do site da ${"AD Belém - Pq. Artur Alvim"}.\n\nConta: ${email}\nQuando: ${when(createdAt)}\nAparelho: ${info?.aparelho || "-"}\nLocal aproximado: ${local}\n\nLiberar acesso: ${page}\nNão fui eu: ${page}&acao=negar\n\nO link vale por 20 minutos. Se não foi você, troque a senha do painel.`;
+  const text = `Alguém entrou no painel do site da ${"AD Belém - Pq. Artur Alvim"}.\n\nConta: ${email}\nQuando: ${when(createdAt)}\nAparelho: ${info?.aparelho || "-"}\nLocal aproximado: ${local}${info?.ip ? `\nRede (IP): ${info.ip}` : ""}\n\nLiberar acesso: ${page}\nNão fui eu: ${page}&acao=negar\n\nO link vale por 20 minutos. Se não foi você, toque em Não fui eu (a conta fica 6 horas sem poder pedir outro acesso) e troque a senha do painel.`;
   const stamp = new Date(createdAt || Date.now()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
   return { subject: `🔐 Acesso ao painel — confirme · ${stamp}`, html, text, attachments: [LOGO_ATTACHMENT], logoUrl: LOGO_URL };
 }

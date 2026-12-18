@@ -9,15 +9,16 @@
 //
 // Quem recebe o e-mail: ADMIN_APROVADORES (e-mails separados por
 // vírgula) ou, se não houver, os mesmos do pedido de oração (NOTIFY_TO).
-// Exceção: o responsável pela biblioteca (admins.papel = 'biblioteca')
-// recebe no próprio e-mail (migração 20261207120000_biblioteca_responsavel).
+// O responsável pela biblioteca (admins.papel = 'biblioteca') recebe no
+// próprio e-mail e os aprovadores recebem cópia (AUD-06): assim alguém de fora
+// da conta também vê a entrada e pode tocar em "Não fui eu".
 // Sem domínio próprio no Resend, ele só entrega para o e-mail da conta
 // Resend — por isso o padrão é esse endereço.
 // ============================================================
 import { origemDeFora, REMETENTE } from "./_lib/site.mjs";
 import { randomBytes } from "node:crypto";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
-import { sha256, buildAccessEmail, deviceLabel, maskEmail } from "./_lib/acesso.mjs";
+import { sha256, buildAccessEmail, infoDoPedido, maskEmail } from "./_lib/acesso.mjs";
 import { LOGO_CID } from "./_lib/pedido-oracao.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -58,13 +59,7 @@ export async function POST(request) {
   if (!key || !apiKey) return json(500, { error: "Liberação por e-mail não configurada." });
 
   const token = randomBytes(32).toString("base64url");
-  const city = request.headers.get("x-vercel-ip-city");
-  const info = {
-    aparelho: deviceLabel(request.headers.get("user-agent") || ""),
-    cidade: city ? decodeURIComponent(city) : "",
-    pais: request.headers.get("x-vercel-ip-country") || "",
-    ip: (request.headers.get("x-forwarded-for") || "").split(",")[0].trim(),
-  };
+  const info = infoDoPedido(request.headers, key);
   let r;
   try {
     r = await rpc("admin_access_request", { p_key: key, p_user: user.id, p_session: session, p_token_hash: sha256(token), p_info: info });
@@ -75,14 +70,15 @@ export async function POST(request) {
   }
   if (!r?.ok) {
     if (r?.motivo === "nao_admin") return json(403, { error: "Esta conta não é de administrador." });
+    if (r?.motivo === "bloqueado") return json(423, { error: "Esta conta teve um acesso recusado (Não fui eu) e fica 6 horas sem poder pedir outro. Se não foi você, troque a senha; se foi engano, fale com o responsável pelo site." });
     if (r?.motivo === "limite") return json(429, { error: "Muitos pedidos na última hora. Espere um pouco e tente de novo." });
     return json(400, { error: "Pedido recusado." });
   }
   if (r.status === "permitido") return json(200, { status: "permitido" });
 
-  // Responsável pela biblioteca (papel 'biblioteca', só a aba Biblioteca):
-  // libera a própria entrada, pelo próprio e-mail. Admin completo: os aprovadores.
-  const to = r.papel === "biblioteca" && r.email ? [r.email] : aprovadores;
+  // Responsável pela biblioteca (papel 'biblioteca', só a aba Biblioteca): recebe no
+  // próprio e-mail, com cópia para os aprovadores (AUD-06). Admin completo: os aprovadores.
+  const to = r.papel === "biblioteca" && r.email ? [...new Set([r.email, ...aprovadores])] : aprovadores;
   if (!to.length) return json(500, { error: "Liberação por e-mail não configurada." });
 
   const email = buildAccessEmail({ email: r.email, info, token, createdAt: new Date().toISOString() });

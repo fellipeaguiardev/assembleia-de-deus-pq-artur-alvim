@@ -187,7 +187,7 @@ function privacyPageHTML() {
         renovações e a fila de espera. Esses dados ficam visíveis só para a equipe; no site aparece apenas se o livro está disponível.
         <em>Base legal: procedimentos para o empréstimo que você pediu (art. 7º, V) e legítimo interesse em cuidar do acervo (art. 7º, IX).</em></li>
         <li><strong>Painel administrativo:</strong> e-mail e sessão de login de quem administra o site e, a cada entrada no painel, um
-        registro de segurança (data, navegador, cidade aproximada e endereço IP) usado no e-mail de confirmação de acesso. As
+        registro de segurança (data, navegador, cidade aproximada, o começo do endereço IP e um código criado a partir dele, não o endereço inteiro) usado no e-mail de confirmação de acesso. As
         alterações feitas no painel (o que mudou, quando e por qual login) ficam registradas por até 1 ano, para a equipe saber
         quem mudou o quê. Os cadastros de leitores e os pedidos da biblioteca (que têm nome e WhatsApp) não entram nesse
         registro: quando são excluídos, não sobra cópia. <em>Base legal: legítimo interesse em proteger o site (art. 7º, IX).</em></li>

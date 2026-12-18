@@ -169,6 +169,11 @@ async function adminRequestAccess(prev = "") {
     startAdminPoll();
     return;
   }
+  if (res?.status === 423) {
+    // "Não fui eu" nas últimas 6 horas: a conta está travada (AUD-05)
+    adminGate = { state: "negado", msg: body.error };
+    return;
+  }
   if (res?.status === 403) {
     adminResetAccess();
     adminLoginMsg = body.error || "Esta conta não tem acesso ao painel.";
@@ -306,6 +311,11 @@ async function adminLogin(e) {
 
 async function adminLogout() {
   adminResetAccess();
+  // Encerra a liberação desta sessão antes de sair: um token copiado deixa de
+  // gravar na hora, e não só quando vence (AUD-58). Banco sem a migração: segue.
+  try {
+    await supabaseClient.rpc("admin_encerrar");
+  } catch {}
   await supabaseClient.auth.signOut();
   await loadData();
   renderAdmin();
@@ -366,7 +376,7 @@ function adminGateHTML() {
     return box(
       "lock",
       "Acesso bloqueado",
-      `<p>Este acesso foi recusado no e-mail (<strong>Não fui eu</strong>). Se foi engano, saia e entre de novo para receber outro e-mail.</p>${sair}`,
+      `<p>${g.msg ? esc(g.msg) : "Este acesso foi recusado no e-mail (<strong>Não fui eu</strong>). Por segurança, a conta fica 6 horas sem poder pedir outro acesso. Se não foi você, troque a senha; se foi engano, fale com o responsável pelo site."}</p>${sair}`,
     );
   }
   return box(
