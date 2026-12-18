@@ -93,8 +93,16 @@ export async function versiculoDaPalavra(param) {
   return { texto: limpa(versiculos(r.spec, texto.length).map((v) => texto[v - 1]).join(" ")), referencia: `${r.book.name} ${r.cap}:${r.spec}`, iso };
 }
 
+// Versículos só no formato que o próprio site gera: "16", "16-18", "16,18-20".
+// Qualquer outra coisa (texto livre, "$`"…) é endereço inválido: 404, nunca
+// vira título nem prévia do WhatsApp com o domínio da igreja.
+export const SPEC_OK = /^\d{1,3}(-\d{1,3})?(,\d{1,3}(-\d{1,3})?){0,19}$/;
+
 async function metaBiblia(param) {
-  const [slug, capStr, spec] = String(param || "").split("/");
+  const [slug, capStr, spec, ...resto] = String(param || "").split("/");
+  if (resto.length || (spec !== undefined && !SPEC_OK.test(spec))) {
+    return { title: "Passagem não encontrada", description: S.ROUTE_META.biblia[1], noindex: true, status: 404 };
+  }
   if (!slug) return { title: S.ROUTE_META.biblia[0], description: S.ROUTE_META.biblia[1] };
   const idx = await bibliaIndice();
   const book = idx.books.find((b) => b.slug === slug);
@@ -217,22 +225,27 @@ export async function metaDaRota(caminho) {
 }
 
 // ---------- Troca das tags no index.html ----------
+// A troca é sempre por FUNÇÃO: com texto, o JavaScript interpretaria "$`", "$&"
+// e "$'" vindos do endereço ou do banco e copiaria pedaços do HTML para dentro da tag.
+const troca = (html, re, novo) => html.replace(re, () => novo);
+
 export function aplicarMeta(html, meta) {
   const title = meta.title ? `${meta.title} | ${S.SITE_NAME}` : S.HOME_TITLE;
   const url = SITE_URL + (meta.path === "/" ? "/" : String(meta.path || "/").replace(/\/+$/, ""));
   const canonical = meta.canonical || url;
   const d = escAttr(meta.description);
-  let out = html
-    .replace(/<title>[^<]*<\/title>/, `<title>${escAttr(title)}</title>`)
-    .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${d}" />`)
-    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${escAttr(canonical)}" />`)
-    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${escAttr(title)}" />`)
-    .replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${d}" />`)
-    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${escAttr(url)}" />`);
-  if (meta.noindex) out = out.replace(/<\/title>/, `</title>\n    <meta name="robots" content="noindex" />`);
+  let out = html;
+  out = troca(out, /<title>[^<]*<\/title>/, `<title>${escAttr(title)}</title>`);
+  out = troca(out, /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/, `<meta name="description" content="${d}" />`);
+  out = troca(out, /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${escAttr(canonical)}" />`);
+  out = troca(out, /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${escAttr(title)}" />`);
+  out = troca(out, /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${d}" />`);
+  out = troca(out, /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${escAttr(url)}" />`);
+  if (meta.noindex) out = troca(out, /<\/title>/, `</title>\n    <meta name="robots" content="noindex" />`);
   // Imagem própria da página (versículo): troca a og:image padrão (o banner com o brasão)
   if (meta.imagem)
-    out = out.replace(
+    out = troca(
+      out,
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
       `<meta property="og:image" content="${escAttr(meta.imagem)}" />\n    <meta property="og:image:type" content="image/jpeg" />\n    <meta property="og:image:alt" content="${escAttr(meta.imagemAlt || title)}" />`,
     );
