@@ -21,9 +21,18 @@
 // Fica aqui dentro, e não numa função própria, porque o plano grátis da
 // Vercel aceita no máximo 12 funções por publicação (scripts/verificar.mjs
 // confere). Resposta: { aoVivo: true, videoId, titulo } ou { aoVivo: false };
-// 1 min no cache: o YouTube é consultado no máximo 1 vez por minuto.
+// 30 s no cache (e mais 15 s servindo a cópia anterior): o YouTube é consultado
+// no máximo ~2 vezes por minuto, e o botão apaga até ~3 min depois do fim
+// (antes, até ~4 min; AUD-83).
+// Quando a página do YouTube vem sem os dados do vídeo (tela de robô, página
+// mudada) ou não responde, anota "aovivo" em rotina_status para o alerta diário.
+//
+// GET /api/dados?o=saude — só "deu certo?" e "há quantas horas" de cada rotina
+// automática (rotina_saude, migration 20261218233000), sem detalhe nenhum. O
+// GitHub confere 1 vez por dia (.github/workflows/vigia.yml): se o aviso diário
+// parar, abre um aviso por um caminho que não depende do Resend (AUD-25).
 // ============================================================
-import { SUPABASE_URL, SUPABASE_KEY } from "./_lib/fonte.mjs";
+import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
 import { statusDoCanal } from "./_lib/aovivo.mjs";
 
 const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at";
@@ -66,28 +75,65 @@ async function ler(caminho, umaLinha, ms = 6000) {
   }
 }
 
-const umMinuto = (corpo, segundos = 60) =>
-  Response.json(corpo, { headers: { "Cache-Control": `public, max-age=0, s-maxage=${segundos}, stale-while-revalidate=${segundos}` } });
+const umMinuto = (corpo, segundos = 60, renova = segundos) =>
+  Response.json(corpo, { headers: { "Cache-Control": `public, max-age=0, s-maxage=${segundos}, stale-while-revalidate=${renova}` } });
+
+// "Ao vivo" anota como foi a leitura do YouTube (AUD-83) sem gravar a cada visita: só
+// quando muda (deu certo ↔ falhou) ou a cada 6 h nesta instância. Duas falhas → alerta.
+// Só se sobrar tempo nos 10 s da função; sem a chave, não anota.
+let anotado = { ok: null, em: 0 };
+async function anotarAoVivo(ok, detalhe, inicio) {
+  const chave = process.env.ROTINA_TOKEN;
+  if (!chave || Date.now() - inicio > 7000) return;
+  if (anotado.ok === ok && Date.now() - anotado.em < 6 * 3600e3) return;
+  anotado = { ok, em: Date.now() };
+  try {
+    await rpc("rotina_registrar", { p_key: chave, p_tarefa: "aovivo", p_ok: ok, p_detalhe: detalhe }, SUPABASE_KEY, 2000);
+  } catch (e) {
+    console.warn("ao-vivo: não deu para anotar:", e.message);
+  }
+}
+
+const SEM_DADOS = "A página do YouTube veio sem os dados do vídeo (tela de robô ou página mudada): o botão “Ao vivo” não acende.";
 
 async function aoVivo() {
+  const inicio = Date.now();
+  let canal;
   try {
     // 4 s no banco + 5 s no YouTube: cabe nos 10 s da função (AUD-65)
     const { data, error } = await ler("settings?id=eq.main&select=canal:data->church->>liveChannelId", true, 4000);
     if (error) throw new Error(`settings: ${error}`); // não confundir com "sem canal cadastrado"
-    const status = await statusDoCanal(String(data?.canal || "").trim());
-    return umMinuto({ ...status, conferidoEm: new Date().toISOString() });
+    canal = String(data?.canal || "").trim();
+    const { semDados, ...status } = await statusDoCanal(canal);
+    if (!status.semCanal) await anotarAoVivo(!semDados, semDados ? SEM_DADOS : "", inicio);
+    return umMinuto({ ...status, conferidoEm: new Date().toISOString() }, 30, 15);
   } catch (e) {
     console.error("ao-vivo:", e.message);
-    return umMinuto({ aoVivo: false, erro: true }, 30); // na dúvida, não acende
+    // falha do YouTube (não do banco): anota
+    if (canal) await anotarAoVivo(false, e.name === "TimeoutError" ? "O YouTube demorou mais de 5 s para responder." : "O YouTube não respondeu à leitura do “Ao vivo”.", inicio);
+    return umMinuto({ aoVivo: false, erro: true }, 30, 15); // na dúvida, não acende
+  }
+}
+
+async function saude() {
+  const chave = process.env.ROTINA_TOKEN;
+  try {
+    if (!chave) throw new Error("falta ROTINA_TOKEN");
+    const rotinas = await rpc("rotina_saude", { p_key: chave }, SUPABASE_KEY, 5000);
+    return Response.json({ rotinas, conferidoEm: new Date().toISOString() }, { headers: { "Cache-Control": "public, max-age=0, s-maxage=1800" } });
+  } catch (e) {
+    console.error("saude:", e.message);
+    return Response.json({ error: "indisponível" }, { status: 503, headers: { "Cache-Control": "public, max-age=0, s-maxage=60" } });
   }
 }
 
 export async function GET(request) {
-  // Só "/api/dados" puro ou "?o=ao-vivo": com qualquer outro parâmetro a CDN não acharia
+  // Só "/api/dados" puro, "?o=ao-vivo" ou "?o=saude": com qualquer outro parâmetro a CDN não acharia
   // a cópia guardada e o servidor refaria as consultas (ou iria ao YouTube) a cada
   // endereço novo (AUD-11). A recusa fica guardada por 1 hora.
   const busca = new URL(request.url).search;
   if (busca === "?o=ao-vivo") return aoVivo();
+  if (busca === "?o=saude") return saude();
   if (busca && busca !== "?") return Response.json({ error: "Parâmetro não aceito." }, { status: 400, headers: { "Cache-Control": "public, max-age=3600, s-maxage=3600" } });
   const lista = Object.entries(consultas());
   const resultados = await Promise.all(lista.map(([, [caminho, umaLinha]]) => ler(caminho, umaLinha)));

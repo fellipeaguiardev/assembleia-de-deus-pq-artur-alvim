@@ -87,10 +87,14 @@ function pelosDadosDaTela(html, canal) {
   return { aoVivo: true, videoId, titulo: texto(principal.title) };
 }
 
-// { aoVivo, videoId?, titulo?, agendada? } a partir do HTML da página /live.
+// { aoVivo, videoId?, titulo?, agendada?, semDados? } a partir do HTML da página /live.
+// semDados: a página não trouxe nenhum dos dois blocos (nem a do canal, que vem quando não
+// há transmissão): tela de "confirme que você não é um robô" ou página mudada. Quem chama
+// anota em rotina_status, para o alerta perceber a quebra silenciosa (AUD-83).
 export function lerStatus(html, canal) {
   const r = pelosDadosDoPlayer(html, canal) || pelosDadosDaTela(html, canal);
-  return r.aoVivo ? { ...r, titulo: r.titulo.slice(0, 200) } : r;
+  if (r.aoVivo) return { ...r, titulo: r.titulo.slice(0, 200) };
+  return /ytInitialData|ytInitialPlayerResponse/.test(html) ? r : { ...r, semDados: true };
 }
 
 export async function statusDoCanal(canal, { timeoutMs = 5000 } = {}) {
