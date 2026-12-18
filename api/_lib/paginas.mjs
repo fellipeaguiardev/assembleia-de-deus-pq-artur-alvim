@@ -85,8 +85,7 @@ export async function versiculoDaBiblia(slug, capStr, spec) {
 
 // { texto, referencia, iso } da Palavra Diária do dia (nunca de um dia futuro).
 export async function versiculoDaPalavra(param) {
-  const hoje = S.spToday();
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(param || "") && param <= hoje ? param : hoje;
+  const iso = S.palavraDia(param); // data inválida (2026-02-31), antiga ou futura: hoje (AUD-99)
   const r = await refPorNome(S.palavraRefFor(iso));
   if (!r) return null;
   const texto = (await bibliaLivro(r.book.code)).chapters[r.cap - 1] || [];
@@ -129,8 +128,7 @@ async function refPorNome(ref) {
 }
 
 async function metaPalavra(param) {
-  const hoje = S.spToday();
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(param || "") && param <= hoje ? param : hoje;
+  const iso = S.palavraDia(param); // data inválida (2026-02-31), antiga ou futura: hoje (AUD-99)
   const r = await refPorNome(S.palavraRefFor(iso));
   if (!r) return { title: S.ROUTE_META.palavra[0], description: S.ROUTE_META.palavra[1] };
   const texto = (await bibliaLivro(r.book.code)).chapters[r.cap - 1] || [];

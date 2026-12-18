@@ -125,7 +125,7 @@ export async function GET(request) {
   let nome = "versiculo";
   if (q.has("palavra")) {
     const iso = q.get("palavra");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso > hojeEmSP()) return naoAchei(); // dia futuro: ainda não tem Palavra
+    if (!globalThis.SITE_SHARED.isoValido(iso) || iso > hojeEmSP()) return naoAchei(); // dia que não existe (2026-02-31) ou futuro (AUD-99)
     v = await versiculoDaPalavra(iso);
     if (v) v.rotulo = `Palavra Diária · ${diaPorExtenso(iso)}`;
     nome = `palavra-${iso}`;
