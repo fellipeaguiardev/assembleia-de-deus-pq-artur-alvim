@@ -413,7 +413,13 @@ Correções (`supabase/migrations/20261125120000_seguranca_limites_auditoria.sql
    - Banco fora do ar: o formulário continua funcionando, com o freio da memória.
 2. **Pedidos da biblioteca:** `library_request` passou a ter também um limite de 5 por endereço
    por hora, lido dos cabeçalhos que o PostgREST passa ao banco. Antes, quem trocava de telefone
-   esgotava o limite geral de 40 por hora.
+   esgotava o limite geral de 40 por hora. Em 18/12/2026
+   (`20261218110000_biblioteca_pedido_limites.sql`): a resposta é sempre `{ ok, kind }` (não diz
+   mais se aquele telefone já tinha pedido o livro nem a posição na fila), o limite por endereço vem
+   antes de tudo e conta também o pedido repetido, o endereço vem só do `cf-connecting-ip` (IPv6 por
+   /64) e vira um código HMAC com sal secreto (`private.biblioteca_sal`, gerado no banco), e o teto
+   geral do site virou um limite de 10 pedidos por hora **por livro**. Teste no banco local:
+   `tests/unidade/biblioteca-pedido.test.mjs`.
 3. **Rascunhos:** eventos desativados e vídeos ocultos não são mais lidos por visitantes. O painel
    continua vendo tudo.
 4. **E-mails dos admins** saíram das migrations antigas (viraram marcadores).

@@ -271,7 +271,7 @@ async function renderLibBook(root, id, alive) {
           </div>
           ${
             mine
-              ? `<p class="lib-mine-note">${icon("check", 15)} Você pediu este livro em ${esc(libDayMonth(mine.at))}${mine.kind === "fila" && mine.position ? ` (${mine.position}º na fila)` : ""}. A equipe vai falar com você pelo WhatsApp.</p>`
+              ? `<p class="lib-mine-note">${icon("check", 15)} Você pediu este livro em ${esc(libDayMonth(mine.at))}${mine.kind === "fila" ? " (na fila de espera)" : ""}. A equipe vai falar com você pelo WhatsApp.</p>`
               : ""
           }
           <div class="lib-actions">
@@ -378,16 +378,18 @@ async function libSubmitRequest(e, bookId) {
   try {
     localStorage.setItem(LIB_CONTACT_KEY, JSON.stringify({ name, phone }));
     const mine = libMine();
-    mine[bookId] = { at: spToday(), kind: r.kind, position: r.position };
+    mine[bookId] = { at: spToday(), kind: r.kind };
     localStorage.setItem(LIB_MINE_KEY, JSON.stringify(mine));
   } catch {}
   const box = document.getElementById("libRequest");
   box.innerHTML = `<div class="lib-sent" role="status">
     <span class="lib-sent-icon">${icon("check", 22)}</span>
-    <div><strong>${r.repeated ? "Você já tinha pedido este livro" : "Pedido enviado!"}</strong>
+    <div><strong>Pedido enviado!</strong>
     <p>${
+      // A resposta não diz mais se o pedido já existia nem a posição na fila
+      // (não revela pedidos de outras pessoas: AUD-04). Se já tinha pedido, não duplica.
       r.kind === "fila"
-        ? `Você é o ${r.position}º na fila de espera. Quando o livro voltar, a equipe da biblioteca avisa você pelo WhatsApp.`
+        ? "Você está na fila de espera. Quando o livro voltar, a equipe da biblioteca avisa você pelo WhatsApp."
         : "A equipe da biblioteca vai falar com você pelo WhatsApp para combinar a retirada no próximo culto."
     }</p></div>
   </div>`;
