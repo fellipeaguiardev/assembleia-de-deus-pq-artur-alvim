@@ -571,7 +571,7 @@ body.has-player .cookie-banner {
     transform 380ms var(--ease-out),
     visibility 0s linear 280ms;
 }
-.prayer-done h3 {
+.prayer-done :is(h2, h3) {
   font-size: calc(24px * var(--fs-titulo));
 }
 .prayer-done p {
