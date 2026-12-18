@@ -193,7 +193,8 @@ function parsePixKey(raw) {
 }
 
 // Chaves que só existem no JSON de "settings". As demais (eventos, vídeos,
-// notícias...) têm tabela própria e não devem ser duplicadas no JSON.
+// notícias, tipos de doação...) têm tabela própria e não devem ser duplicadas no JSON:
+// uma cópia dos tipos de doação continuaria pública mesmo com o tipo desativado (AUD-121).
 const SETTINGS_KEYS = [
   "theme",
   "church",
@@ -202,7 +203,6 @@ const SETTINGS_KEYS = [
   "about",
   "socials",
   "donations",
-  "donationTypes",
   "firstVisit",
   "ebdSync",
   "library",
@@ -1017,7 +1017,8 @@ async function loadData() {
         library: { ...defaultData.library, ...(saved.library || {}) },
         socials: { ...defaultData.socials, ...(saved.socials || {}) },
         donations: { ...defaultData.donations, ...(saved.donations || {}) },
-        donationTypes: saved.donationTypes || [],
+        // Cópia antiga (até 12/2026): só se a tabela falhar, e só os tipos ativos
+        donationTypes: (saved.donationTypes || []).filter((t) => t && t.active !== false),
         homeSections: mergeHomeSections(saved.homeSections),
         // Usados só se a tabela correspondente falhar ao carregar.
         services: saved.services || defaultData.services,
@@ -1039,7 +1040,7 @@ async function loadData() {
     if (ministries.data) data.ministries = ministries.data.map(mapMinistry);
     if (news.data) data.news = news.data.map(mapNews);
     if (podcasts.data) data.podcasts = podcasts.data.map(mapPodcast);
-    if (donationTypes.data?.length) data.donationTypes = donationTypes.data.map(mapDonationType);
+    if (donationTypes.data) data.donationTypes = donationTypes.data.map(mapDonationType);
 
     const results = [settings, events, videos, services, announcements, ministries, news, donationTypes, podcasts];
     if (results.every((r) => r.error)) restoreSnapshot();
@@ -1059,7 +1060,7 @@ async function loadData() {
    Quando todas as consultas falham (sem conexão), o site usa a
    última cópia em vez dos dados de exemplo. */
 const SNAPSHOT_KEY = "site-data-cache";
-const SNAPSHOT_KEYS = [...SETTINGS_KEYS, "services", "events", "videos", "announcements", "ministries", "news", "podcasts"];
+const SNAPSHOT_KEYS = [...SETTINGS_KEYS, "donationTypes", "services", "events", "videos", "announcements", "ministries", "news", "podcasts"];
 
 // Junta a lista nova com a da cópia anterior (o que a pessoa já viu continua
 // disponível sem internet, mesmo que a página inicial traga só os recentes).
@@ -1117,7 +1118,7 @@ async function loadAdminOnlyData() {
   ]);
   if (news.data) data.news = news.data.map(mapNews);
   if (podcasts.data) data.podcasts = podcasts.data.map(mapPodcast);
-  if (donationTypes.data?.length) data.donationTypes = donationTypes.data.map(mapDonationType);
+  if (donationTypes.data) data.donationTypes = donationTypes.data.map(mapDonationType);
   if (videos.data) data.videos = videos.data.map(mapVideo);
   if (events.data) data.events = events.data.map(mapEvent);
   if (announcements.data) data.announcements = announcements.data.map(mapAnnouncement);
