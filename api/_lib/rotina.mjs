@@ -14,6 +14,7 @@
 // SPF e DMARC), versão em texto puro, sem imagens nem anexos, sem links
 // encurtados, assunto sem caixa alta e poucos emojis.
 // ============================================================
+import { createHash } from "node:crypto";
 import { rpc } from "./fonte.mjs";
 import { PREGACAO_MIN_MINUTOS } from "./pregacao.mjs";
 import { SITE_URL, REMETENTE } from "./site.mjs";
@@ -37,6 +38,19 @@ export async function lerPainel(chave = process.env.ROTINA_TOKEN) {
   } catch (e) {
     if (e.missing) throw Object.assign(new Error("Falta rodar supabase/migrations/20261111120000_rotina_resumo_alertas.sql no Supabase."), { status: 503 });
     throw e;
+  }
+}
+
+// Freio no banco antes de gastar e-mail ou Gemini (rotina_uso_ok, migration
+// 20261218220000): no máximo 1 a cada "intervaloS" segundos e "porDia" por dia.
+// Sem a chave ou sem a migration, deixa passar (não derruba as rotinas) — AUD-120.
+export async function podeUsar(acao, intervaloS, porDia, chave = process.env.ROTINA_TOKEN) {
+  if (!chave) return true;
+  try {
+    return (await rpc("rotina_uso_ok", { p_key: chave, p_acao: acao, p_intervalo_s: intervaloS, p_por_dia: porDia })) !== false;
+  } catch (e) {
+    console.warn(`rotina: freio "${acao}" indisponível:`, e.message);
+    return true;
   }
 }
 
@@ -376,12 +390,17 @@ export function emailAlerta(lista, { resolvido = false } = {}) {
 }
 
 // Decide se manda alerta hoje: só quando a lista muda, ou depois de 3 dias igual.
+// Guarda o hash da lista (64 letras): com muitas chaves, o texto passava dos 500
+// caracteres do registro, era cortado e o alerta saía de novo todo dia (AUD-120).
+// O registro antigo (a lista em texto) ainda é reconhecido.
 export function decidirAlerta(lista, ultimo, agora = new Date()) {
-  const sig = assinatura(lista);
+  const texto = assinatura(lista);
+  const sig = texto ? createHash("sha256").update(texto).digest("hex") : "";
   const antes = ultimo?.detalhe || "";
   if (!sig) return antes ? { enviar: true, resolvido: true, sig } : { enviar: false, sig };
   const velho = !ultimo || agora - new Date(ultimo.em) > 3 * DIA_MS;
-  return sig !== antes || velho ? { enviar: true, resolvido: false, sig } : { enviar: false, sig };
+  const mudou = antes !== sig && antes !== texto;
+  return mudou || velho ? { enviar: true, resolvido: false, sig } : { enviar: false, sig };
 }
 
 // Erro que pode voltar ao painel: os nossos ("Falta RESEND_API_KEY na Vercel."). O que vem

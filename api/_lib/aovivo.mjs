@@ -99,3 +99,22 @@ export async function statusDoCanal(canal, { timeoutMs = 5000 } = {}) {
   if (!res.ok) throw new Error(`YouTube respondeu ${res.status}`);
   return lerStatus(await res.text(), canal);
 }
+
+// De que canal é este vídeo? Lê a página do vídeo: primeiro a marcação
+// <meta itemprop="channelId">, depois o bloco do player (videoDetails do próprio
+// vídeo, nunca o de um recomendado). Sem resposta clara: null (quem chama decide).
+// Usado para o programa da pregação só gastar Gemini com vídeo da igreja (AUD-08).
+export function canalNaPagina(html, video) {
+  const meta = String(html).match(/<meta itemprop="channelId" content="(UC[\w-]{20,})"/);
+  if (meta) return meta[1];
+  const det = objetoDepois(String(html), '"videoDetails":');
+  if (det && det.videoId === video && CANAL_VALIDO.test(det.channelId || "")) return det.channelId;
+  return null;
+}
+
+export async function canalDoVideo(video, { timeoutMs = 5000 } = {}) {
+  if (!VIDEO_VALIDO.test(String(video || ""))) return null;
+  const res = await fetch(`https://www.youtube.com/watch?v=${video}&hl=pt&gl=BR`, { headers: CABECALHOS, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) return null;
+  return canalNaPagina(await res.text(), video);
+}

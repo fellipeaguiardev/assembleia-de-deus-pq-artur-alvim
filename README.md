@@ -964,6 +964,13 @@ funções), com as peças em `api/_lib/rotina.mjs`:
 
 (O Vercel Cron do plano grátis pode disparar em qualquer minuto daquela hora.)
 
+**Freios** (`rotina_uso_ok`, migration `20261218220000_rotina_limites.sql`, AUD-08 e AUD-120):
+"Enviar o resumo agora" e "Testar alerta", 1 por minuto (20 por dia); "Achar a pregação", 1 por minuto
+(15 por dia); programa da pregação, até 10 análises e 20 avisos por dia, e só de vídeo do canal da
+igreja (quando o YouTube mostra outro canal); o resumo do cron sai uma vez por dia, mesmo se o cron
+vier duas vezes. Sem a migration, nada trava (só ficam sem freio). O alerta guarda o hash da lista
+de problemas, não o texto.
+
 **Resumo da semana:**
 
 - **Precisa da sua atenção:**
@@ -986,6 +993,8 @@ O botão "Enviar o resumo agora" manda os dois.
 
 - uma rotina (EBD, notícias da sede, programa da pregação) **falhou 2 vezes seguidas** ou não
   roda há mais de 2 dias (cada uma anota como foi com `registrarRotina`);
+- o **formulário de contato** falhou 2 vezes seguidas, bateu no limite geral ou ficou sem o limite
+  do banco (`contato_registrar`; semana sem mensagem não é problema);
 - **nenhum vídeo novo do YouTube há 4 dias**;
 - de quinta a sábado: **lição de domingo** não cadastrada, sem conteúdo ou não publicada.
 

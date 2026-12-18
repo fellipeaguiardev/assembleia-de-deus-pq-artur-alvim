@@ -33,12 +33,51 @@
 // No banco: supabase/migrations/20261111120000_rotina_resumo_alertas.sql.
 // ============================================================
 import { timingSafeEqual } from "node:crypto";
-import { syncQuarter, readSyncConfig, quartersToSync, rpc } from "../_lib/fonte.mjs";
+import { syncQuarter, readSyncConfig, quartersToSync, rpc, SUPABASE_URL, SUPABASE_KEY } from "../_lib/fonte.mjs";
+import { canalDoVideo, CANAL_VALIDO } from "../_lib/aovivo.mjs";
 import { origemDeFora } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
-import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura } from "../_lib/rotina.mjs";
+import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
 
 const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até 300 s no vercel.json, por causa da pregação)
+
+// Freios de quem já tem acesso (AUD-120, AUD-08): [ação no banco, segundos entre usos, máximo por dia].
+// Uma sessão roubada ou a chave preg_ copiada não esgota o Resend (o mesmo do e-mail de
+// liberação do painel) nem o Gemini.
+const FREIOS = {
+  resumo: ["botao-resumo", 60, 20],
+  alertas: ["botao-alerta", 60, 20],
+  pregacao: ["gemini-painel", 60, 15],
+  analisar: ["gemini-programa", 0, 10],
+  avisar: ["email-programa", 0, 20],
+  cronResumo: ["cron-resumo", 6 * 3600, 1], // cron entregue duas vezes: um e-mail só (AUD-120)
+};
+const frear = (nome) => podeUsar(...FREIOS[nome]);
+const CEDO = { resumo: "Espere 1 minuto para enviar de novo.", alertas: "Espere 1 minuto para testar de novo.", pregacao: "Espere 1 minuto para pedir de novo (cada pedido gasta a cota do Gemini)." };
+
+// Canal da igreja (painel → Igreja & redes → canal da transmissão), lido como visitante.
+async function canalDaIgreja() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?id=eq.main&select=canal:data->church->>liveChannelId`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    signal: AbortSignal.timeout(4000),
+  });
+  const linhas = res.ok ? await res.json() : [];
+  const canal = String(linhas[0]?.canal || "").trim();
+  return CANAL_VALIDO.test(canal) ? canal : "";
+}
+
+// O programa só gasta Gemini com vídeo do canal da igreja (AUD-08). Só recusa quando
+// a página do YouTube mostra outro canal; sem resposta clara (YouTube fora, página
+// cortada para robôs), deixa passar — o limite por dia continua valendo.
+async function videoDeFora(video) {
+  try {
+    const [igreja, doVideo] = await Promise.all([canalDaIgreja(), canalDoVideo(video)]);
+    return !!(igreja && doVideo && doVideo !== igreja);
+  } catch (e) {
+    console.warn("pregacao (programa): não deu para conferir o canal:", e.message);
+    return false;
+  }
+}
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const sameSecret = (a, b) => {
@@ -152,6 +191,8 @@ async function pregacaoDoPrograma(request, chave) {
   if (!/^[\w-]{11}$/.test(video)) return json(400, { error: "Vídeo inválido." });
   try {
     if (corpo.acao === "analisar") {
+      if (await videoDeFora(video)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
+      if (!(await frear("analisar"))) return json(429, { error: "O programa chegou ao limite de análises de hoje (10). Tenta de novo amanhã." });
       const r = await acharPregacao({ videoId: video, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };
@@ -162,6 +203,7 @@ async function pregacaoDoPrograma(request, chave) {
     if (corpo.acao === "avisar") {
       const p = await rpc("pregacao_ler", { p_key: chave, p_video: video });
       if (!p) return json(404, { error: "Pregação não encontrada." });
+      if (!(await frear("avisar"))) return json(429, { error: "O programa chegou ao limite de avisos por e-mail de hoje (20)." });
       const email = emailPregacao(p);
       await enviarEmail({ to: destinatarios(), ...email });
       return json(200, { ok: true, assunto: email.subject });
@@ -177,7 +219,10 @@ async function pregacaoDoPrograma(request, chave) {
 async function rodar(tarefa, opcoes) {
   try {
     if (tarefa === "ebd") return await rotinaEbd();
-    if (tarefa === "resumo") return await rotinaResumo();
+    if (tarefa === "resumo") {
+      if (!opcoes?.teste && !(await frear("cronResumo"))) return { status: 200, body: { ok: true, enviado: false, motivo: "O resumo de hoje já foi enviado." } };
+      return await rotinaResumo();
+    }
     if (tarefa === "alertas") return await rotinaAlertas(opcoes);
     return { status: 404, body: { error: "Rotina desconhecida." } };
   } catch (e) {
@@ -203,6 +248,7 @@ export async function POST(request) {
   const isAdmin = await rpc("is_site_admin", {}, jwt).catch((e) => (e.status === 401 ? "expirou" : null));
   if (isAdmin === "expirou") return json(401, { error: "Sessão expirada. Entre de novo no painel." });
   if (isAdmin !== true) return json(403, { error: "Sem permissão. Confirme o acesso ao painel pelo e-mail." });
+  if (!(await frear(tarefa))) return json(429, { error: CEDO[tarefa] });
   if (tarefa === "pregacao") {
     const corpo = await request.json().catch(() => ({}));
     try {
