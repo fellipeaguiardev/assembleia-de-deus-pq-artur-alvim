@@ -4,6 +4,10 @@
 -- agora" do painel dava "Não foi possível ler o sumário agora", e o log da
 -- Vercel: "permission denied for function ebd_sync_apply").
 -- Devolve só o EXECUTE, como no baseline: a função confere a chave
--- EBD_SYNC_TOKEN antes de qualquer coisa. Pode rodar de novo sem problema.
+-- EBD_SYNC_TOKEN antes de qualquer coisa.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 -- ============================================================
 grant execute on function public.ebd_sync_apply(text, jsonb) to anon, authenticated, service_role;

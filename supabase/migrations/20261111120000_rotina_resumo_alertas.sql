@@ -2,7 +2,11 @@
 -- RESUMO SEMANAL E ALERTAS POR E-MAIL (api/rotina.mjs)
 -- ------------------------------------------------------------
 -- Como aplicar: Supabase → SQL Editor → New query → cole este
--- arquivo inteiro → Run. Pode rodar de novo; não apaga nada.
+-- arquivo inteiro → Run.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 --
 -- O que faz:
 --  1. Chave do servidor: no banco fica só o SHA-256; a chave mesmo é a
@@ -28,7 +32,7 @@ create table if not exists private.rotina_key (
 );
 insert into private.rotina_key (id, key_hash)
 values (1, '59444c251293a94a6a03ccfb15afe1033b2110405df11b355f6174bc9b9c176a')
-on conflict (id) do update set key_hash = excluded.key_hash;
+on conflict (id) do nothing; -- não volta uma chave trocada depois (AUD-13)
 revoke all on table private.rotina_key from public, anon, authenticated, service_role;
 
 create or replace function private.rotina_key_ok(p_key text)

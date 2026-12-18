@@ -2,7 +2,11 @@
 -- PREGAÇÃO EM ÁUDIO NO PODCAST (programa no computador: scripts/pregacao/)
 -- ------------------------------------------------------------
 -- Como aplicar: Supabase → SQL Editor → New query → cole este
--- arquivo inteiro → Run. Pode rodar de novo; não apaga nada.
+-- arquivo inteiro → Run.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 -- Precisa ter rodado antes 20261111120000_rotina_resumo_alertas.sql.
 --
 -- Como funciona:
@@ -36,7 +40,7 @@ create table if not exists private.pregacao_key (
 );
 insert into private.pregacao_key (id, key_hash)
 values (1, '6391a3de4154fc95a89b0ca69a35eead8b81ed85fc48240fb642d761eeb0d21f')
-on conflict (id) do update set key_hash = excluded.key_hash;
+on conflict (id) do nothing; -- não volta uma chave trocada depois (AUD-13)
 revoke all on table private.pregacao_key from public, anon, authenticated, service_role;
 
 create or replace function private.pregacao_key_ok(p_key text)

@@ -2,7 +2,11 @@
 -- NOTÍCIAS DA AD BELÉM – SEDE → sugestões no painel
 -- ------------------------------------------------------------
 -- Como aplicar: Supabase → SQL Editor → New query → cole este
--- arquivo inteiro → Run. Pode rodar de novo; não apaga nada.
+-- arquivo inteiro → Run.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 --
 -- O que faz:
 --  1. A tabela news ganha 4 colunas, vazias nas notícias da equipe:
@@ -44,7 +48,7 @@ create table if not exists private.news_sync_key (
 );
 insert into private.news_sync_key (id, key_hash)
 values (1, '3dcfeb70542009c01bace431b23243b402915a61c28bef2cc9368777aee87478')
-on conflict (id) do update set key_hash = excluded.key_hash;
+on conflict (id) do nothing; -- não volta uma chave trocada depois (AUD-13)
 revoke all on table private.news_sync_key from public, anon, authenticated, service_role;
 
 create or replace function private.news_key_ok(p_key text)

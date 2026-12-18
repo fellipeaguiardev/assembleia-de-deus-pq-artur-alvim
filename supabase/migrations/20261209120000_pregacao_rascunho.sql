@@ -1,7 +1,11 @@
 -- ============================================================
 -- Pregação automática entra no podcast como RASCUNHO
 -- ------------------------------------------------------------
--- Cola no SQL Editor do Supabase e roda uma vez. Pode rodar de novo.
+-- Cola no SQL Editor do Supabase e roda uma vez.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 --
 -- Antes: quando o programa do computador terminava o áudio, o episódio
 -- já saía publicado no podcast do site. O Gemini às vezes erra o início

@@ -2,8 +2,13 @@
 -- EBD: nova fonte (escola-ebd.com.br) e lições liberadas sem esperar o dia
 -- ------------------------------------------------------------
 -- Como aplicar: npx supabase@3 db push --remote=<ref> (README, "Mudanças no
--- banco"), ou cole este arquivo no SQL Editor e clique em Run. Pode rodar de
--- novo: só troca a função e libera o que ainda estiver preso.
+-- banco"), ou cole este arquivo no SQL Editor e clique em Run.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
+--    (Aqui, rodar de novo publicaria de novo os rascunhos da EBD, se a publicação
+--    automática estiver ligada.)
 --
 -- O que muda:
 --  1. ebd_sync_apply aceita os links do escola-ebd.com.br (além do site

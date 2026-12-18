@@ -1148,9 +1148,34 @@ histórico, e o próximo `db push` não sabe dele. Se precisar (emergência), gu
 migration nova e marque-a como aplicada, sem rodar de novo:
 `npx supabase@3 migration repair --status applied <versão> --remote=rtludbkopxbhiwlwycid`.
 
+**Como as migrations entram hoje (desde 18/12/2026)**
+
+Na prática, os arquivos são **colados no SQL Editor** (não há projeto de teste) e depois marcados
+no histórico com o `migration repair` acima. Em 18/12/2026 o histórico foi alinhado: as 11
+migrations até `20261209120000` estão no banco e registradas (conferido com a consulta do AUD-02:
+`select version, name from supabase_migrations.schema_migrations order by version;`).
+
+1. **Teste no banco local antes de colar:** `node --test` sobe um Postgres em Node (PGlite,
+   `tests/banco/`), roda o baseline e todas as migrations do zero e confere as regras abaixo.
+   `node tests/banco/conferir.mjs <arquivo>` mostra o resultado do "Conferir" do arquivo.
+2. **Regras das migrations novas** (a partir de 18/12/2026, conferidas por `tests/unidade/banco.test.mjs`):
+   - rodar de novo **não muda nada** (`if not exists`, `create or replace`, `on conflict … do nothing`);
+     nada de "pode rodar de novo" que desfaça mudança (as antigas têm aviso de **não rodar de novo**);
+   - terminam com um bloco `-- ---------- Conferir ----------` e um `select` que diz o esperado;
+   - **nunca** gravam hash de chave (o repositório é público): a chave nova vai por um passo à parte,
+     colado só no SQL Editor.
+3. Cole o arquivo no SQL Editor, confira o resultado do "Conferir" e registre:
+   `npx supabase@3 migration repair --status applied <versão> --remote=rtludbkopxbhiwlwycid`.
+4. **Não use `db push` na produção** sem antes conferir com `migration list`: ele rodaria tudo o que
+   não estiver registrado.
+
 ### Alinhar a produção ao baseline (uma vez só; você roda)
 
-Hoje o histórico da produção não conhece nenhum arquivo daqui. Ele tem só duas entradas antigas,
+> **Feito.** O baseline e a `20261019120000` foram registrados por este roteiro; as 7 seguintes
+> (`20261111120000` a `20261209120000`) foram registradas em 18/12/2026 com `migration repair`
+> (veja "Como as migrations entram hoje" acima). O texto abaixo fica como registro de como foi.
+
+Antes do alinhamento, o histórico da produção não conhecia nenhum arquivo daqui. Ele tem só duas entradas antigas,
 de mudanças feitas pelo painel do Supabase em 03/10/2026:
 
 | Versão | Nome |

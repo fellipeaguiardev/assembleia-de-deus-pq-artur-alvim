@@ -1,7 +1,11 @@
 -- ============================================================
 -- Responsável pela biblioteca: admin que só cuida dos livros
 -- ------------------------------------------------------------
--- Cola no SQL Editor do Supabase e roda uma vez. Pode rodar de novo.
+-- Cola no SQL Editor do Supabase e roda uma vez.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 --
 -- Cada admin passa a ter um papel:
 --   'total'      : tudo no painel (o padrão; os admins de hoje continuam assim)

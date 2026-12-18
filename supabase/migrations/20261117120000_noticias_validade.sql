@@ -2,7 +2,11 @@
 -- NOTÍCIAS COM VALIDADE: saem do site sozinhas
 -- ------------------------------------------------------------
 -- Como aplicar: Supabase → SQL Editor → New query → cole este
--- arquivo inteiro → Run. Pode rodar de novo; não apaga nada.
+-- arquivo inteiro → Run.
+-- ⚠️ JÁ APLICADA NA PRODUÇÃO e registrada no histórico (migration repair, 18/12/2026).
+--    NÃO rode de novo: arquivos mais novos mudaram funções que este recria, e rodar
+--    de novo desfaria essas mudanças (ex.: a pregação voltaria a sair publicada direto).
+--    Para recriar o banco do zero, siga o README ("Recriar o banco do zero").
 --
 -- O que faz:
 --  1. news.expires_at (data): o ÚLTIMO dia em que a notícia aparece no site
