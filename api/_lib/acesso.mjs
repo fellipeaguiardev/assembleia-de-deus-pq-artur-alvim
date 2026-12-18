@@ -109,7 +109,7 @@ export function page(title, bodyHTML, status = 200) {
   dd{margin:2px 0 10px;font-weight:600}
   .acoes{display:grid;gap:10px;margin-top:18px}
   button,.link{font:inherit;font-size:16px;font-weight:700;border:0;border-radius:999px;padding:14px 18px;cursor:pointer;text-align:center;text-decoration:none}
-  .ok{background:${C.ok};color:#fff}.bad{background:${C.bad};color:#fff}.link{background:${C.primary};color:#fff;display:block}
+  .ok{background:${C.ok};color:#fff}.bad{background:${C.bad};color:#fff}.link{background:${C.primary};color:#fff;display:block}.discreto{display:block;margin-top:14px;text-align:center;font-size:15px;color:${C.primary}}
   .destaque{outline:3px solid #f5c542;outline-offset:2px}
 </style></head><body><main><div class="card"><img class="logo" src="/assets/img/brasao.svg" alt="">${bodyHTML}</div></main></body></html>`;
   return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });

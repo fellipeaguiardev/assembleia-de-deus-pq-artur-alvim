@@ -45,7 +45,21 @@ export async function GET(request) {
     const [h, p] = already[r.status] || already.expirado;
     return page(h, `<h1>${h}</h1><p>${p}</p>${details(r)}${voltar}`);
   }
+  // Veio do botão "Não fui eu" do e-mail: só o bloquear, para não liberar por engano
+  // com o dedo no lugar errado. "Foi engano?" volta à página com as duas opções (AUD-120).
   const negar = url.searchParams.get("acao") === "negar";
+  if (negar)
+    return page(
+      "Bloquear acesso",
+      `<h1>Bloquear este acesso?</h1>
+    <p>Confira os dados. Se não foi você nem alguém da equipe, bloqueie e troque a senha do painel.</p>
+    ${details(r)}
+    <form class="acoes" method="post" action="/api/admin-aprovar">
+      <input type="hidden" name="t" value="${esc(t)}">
+      <button class="bad destaque" name="acao" value="negar" type="submit">⛔ Não fui eu — bloquear</button>
+    </form>
+    <p><a class="discreto" href="/api/admin-aprovar?t=${encodeURIComponent(t)}">Foi engano? Ver a opção de liberar</a></p>`,
+    );
   return page(
     "Confirmar acesso",
     `<h1>Alguém entrou no painel</h1>
@@ -53,8 +67,8 @@ export async function GET(request) {
     ${details(r)}
     <form class="acoes" method="post" action="/api/admin-aprovar">
       <input type="hidden" name="t" value="${esc(t)}">
-      <button class="ok${negar ? "" : " destaque"}" name="acao" value="liberar" type="submit">✅ Sim, liberar acesso</button>
-      <button class="bad${negar ? " destaque" : ""}" name="acao" value="negar" type="submit">⛔ Não fui eu — bloquear</button>
+      <button class="ok destaque" name="acao" value="liberar" type="submit">✅ Sim, liberar acesso</button>
+      <button class="bad" name="acao" value="negar" type="submit">⛔ Não fui eu — bloquear</button>
     </form>`,
   );
 }
