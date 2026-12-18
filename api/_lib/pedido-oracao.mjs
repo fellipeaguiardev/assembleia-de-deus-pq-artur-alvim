@@ -71,7 +71,12 @@ export const FORM_TYPES = [...Object.keys(TOPICS).filter((k) => k !== "default")
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const clean = (s, max) => String(s ?? "").trim().slice(0, max);
+// Campos de uma linha (nome, contato, assunto): sem quebra de linha nem caractere de
+// controle — o nome vai no assunto do e-mail (AUD-62). Na mensagem, ficam as quebras de linha.
+const CONTROLE = /[\u0000-\u001f\u007f\u2028\u2029]/g;
+const CONTROLE_MSG = /[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/g;
+export const clean = (s, max) => String(s ?? "").replace(CONTROLE, " ").replace(/\s+/g, " ").trim().slice(0, max);
+export const cleanTexto = (s, max) => String(s ?? "").replace(/\r\n?/g, "\n").replace(CONTROLE_MSG, " ").trim().slice(0, max);
 
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
@@ -111,7 +116,7 @@ export function buildPrayerEmail(data, createdAt) {
   const nome = clean(data.nome, 80);
   const contato = clean(data.contato, 120);
   const tipo = clean(data.tipo, 60) || "Pedido de oração";
-  const mensagem = clean(data.mensagem, 2000);
+  const mensagem = cleanTexto(data.mensagem, 2000);
   const topic = TOPICS[tipo] || TOPICS.default;
   const firstName = nome.split(/\s+/)[0] || "";
   const quando = formatDate(createdAt);
