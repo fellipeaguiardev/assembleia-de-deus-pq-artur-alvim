@@ -1926,12 +1926,12 @@ body.has-player .site-footer {
   border: 1px solid var(--c-line-strong);
   border-radius: calc(var(--radius) - 6px);
 }
+/* A chave PIX quebra linha em vez de cortar com "…": quem vai contribuir precisa
+   ler a chave inteira (e o nowrap travava a coluna da página em celulares estreitos) */
 .copy-field > span {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: calc(14.5px * var(--fs));
   font-weight: 600;
 }
@@ -1996,10 +1996,17 @@ body.has-player .site-footer {
   overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
+  /* minmax(0, 1fr): com 1fr a coluna crescia até o conteúdo mais largo e a página
+     cortava pela direita em celulares de 360–375 px (a seção tem overflow: hidden) */
   .donations-home-shell,
   .donations-page-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 36px;
+  }
+  .donations-list,
+  .donation-block,
+  .donation-card {
+    min-width: 0;
   }
   .donations-sticky {
     position: static;
