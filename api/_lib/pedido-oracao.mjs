@@ -5,6 +5,7 @@
 // Outlook e celulares.
 // ============================================================
 
+import "../../js/compartilhado.js";
 import { SITE_URL, SITE_HOST } from "./site.mjs";
 
 // Brasão anexado ao próprio e-mail (imagem "inline", cid:). Muitos apps — o
@@ -120,6 +121,10 @@ export function buildPrayerEmail(data, createdAt) {
   const topic = TOPICS[tipo] || TOPICS.default;
   const firstName = nome.split(/\s+/)[0] || "";
   const quando = formatDate(createdAt);
+  // Registro do consentimento (o servidor só aceita o envio com a caixa marcada): o e-mail é o
+  // único lugar onde a mensagem existe, então é ali que fica a prova (AUD-123).
+  const politica = String(globalThis.SITE_SHARED?.PRIVACY_UPDATED || "").split("-").reverse().join("/");
+  const consentimento = `Marcado no formulário em ${quando.charAt(0).toLowerCase() + quando.slice(1)}${politica ? ` (política de privacidade de ${politica})` : ""}`;
 
   const wa = whatsappNumber(contato);
   const mail = isEmail(contato) ? contato : "";
@@ -179,7 +184,8 @@ export function buildPrayerEmail(data, createdAt) {
           ${row("Nome", nome ? esc(nome) : `<span style="color:${C.soft};">Preferiu não se identificar</span>`)}
           ${row("Contato", contatoHTML)}
           ${row("Assunto", esc(tipo))}
-          ${row("Recebido", esc(quando), true)}
+          ${row("Recebido", esc(quando))}
+          ${row("Consentimento", esc(consentimento), true)}
         </table>
       </td></tr>
 
@@ -226,6 +232,7 @@ export function buildPrayerEmail(data, createdAt) {
     `Contato: ${contato || "Não informado"}`,
     `Assunto: ${tipo}`,
     `Recebido: ${quando}`,
+    `Consentimento: ${consentimento}`,
     wa ? `\nResponder no WhatsApp: https://wa.me/${wa}` : "",
     "",
     `${topic.verse} (${topic.ref})`,

@@ -93,5 +93,9 @@
 
   const IMAGEM_VERSAO = "1";
 
-  g.SITE_SHARED = Object.freeze({ SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor, IMAGEM_VERSAO });
+  // Data da política de privacidade (/privacidade): aparece no topo da página e no e-mail
+  // de cada pedido de oração, como registro do consentimento (AUD-123).
+  const PRIVACY_UPDATED = "2026-12-18";
+
+  g.SITE_SHARED = Object.freeze({ SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor, IMAGEM_VERSAO, PRIVACY_UPDATED });
 })(typeof globalThis !== "undefined" ? globalThis : this);

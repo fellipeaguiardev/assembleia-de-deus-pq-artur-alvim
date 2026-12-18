@@ -27,3 +27,10 @@ test("o nome completo continua no corpo para a equipe responder", () => {
   assert.ok(e.text.includes("Nome: Maria Aparecida da Silva"));
   assert.ok(e.html.includes("Maria Aparecida da Silva"));
 });
+
+test("AUD-123: o e-mail registra o consentimento e a data da política", () => {
+  const e = buildPrayerEmail(dados, "2026-12-18T22:30:00Z");
+  const data = globalThis.SITE_SHARED.PRIVACY_UPDATED.split("-").reverse().join("/");
+  assert.match(e.text, new RegExp(`Consentimento: Marcado no formulário em sexta-feira, 18 de dezembro de 2026.*política de privacidade de ${data}`));
+  assert.ok(e.html.includes("Consentimento") && e.html.includes(`política de privacidade de ${data}`));
+});
