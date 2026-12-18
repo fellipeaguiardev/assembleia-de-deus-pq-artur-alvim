@@ -126,7 +126,8 @@ export function consultaImagemOk(q) {
   if (chaves.some((k) => !PARAMS_IMAGEM.has(k)) || new Set(chaves).size !== chaves.length) return false;
   if (q.has("palavra") === q.has("biblia")) return false; // um dos dois, nunca os dois
   if (q.has("formato") && !["story", "og"].includes(q.get("formato"))) return false;
-  if (q.has("v") && q.get("v") !== String(globalThis.SITE_SHARED.IMAGEM_VERSAO)) return false;
+  // v: a versão atual ou uma anterior (link antigo continua abrindo); conjunto pequeno e fechado.
+  if (q.has("v") && !(/^[1-9]\d{0,2}$/.test(q.get("v")) && Number(q.get("v")) <= Number(globalThis.SITE_SHARED.IMAGEM_VERSAO))) return false;
   return true;
 }
 

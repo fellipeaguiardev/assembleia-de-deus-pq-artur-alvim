@@ -15,7 +15,9 @@ test("AUD-11: /api/imagem aceita só o que o site gera", () => {
   assert.ok(ok(`biblia=joao%2F3%2F16&formato=story&v=${v}`));
   assert.ok(ok("palavra=2026-12-01")); // links antigos sem v continuam
   assert.ok(!ok(`palavra=2026-12-01&v=${v}&x=1`), "parâmetro a mais");
-  assert.ok(!ok("palavra=2026-12-01&v=999"), "versão errada");
+  assert.ok(!ok("palavra=2026-12-01&v=999"), "versão que não existe");
+  assert.ok(!ok("palavra=2026-12-01&v=01"), "zero à esquerda (mais um endereço para a mesma imagem)");
+  assert.ok(!ok("palavra=2026-12-01&v=0"));
   assert.ok(!ok(`palavra=2026-12-01&palavra=2026-12-02&v=${v}`), "repetido");
   assert.ok(!ok(`palavra=2026-12-01&biblia=joao%2F3%2F16`), "os dois juntos");
   assert.ok(!ok("formato=story"), "nenhum dos dois");
