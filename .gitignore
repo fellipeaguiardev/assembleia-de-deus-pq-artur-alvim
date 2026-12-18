@@ -33,3 +33,6 @@ blob-report/
 
 # Teste de carga (k6): relatórios gerados
 tests/carga/resultados/
+
+# Auditorias (descrevem falhas ainda abertas, com passo a passo: o repositório é público)
+auditoria/
