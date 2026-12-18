@@ -82,7 +82,12 @@ async function aoVivo() {
 }
 
 export async function GET(request) {
-  if (new URL(request.url).searchParams.get("o") === "ao-vivo") return aoVivo();
+  // Só "/api/dados" puro ou "?o=ao-vivo": com qualquer outro parâmetro a CDN não acharia
+  // a cópia guardada e o servidor refaria as consultas (ou iria ao YouTube) a cada
+  // endereço novo (AUD-11). A recusa fica guardada por 1 hora.
+  const busca = new URL(request.url).search;
+  if (busca === "?o=ao-vivo") return aoVivo();
+  if (busca && busca !== "?") return Response.json({ error: "Parâmetro não aceito." }, { status: 400, headers: { "Cache-Control": "public, max-age=3600, s-maxage=3600" } });
   const lista = Object.entries(consultas());
   const resultados = await Promise.all(lista.map(([, [caminho, umaLinha]]) => ler(caminho, umaLinha)));
   const pacote = Object.fromEntries(lista.map(([chave], i) => [chave, resultados[i]]));

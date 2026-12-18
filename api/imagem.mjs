@@ -118,8 +118,21 @@ const hojeEmSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao
 const diaPorExtenso = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
 const naoAchei = () => new Response("Versículo não encontrado.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" } });
 
+// A CDN guarda a imagem pelo endereço inteiro: um parâmetro a mais ("&x=1") obrigaria a
+// desenhar de novo (quase 1 s de processamento cada). Só passa o que o site gera (AUD-11).
+const PARAMS_IMAGEM = new Set(["palavra", "biblia", "formato", "v"]);
+export function consultaImagemOk(q) {
+  const chaves = [...q.keys()];
+  if (chaves.some((k) => !PARAMS_IMAGEM.has(k)) || new Set(chaves).size !== chaves.length) return false;
+  if (q.has("palavra") === q.has("biblia")) return false; // um dos dois, nunca os dois
+  if (q.has("formato") && !["story", "og"].includes(q.get("formato"))) return false;
+  if (q.has("v") && q.get("v") !== String(globalThis.SITE_SHARED.IMAGEM_VERSAO)) return false;
+  return true;
+}
+
 export async function GET(request) {
   const q = new URL(request.url).searchParams;
+  if (!consultaImagemOk(q)) return naoAchei();
   const formato = q.get("formato") === "story" ? "story" : "og";
   let v = null;
   let nome = "versiculo";
