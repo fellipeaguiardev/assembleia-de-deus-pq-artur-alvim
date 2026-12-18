@@ -12,6 +12,8 @@ const PORTA = 5500;
 
 export default defineConfig({
   testDir: "tests",
+  // Só os testes de navegador. Os de unidade (tests/unidade/*.test.mjs) rodam com `node --test`.
+  testMatch: "**/*.spec.mjs",
   timeout: 45_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
