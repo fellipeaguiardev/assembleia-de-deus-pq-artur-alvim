@@ -230,6 +230,7 @@ async function initEbdView(param) {
       "Não foi possível abrir a EBD agora",
       navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet. As lições que você já abriu continuam disponíveis.",
       `<button class="btn btn-primary btn-sm" type="button" onclick="initEbdView(routeParam(currentRoute()))">Tentar de novo</button>`,
+      "h1",
     )}</div>`;
   }
 }
@@ -306,7 +307,8 @@ function ebdNavLink(q, l, lado) {
 function renderEbdNotFound(root, title, text, back = "/ebd") {
   setMeta(title, ROUTE_META.ebd[1], location.pathname, { noindex: true });
   announce(title);
-  root.innerHTML = `<div class="container ebd-body">${emptyState("school", title, text, `<a class="btn btn-primary btn-sm" href="${back}">Voltar para a EBD</a>`)}</div>`;
+  // "h1": a tela não tem outro título, e o leitor de tela anuncia este como h1
+  root.innerHTML = `<div class="container ebd-body">${emptyState("school", title, text, `<a class="btn btn-primary btn-sm" href="${back}">Voltar para a EBD</a>`, "h1")}</div>`;
 }
 
 function ebdLessonCardHTML(c) {
@@ -506,7 +508,7 @@ async function renderEbdLesson(root, q, n, alive) {
           <div class="ebd-actions">
             ${listenButtonHTML()}
             <button class="btn btn-ghost btn-sm" type="button" onclick="ebdShare()">${icon("share", 15)} Compartilhar</button>
-            ${source ? `<a class="btn btn-primary btn-sm" href="${esc(source)}" target="_blank" rel="noopener" title="Abre ${esc(ebdHost(source))}">Ler a lição completa${completaNoEscola ? " (aluno e professor)" : ""} ${icon("external", 14)}</a>` : ""}
+            ${source ? `<a class="btn btn-primary btn-sm btn-wrap" href="${esc(source)}" target="_blank" rel="noopener" title="Abre ${esc(ebdHost(source))}">Ler a lição completa${completaNoEscola ? " (aluno e professor)" : ""} ${icon("external", 14)}</a>` : ""}
           </div>
           ${completaNoEscola ? `<p class="ebd-completa">O texto completo da revista (introdução, tópicos, plano de aula e subsídios para o professor) abre no site Escola EBD. Aqui ficam o texto áureo, a leitura em classe e a leitura diária da Bíblia.</p>` : ""}
         </div>

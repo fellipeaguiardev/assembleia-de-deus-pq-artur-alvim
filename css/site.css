@@ -418,6 +418,19 @@ body.mobile-menu-open {
   justify-content: center;
   flex-wrap: wrap;
 }
+/* Botão principal do topo ("Horários dos cultos") em branco cheio: com o
+   azul-claro do acento, sobre o azul-escuro do topo, ele ficava mais apagado
+   que o botão contornado ao lado e parecia desativado. A letra usa a cor
+   primária (de fundo), que o painel só aceita se tiver contraste com o branco. */
+.hero .btn-accent {
+  background: #fff;
+  color: var(--c-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero .btn-accent:hover {
+    background: color-mix(in srgb, var(--c-accent) 18%, #fff);
+  }
+}
 .hero-in {
   animation: heroIn 900ms var(--ease-out) backwards;
   animation-delay: calc(var(--d, 0) * 90ms + 60ms);
@@ -1003,9 +1016,16 @@ section.block.announce-block {
   gap: 22px;
   width: max-content;
 }
+/* A largura dos cards vem da largura útil do próprio carrossel (100cqi), não da
+   janela: no Windows, 100vw inclui a barra de rolagem (~15 px) e o terceiro
+   card saía cortado. A linha com 100vw fica para navegadores sem container query. */
+.carousel {
+  container-type: inline-size;
+}
 .carousel-slide {
   flex: 0 0 auto;
   width: calc((min(100vw, 1160px) - 2 * var(--gutter) - 44px) / 3);
+  width: calc((100cqi - 44px) / 3);
   min-width: 280px;
   scroll-snap-align: start;
 }
@@ -1037,6 +1057,7 @@ section.block.announce-block {
 @media (max-width: 900px) {
   .carousel-slide {
     width: calc((100vw - 2 * var(--gutter) - 22px) / 2);
+    width: calc((100cqi - 22px) / 2);
   }
 }
 @media (max-width: 600px) {
@@ -3220,4 +3241,12 @@ a.creed-ref {
 }
 .news-source p {
   margin: 0;
+}
+
+/* ---------- Política de privacidade: palavras longas ----------
+   O e-mail de contato (js/privacy.js, privacyContactHTML) é uma palavra só e,
+   com a letra "Muito grande" a 360 px, passava da borda da tela. Quebra só
+   quando não cabe. (O resto do estilo de .legal fica em css/extras.css.) */
+.legal :is(p, li) {
+  overflow-wrap: break-word;
 }

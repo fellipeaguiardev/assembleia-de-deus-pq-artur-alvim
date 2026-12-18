@@ -242,6 +242,18 @@ select {
 .btn-block {
   width: 100%;
 }
+/* Botão de texto longo: quebra linha só quando não cabe (letra maior num
+   celular estreito) em vez de passar da borda da tela. Os demais .btn seguem
+   numa linha só (nowrap), de propósito: ícones e pílulas curtas não quebram. */
+.btn-wrap {
+  max-width: 100%;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
 .btn-primary {
   background: var(--c-primary);
   color: #fff;
