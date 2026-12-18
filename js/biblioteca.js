@@ -302,11 +302,33 @@ function libNotFound(root) {
   settleTop();
 }
 
-function libRequestFormHTML(b, wantsQueue) {
-  let saved = {};
+// Nome e WhatsApp lembrados neste aparelho só se a pessoa marcar, e por 30 dias: num
+// celular emprestado ou da igreja, o próximo não vê os dados de quem pediu antes (AUD-70).
+const LIB_CONTACT_DIAS = 30;
+function libSavedContact() {
   try {
-    saved = JSON.parse(localStorage.getItem(LIB_CONTACT_KEY) || "{}") || {};
+    const c = JSON.parse(localStorage.getItem(LIB_CONTACT_KEY) || "null");
+    if (c && c.name && Number(c.at) > Date.now() - LIB_CONTACT_DIAS * 864e5) return c;
+    localStorage.removeItem(LIB_CONTACT_KEY); // vencido ou do formato antigo (sem data)
   } catch {}
+  return null;
+}
+
+function libForgetContact(btn) {
+  try {
+    localStorage.removeItem(LIB_CONTACT_KEY);
+  } catch {}
+  const f = btn.closest("form");
+  f.nome.value = "";
+  f.whatsapp.value = "";
+  f.lembrar.checked = false;
+  btn.remove();
+  announce("Seus dados foram esquecidos neste aparelho.");
+  f.nome.focus();
+}
+
+function libRequestFormHTML(b, wantsQueue) {
+  const saved = libSavedContact() || {};
   return `<form class="lib-form" onsubmit="libSubmitRequest(event, '${esc(b.id)}')" novalidate>
     <h2>${wantsQueue ? "Entrar na fila de espera" : "Pedir este livro"}</h2>
     <p class="lib-form-lead">${
@@ -321,6 +343,9 @@ function libRequestFormHTML(b, wantsQueue) {
     <label>Recado (opcional)<textarea name="mensagem" rows="2" maxlength="500" placeholder="Ex.: posso buscar no culto de domingo"></textarea></label>
     <label class="lib-hp" aria-hidden="true">Não preencha<input name="site" type="text" tabindex="-1" autocomplete="off"></label>
     <label class="lib-consent"><input name="consent" type="checkbox" required> Concordo que a equipe da biblioteca use meu nome e WhatsApp só para combinar este empréstimo. <a href="/privacidade">Privacidade</a></label>
+    <label class="lib-consent"><input name="lembrar" type="checkbox"${saved.name ? " checked" : ""}> Lembrar meu nome e WhatsApp neste aparelho (por ${LIB_CONTACT_DIAS} dias)</label>
+    ${saved.name ? `<button type="button" class="link-btn lib-forget" onclick="libForgetContact(this)">Esquecer meus dados neste aparelho</button>` : ""}
+    <p class="lib-form-note">Menor de 12 anos: peça junto com um responsável.</p>
     <p class="lib-form-error" id="libFormError" role="alert" hidden></p>
     <button class="btn btn-primary" type="submit" id="libSendBtn">${wantsQueue ? "Entrar na fila" : "Enviar pedido"}</button>
   </form>`;
@@ -376,7 +401,8 @@ async function libSubmitRequest(e, bookId) {
     return fail(code ? LIB_ERRORS[code] : navigator.onLine ? "Não foi possível enviar agora. Tente de novo." : "Você está sem internet.");
   }
   try {
-    localStorage.setItem(LIB_CONTACT_KEY, JSON.stringify({ name, phone }));
+    if (f.lembrar.checked) localStorage.setItem(LIB_CONTACT_KEY, JSON.stringify({ name, phone, at: Date.now() }));
+    else localStorage.removeItem(LIB_CONTACT_KEY);
     const mine = libMine();
     mine[bookId] = { at: spToday(), kind: r.kind };
     localStorage.setItem(LIB_MINE_KEY, JSON.stringify(mine));

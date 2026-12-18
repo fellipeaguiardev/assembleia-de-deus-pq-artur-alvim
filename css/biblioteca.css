@@ -532,6 +532,17 @@
   color: var(--c-primary-ink);
   font-weight: 600;
 }
+/* "Esquecer meus dados" e o aviso de idade (AUD-70, AUD-123) */
+.lib-form .lib-forget {
+  display: inline-block;
+  margin: -4px 0 12px 28px;
+  font-size: calc(14px * var(--fs));
+}
+.lib-form-note {
+  margin: 0 0 14px;
+  font-size: calc(13.5px * var(--fs));
+  color: var(--c-text-soft);
+}
 .lib-hp {
   position: absolute !important;
   left: -9999px !important;
