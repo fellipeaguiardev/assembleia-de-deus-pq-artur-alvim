@@ -157,33 +157,66 @@ function findBook(name) {
   return BIBLE.aliases.get(plainKey(name)) || null;
 }
 
-/* ---------- Referências: "João 3:16-18", "1 Jo 4.8", "Sl 23" ---------- */
-// Só funciona depois de bibleIndex() carregar. Retorna null se não reconhecer.
-function parseBibleRef(text) {
-  const m = String(text ?? "")
+/* ---------- Referências: "João 3:16-18,20", "1 Jo 4.8", "Jo 3 16", "Sl 23" ---------- */
+// O que a pessoa digita na busca, arrumado: "I Coríntios" / "1ª Coríntios" → "1 Coríntios".
+function normalizeBibleQuery(text) {
+  return String(text ?? "")
     .trim()
-    .match(/^((?:[1-3]\s*)?[^\d:.,]+?)\s*(\d+)(?:\s*[:.,]\s*(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/);
+    .replace(/\s+/g, " ")
+    .replace(/^(i{1,3})[\s.]+(?=\D)/i, (_, r) => `${r.length} `)
+    .replace(/^([1-3])\s*[ªº°]\s*/, "$1 ");
+}
+
+// Separa livro, capítulo e versículos, sem conferir se o capítulo existe.
+// Versículos: "16", "16-18", "16-18,20"; entre capítulo e versículo vale ":", ".", "," ou espaço.
+function splitBibleRef(text) {
+  const m = normalizeBibleQuery(text).match(/^((?:[1-3]\s*)?[^\d:.,]+?)\s*(\d+)(?:(?:\s*[:.,]\s*|\s+)(\d[\d\sa-c,–—-]*))?$/i);
   if (!m) return null;
   const book = findBook(m[1]);
   if (!book) return null;
-  const chapter = Number(m[2]);
-  if (!chapter || chapter > book.chapters) return null;
-  const from = m[3] ? Number(m[3]) : null;
-  const to = m[4] ? Number(m[4]) : null;
-  if (from && to && to < from) return null;
-  return { book, chapter, from, to: to || from };
+  let verses = "";
+  if (m[3]) {
+    const spec = m[3]
+      .replace(/(\d)[a-c](?=$|[\s,–—-])/gi, "$1") // "Fp 1.27a" (meio versículo) → versículo inteiro
+      .replace(/\s*([,–—-])\s*/g, "$1")
+      .replace(/[–—]/g, "-")
+      .replace(/,+$/, "");
+    if (!/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(spec)) return null;
+    // Intervalo ao contrário ("18-16") vira "16-18"; versículo 0 não existe. Nenhum
+    // capítulo passa de 176 versículos (Salmo 119): 200 basta como limite.
+    verses = compactVerseList([
+      ...new Set(
+        spec.split(",").flatMap((part) => {
+          const [a, b = a] = part.split("-").map(Number);
+          const lo = Math.max(1, Math.min(a, b));
+          const hi = Math.min(200, Math.max(a, b));
+          return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
+        }),
+      ),
+    ]);
+  }
+  return { book, chapter: Number(m[2]), verses };
+}
+
+// Só funciona depois de bibleIndex() carregar. Retorna null se não reconhecer
+// ou se o capítulo não existir no livro.
+function parseBibleRef(text) {
+  const r = splitBibleRef(text);
+  if (!r || !r.chapter || r.chapter > r.book.chapters) return null;
+  const [from = null, to = from] = (r.verses.split(",")[0] || "").split("-").filter(Boolean).map(Number);
+  return { ...r, from, to };
 }
 
 function bibleRefLabel(ref) {
   if (!ref) return "";
-  const v = ref.from ? `:${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "";
-  return `${ref.book.name} ${ref.chapter}${v}`;
+  const v = ref.verses || (ref.from ? `${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "");
+  return `${ref.book.name} ${ref.chapter}${v ? ":" + v : ""}`;
 }
 
 function bibleRefPath(ref) {
   if (!ref) return "/biblia";
-  const v = ref.from ? `/${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "";
-  return `/biblia/${ref.book.slug}/${ref.chapter}${v}`;
+  const v = ref.verses || (ref.from ? `${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "");
+  return `/biblia/${ref.book.slug}/${ref.chapter}${v ? "/" + v : ""}`;
 }
 
 /* ---------- Preferências e "onde parei" (só neste navegador) ---------- */
@@ -248,6 +281,7 @@ async function initBibleView(param) {
   } catch (e) {
     console.error("Bíblia:", e);
     if (token !== bibleViewToken) return;
+    listenContentFailed(); // "Modo ouvir": o próximo capítulo não abriu, então não continua depois
     root.innerHTML = `<div class="container">${emptyState(
       "book",
       "Não foi possível abrir a Bíblia agora",
@@ -321,7 +355,8 @@ function renderBibleLibrary(root) {
 }
 
 function filterBibleBooks(value) {
-  const q = plainKey(value).replace(/\d+[:.,]?\d*.*$/, "");
+  // Só o nome do livro: "1 Co 13" → "1co", "Jo 3 16" → "jo", "II Reis" → "2reis".
+  const q = plainKey(normalizeBibleQuery(value)).replace(/^([1-3]?\D*)\d.*$/, "$1");
   let shown = 0;
   document.querySelectorAll(".bible-book").forEach((a) => {
     const on = !q || a.dataset.key.includes(q);
@@ -343,9 +378,13 @@ function bibleSearch(e) {
   if (!value) return input.focus();
   const ref = parseBibleRef(value);
   if (ref) return navigateTo(bibleRefPath(ref));
-  const book = findBook(value);
+  const book = findBook(normalizeBibleQuery(value));
   if (book) return navigateTo(`/biblia/${book.slug}`);
-  err.textContent = `Não encontrei “${value}”. Tente, por exemplo: João 3:16, Salmos 23 ou Rm 8.`;
+  // O livro existe, mas não esse capítulo: diz quantos capítulos ele tem.
+  const fora = splitBibleRef(value);
+  err.textContent = fora
+    ? `${fora.book.name} tem ${fora.book.chapters} ${fora.book.chapters === 1 ? "capítulo" : "capítulos"}. Confira o número e tente de novo.`
+    : `Não encontrei “${value}”. Tente, por exemplo: João 3:16, Salmos 23 ou Rm 8.`;
   err.hidden = false;
 }
 
@@ -372,11 +411,13 @@ function renderBibleBook(root, book) {
 function renderBibleNotFound(root, book) {
   setMeta("Passagem não encontrada", ROUTE_META.biblia[1], location.pathname, { noindex: true });
   announce("Passagem não encontrada");
+  listenContentFailed();
   root.innerHTML = `<div class="container">${emptyState(
     "book",
     "Passagem não encontrada",
-    book ? `${book.name} tem ${book.chapters} capítulos.` : "Confira o nome do livro e tente de novo.",
+    book ? `${book.name} tem ${book.chapters} ${book.chapters === 1 ? "capítulo" : "capítulos"}.` : "Confira o nome do livro e tente de novo.",
     `<a class="btn btn-primary btn-sm" href="${book ? `/biblia/${book.slug}` : "/biblia"}">${book ? `Ver capítulos de ${esc(book.name)}` : "Ver todos os livros"}</a>`,
+    "h1", // a página fica com um título (h1) para o leitor de tela
   )}</div>`;
 }
 
@@ -433,7 +474,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
     <div class="bible-reader" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}"${prefs.titulos === false ? ' data-titulos="nao"' : ""} style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
       <div class="bible-bar">
         <div class="container bible-bar-inner">
-          <a class="bible-title-btn" href="/biblia/${book.slug}" aria-label="Escolher outro capítulo de ${esc(book.name)}">${esc(book.name)} ${chapter} ${icon("grid", 15)}</a>
+          <a class="bible-title-btn" href="/biblia/${book.slug}" aria-label="${esc(book.name)} ${chapter}, escolher outro capítulo">${esc(book.name)} ${chapter} ${icon("grid", 15)}</a>
           <div class="bible-bar-actions">
             ${prev ? `<a class="icon-btn" href="/biblia/${prev.book.slug}/${prev.chapter}" aria-label="Capítulo anterior">${icon("left", 18)}</a>` : ""}
             ${next ? `<a class="icon-btn" href="/biblia/${next.book.slug}/${next.chapter}" aria-label="Próximo capítulo">${icon("right", 18)}</a>` : ""}
@@ -448,7 +489,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
         <h1 class="bible-chapter-title" data-listen data-listen-text="${esc(book.name)}, capítulo ${chapter}."><span>${esc(book.name)}</span> ${chapter}</h1>
         <div class="bible-ver-row">
           <span class="bible-ver-current">Versão: <strong>Bíblia Livre</strong></span>
-          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('arc')" aria-label="Ler ${esc(book.name)} ${chapter} na Almeida Revista e Corrigida (abre o site Bíblia Online)">${icon("external", 15)} Ler na ARC</a>
+          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
           <button class="bible-ver-btn" type="button" onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARA · NVI · NTLH</small></button>
         </div>
         <p class="bible-verses" onclick="toggleVerse(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleVerse(event)}">
@@ -467,11 +508,11 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
       <div class="bible-selection" id="bibleSelection" role="region" aria-label="Versículos selecionados">
         <span class="bible-sel-label" id="bibleSelLabel"></span>
         <div class="bible-sel-actions">
-          <button type="button" onclick="bibleSelectionAction('copy')">${icon("copy", 16)}<span>Copiar</span></button>
-          <button type="button" onclick="bibleSelectionAction('share')">${icon("share", 16)}<span>Compartilhar</span></button>
-          <button type="button" onclick="bibleSelectionAction('link')">${icon("link", 16)}<span>Link</span></button>
-          ${IS_LOCALHOST ? "" : `<button type="button" onclick="bibleSelectionAction('image')">${icon("image", 16)}<span>Imagem</span></button>`}
-          <button type="button" onclick="openBibleVersions(true)" aria-label="Ler em outra versão">${icon("book", 16)}<span>Versões</span></button>
+          <button type="button" onclick="bibleSelectionAction('copy')" aria-label="Copiar" aria-keyshortcuts="Alt+C">${icon("copy", 16)}<span>Copiar</span></button>
+          <button type="button" onclick="bibleSelectionAction('share')" aria-label="Compartilhar">${icon("share", 16)}<span>Compartilhar</span></button>
+          <button type="button" onclick="bibleSelectionAction('link')" aria-label="Copiar link">${icon("link", 16)}<span>Link</span></button>
+          ${IS_LOCALHOST ? "" : `<button type="button" onclick="bibleSelectionAction('image')" aria-label="Imagem para status">${icon("image", 16)}<span>Imagem</span></button>`}
+          <button type="button" onclick="openBibleVersions(true)" aria-label="Versões: ler em outra versão">${icon("book", 16)}<span>Versões</span></button>
           <button type="button" onclick="clearVerseSelection()" aria-label="Limpar seleção">${icon("x", 16)}</button>
         </div>
       </div>
@@ -492,14 +533,51 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
   listenContentReady(); // "Modo ouvir": continua no próximo capítulo, se estava tocando
 }
 
-/* ---------- Seleção de versículos ---------- */
+/* ---------- Seleção de versículos ----------
+   Teclado: Enter/Espaço marca o versículo; Alt+C vai para a barra de ações
+   (e volta ao versículo); Esc limpa a seleção. O leitor de tela ouve o que
+   foi selecionado e o atalho, porque a barra fica no fim da ordem do Tab. */
+let bibleUltimoVerso = null; // versículo marcado por último: o foco volta para ele
+
 function toggleVerse(e) {
   const v = e.target.closest(".v");
   if (!v) return;
   const on = !v.classList.contains("sel");
+  const abria = !document.querySelector(".bible-verses .v.sel");
   v.classList.toggle("sel", on);
   v.setAttribute("aria-pressed", String(on));
+  bibleUltimoVerso = v;
   updateVerseSelection();
+  const label = document.getElementById("bibleSelLabel")?.textContent;
+  if (!selectedVerses().length) announce("Seleção limpa");
+  else if (abria)
+    announce(
+      e.type === "keydown"
+        ? `Selecionado: ${label}. Alt+C vai para Copiar, Compartilhar e Link. Esc limpa a seleção.`
+        : `Selecionado: ${label}. Copiar, Compartilhar e Link ficam na barra no fim da página.`,
+    );
+  else announce(`Selecionado: ${label}`);
+}
+
+function bibleSelectionKeys(e) {
+  const bar = document.getElementById("bibleSelection");
+  if (!bar?.classList.contains("open") || e.defaultPrevented) return;
+  // Janela, foto ampliada ou menu aberto: o Esc é deles (js/site.js).
+  if (document.querySelector("[data-modal]") || document.getElementById("photoLightbox") || document.body.classList.contains("mobile-menu-open")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    clearVerseSelection();
+  } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyC") {
+    e.preventDefault();
+    if (bar.contains(document.activeElement)) bibleFocoNoVerso();
+    else bar.querySelector("button")?.focus();
+  }
+}
+document.addEventListener("keydown", bibleSelectionKeys);
+
+function bibleFocoNoVerso() {
+  const v = bibleUltimoVerso?.isConnected ? bibleUltimoVerso : document.querySelector(".bible-verses .v.sel");
+  v?.focus();
 }
 
 function selectedVerses() {
@@ -530,11 +608,15 @@ function updateVerseSelection() {
 }
 
 function clearVerseSelection() {
+  const bar = document.getElementById("bibleSelection");
+  const doBotao = !!bar?.contains(document.activeElement); // a barra some: o foco não pode sumir junto
+  if (doBotao) bibleFocoNoVerso();
   document.querySelectorAll(".bible-verses .v.sel").forEach((v) => {
     v.classList.remove("sel");
     v.setAttribute("aria-pressed", "false");
   });
   updateVerseSelection();
+  announce("Seleção limpa");
 }
 
 async function bibleSelectionAction(kind) {
@@ -699,7 +781,7 @@ function splitVerseHeading(text) {
    ============================================================ */
 // Lista, data de Brasília e escolha do dia: js/compartilhado.js (o servidor usa as mesmas).
 
-const { PALAVRA_REFS, spToday, palavraRefFor } = SITE_SHARED;
+const { PALAVRA_REFS, spToday, palavraDia, palavraRefFor } = SITE_SHARED;
 const isoAddDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
 async function palavraFor(iso) {
@@ -719,7 +801,8 @@ async function initPalavraView(param) {
   const root = document.getElementById("palavraRoot");
   if (!root) return;
   const today = spToday();
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(param || "") && param <= today ? param : today;
+  // Data que não existe (2026-02-31, 0000-00-00) ou do futuro: mostra a de hoje.
+  const iso = palavraDia(param, today);
   try {
     const p = await palavraFor(iso);
     if (!document.body.contains(root)) return;

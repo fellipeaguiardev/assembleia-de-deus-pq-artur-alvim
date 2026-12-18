@@ -9,6 +9,9 @@
      ROUTE_BASES            páginas que existem (o resto é "não encontrada")
      PALAVRA_REFS           lista da Palavra Diária (um versículo por dia)
      spToday()              data de hoje em Brasília (AAAA-MM-DD)
+     isoValido(iso)         AAAA-MM-DD que existe (2026-02-31 não passa)
+     palavraDia(param)      dia pedido em /palavra/AAAA-MM-DD, ou hoje se
+                            a data for inválida, antiga ou do futuro
      palavraRefFor(iso)     versículo da Palavra Diária daquele dia
      IMAGEM_VERSAO          versão do desenho das imagens de versículo
                             (api/imagem.mjs): suba quando o desenho mudar
@@ -67,12 +70,28 @@
   // Data de hoje em Brasília (AAAA-MM-DD), para todo mundo ver o mesmo versículo.
   const spToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
+  // Data AAAA-MM-DD que existe de verdade. Confere na ida e volta, porque o Date
+  // "rola" a data: 2026-02-31 vira 03/03, e 0000-00-00 nem é data.
+  const PALAVRA_INICIO = "2020-01-01";
+  function isoValido(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso ?? ""))) return false;
+    const t = Date.parse(iso + "T12:00:00Z");
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === iso;
+  }
+
+  // Dia da Palavra Diária pedido no endereço (/palavra/AAAA-MM-DD). Data inválida,
+  // de antes de 2020 ou do futuro: vale o dia de hoje.
+  function palavraDia(param, hoje = spToday()) {
+    return isoValido(param) && param >= PALAVRA_INICIO && param <= hoje ? param : hoje;
+  }
+
   function palavraRefFor(iso) {
+    if (!isoValido(iso)) iso = spToday(); // nunca devolve undefined
     const day = Math.floor(Date.parse(iso + "T12:00:00Z") / 864e5);
     return PALAVRA_REFS[((day % PALAVRA_REFS.length) + PALAVRA_REFS.length) % PALAVRA_REFS.length];
   }
 
   const IMAGEM_VERSAO = "1";
 
-  g.SITE_SHARED = Object.freeze({ SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, palavraRefFor, IMAGEM_VERSAO });
+  g.SITE_SHARED = Object.freeze({ SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor, IMAGEM_VERSAO });
 })(typeof globalThis !== "undefined" ? globalThis : this);

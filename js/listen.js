@@ -326,18 +326,33 @@ function listenFinished() {
 }
 
 // Chamado pelas páginas que carregam o texto depois (Bíblia, EBD, Palavra).
+// Só continua sozinho na página que a leitura abriu (listen.next).
 function listenContentReady() {
   if (!listen.autoNext) return;
   listen.autoNext = false;
+  if (location.pathname !== listen.next) return;
   listenStart({ fromStart: true });
+}
+
+// Chamado quando a página seguinte não abriu (sem internet, por exemplo): a
+// continuação é cancelada e a barra fecha. Sem isso, a leitura ficava "armada"
+// e começava a falar sozinha no próximo capítulo que a pessoa abrisse.
+function listenContentFailed() {
+  if (!listen.autoNext) return;
+  listen.autoNext = false;
+  listenStop();
 }
 
 // Ao trocar de página por conta própria, a leitura para (a posição fica salva).
 function listenRouteChanged() {
   if (listen.autoNext) {
-    listen.token++;
-    if (LISTEN_OK) speechSynthesis.cancel();
-    return;
+    if (location.pathname === listen.next) {
+      // É a página que a própria leitura abriu: espera ela carregar (listenContentReady).
+      listen.token++;
+      if (LISTEN_OK) speechSynthesis.cancel();
+      return;
+    }
+    listen.autoNext = false; // a pessoa foi para outro lugar: desarma
   }
   if (listen.segs.length) listenStop();
 }
