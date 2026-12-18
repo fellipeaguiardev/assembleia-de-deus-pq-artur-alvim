@@ -14,6 +14,11 @@ export const LOGO_URL = `${SITE_URL}/assets/img/logo-email.png`;
 export const LOGO_ATTACHMENT = { path: LOGO_URL, filename: "logo-adbelem.png", content_id: LOGO_CID, content_type: "image/png" };
 const CHURCH = "AD Belém - Pq. Artur Alvim";
 
+// O mesmo aviso nas versões HTML e texto do e-mail (antes elas se contradiziam).
+// A mensagem não fica no site: existe só no e-mail. Quem apaga é a equipe.
+export const AVISO_SIGILO =
+  "Compartilhe esta mensagem apenas com a equipe pastoral. Se for pedir oração ao círculo de oração, repasse só o motivo, sem o nome e sem o contato da pessoa. A mensagem não fica guardada no site: existe só neste e-mail. Pela LGPD, apague-a quando o atendimento terminar ou se a pessoa pedir.";
+
 const C = {
   navy: "#032154",
   primary: "#003399",
@@ -130,7 +135,8 @@ export function buildPrayerEmail(data, createdAt) {
   // Data e hora no assunto: cada pedido vira uma conversa própria no Gmail
   // (com assuntos iguais, ele juntava tudo numa só e o novo passava batido).
   const stamp = new Date(createdAt || Date.now()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const subject = `${topic.emoji} ${topic.title}${nome ? ` — ${nome}` : ""} · ${stamp}`;
+  // Só o primeiro nome: o assunto aparece nas notificações do celular e na lista do Gmail.
+  const subject = `${topic.emoji} ${topic.title}${firstName ? ` — ${firstName}` : ""} · ${stamp}`;
   const preheader = mensagem.slice(0, 110) + (mensagem.length > 110 ? "…" : "");
 
   const html = `<!doctype html>
@@ -186,8 +192,7 @@ export function buildPrayerEmail(data, createdAt) {
       <!-- Cuidado / LGPD -->
       <tr><td style="padding:20px 32px 28px;">
         <div style="background:#fff8e6;border:1px solid #f3e2b3;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;color:#6b5418;">
-          <strong>Trate com carinho e sigilo.</strong> Compartilhe esta mensagem apenas com a equipe pastoral ou com o círculo de oração.
-          Ela não fica guardada no site: existe só neste e-mail. Pela LGPD, apague-o quando o atendimento terminar ou se a pessoa pedir.
+          <strong>Trate com carinho e sigilo.</strong> ${esc(AVISO_SIGILO)}
         </div>
       </td></tr>
     </table>
@@ -220,7 +225,7 @@ export function buildPrayerEmail(data, createdAt) {
     "",
     `${topic.verse} (${topic.ref})`,
     "",
-    "Trate com carinho e sigilo. Compartilhe só com a equipe pastoral ou com o círculo de oração. Pela LGPD, a mensagem é apagada automaticamente do site em até 12 meses.",
+    `Trate com carinho e sigilo. ${AVISO_SIGILO}`,
   ].join("\n");
 
   return { subject, html, text, replyTo: mail || undefined, attachments: [LOGO_ATTACHMENT] };
