@@ -27,6 +27,43 @@ test("AUD-15: apaga só o que passou do prazo e anota a rodada", async () => {
   await db.close();
 });
 
+test("AUD-16 e AUD-72: pedidos abertos parados e leitores inativos têm prazo", async () => {
+  const db = await montarBanco();
+  const conta = async (t) => (await db.query(`select count(*)::int n from ${t}`)).rows[0].n;
+  const L = "11111111-0000-0000-0000-00000000000";
+  await db.exec(`
+    insert into public.library_books (id, title) values ('${L}b', 'Livro');
+    -- pedidos: aberto parado há 7 meses (sai), aberto mexido há 1 mês (fica), na fila há 7 meses (sai)
+    insert into public.library_requests (book_id, name, status, updated_at) values
+      ('${L}b', 'Parado', 'novo', now() - interval '7 months'),
+      ('${L}b', 'Recente', 'novo', now() - interval '1 month'),
+      ('${L}b', 'Fila velha', 'fila', now() - interval '7 months');
+    -- leitores: 1 inativo com histórico velho (sai com o histórico), 2 com devolução recente (fica),
+    -- 3 com livro na mão desde 2023 (fica), 4 cadastrado há 3 anos sem nunca pegar livro (sai),
+    -- 5 cadastro novo (fica)
+    insert into public.library_readers (id, name, created_at, updated_at) values
+      ('${L}1', 'Inativo', now() - interval '3 years', now() - interval '3 years'),
+      ('${L}2', 'Devolveu agora', now() - interval '3 years', now() - interval '3 years'),
+      ('${L}3', 'Com o livro', now() - interval '3 years', now() - interval '3 years'),
+      ('${L}4', 'Nunca pegou', now() - interval '3 years', now() - interval '3 years'),
+      ('${L}5', 'Novo', now(), now());
+    insert into public.library_loans (book_id, reader_id, loaned_on, due_on, returned_on) values
+      ('${L}b', '${L}1', current_date - 1000, current_date - 986, current_date - 980),
+      ('${L}b', '${L}1', current_date - 900, current_date - 886, current_date - 880),
+      ('${L}b', '${L}2', current_date - 1000, current_date - 986, current_date - 980),
+      ('${L}b', '${L}2', current_date - 40, current_date - 26, current_date - 20),
+      ('${L}b', '${L}3', current_date - 1000, current_date - 986, null);
+  `);
+  const { rows } = await db.query("select private.lgpd_limpeza() as r");
+  assert.match(rows[0].r, /2 abertos e parados, 2 leitores inativos \(2 empréstimos\)/);
+  assert.deepEqual((await db.query("select name from public.library_requests order by name")).rows.map((x) => x.name), ["Recente"]);
+  assert.deepEqual((await db.query("select name from public.library_readers order by name")).rows.map((x) => x.name), ["Com o livro", "Devolveu agora", "Novo"]);
+  assert.equal(await conta("public.library_loans"), 3);
+  // de novo: nada mais sai
+  assert.match((await db.query("select private.lgpd_limpeza() as r")).rows[0].r, /0 abertos e parados, 0 leitores inativos \(0 empréstimos\)/);
+  await db.close();
+});
+
 test("AUD-15: alerta quando a limpeza fica mais de 2 dias sem rodar", () => {
   const agora = new Date("2026-12-18T12:00:00Z");
   const ok = problemas({ rotinas: { lgpd: { ok: true, falhas: 0, em: "2026-12-18T07:30:00Z", detalhe: "" } } }, agora);
