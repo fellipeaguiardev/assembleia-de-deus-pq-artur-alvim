@@ -268,13 +268,8 @@ function shareEpisode(id) {
   const p = findEpisode(id);
   if (!p) return;
   const url = `${location.origin}/podcast/${encodeURIComponent(p.id)}`;
-  if (navigator.share) {
-    navigator.share({ title: p.title, url }).catch(() => {});
-    return;
-  }
-  copyText(url)
-    .then(() => showToast("Link do episódio copiado!", "success"))
-    .catch(() => prompt("Copie o link:", url));
+  // js/site.js (AUD-100); se nem copiar der, mostra o link para copiar à mão
+  compartilhar({ title: p.title, url }).then((ok) => ok || navigator.share || prompt("Copie o link:", url));
 }
 
 /* ============================================================

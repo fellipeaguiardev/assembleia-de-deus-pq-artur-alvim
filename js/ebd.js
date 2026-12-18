@@ -675,12 +675,7 @@ function ebdDailyProgressText(id, daily) {
 async function ebdShare() {
   const title = document.getElementById("ebdRoot")?.dataset.title || "EBD";
   const url = location.origin + location.pathname;
-  try {
-    if (navigator.share) await navigator.share({ title: `${title} — EBD`, text: `Estude a lição da EBD: ${title}`, url });
-    else window.open(`https://wa.me/?text=${encodeURIComponent(`Estude a lição da EBD: ${title}\n${url}`)}`, "_blank", "noopener");
-  } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
-  }
+  return compartilhar({ title: `${title} — EBD`, text: `Estude a lição da EBD: ${title}`, url, fallback: "whatsapp" }); // js/site.js (AUD-100)
 }
 
 async function ebdCopyQuestions() {

@@ -636,10 +636,8 @@ async function bibleSelectionAction(kind) {
     } else if (kind === "link") {
       await copyText(url);
       showToast("Link copiado!", "success");
-    } else if (navigator.share) {
-      await navigator.share({ title: label, text, url });
     } else {
-      window.open(`https://wa.me/?text=${encodeURIComponent(text + "\n" + url)}`, "_blank", "noopener");
+      await compartilhar({ title: label, text, url, fallback: "whatsapp" }); // js/site.js (AUD-100)
     }
   } catch (e) {
     if (e?.name !== "AbortError") showToast("Não foi possível concluir.", "error");
@@ -902,12 +900,7 @@ async function sharePalavra() {
   const root = document.getElementById("palavraRoot");
   const text = root?.dataset.share || "";
   const url = location.origin + location.pathname;
-  try {
-    if (navigator.share) await navigator.share({ title: "Palavra Diária", text, url });
-    else window.open(`https://wa.me/?text=${encodeURIComponent(text + "\n" + url)}`, "_blank", "noopener");
-  } catch (e) {
-    if (e?.name !== "AbortError") showToast("Não foi possível compartilhar.", "error");
-  }
+  return compartilhar({ title: "Palavra Diária", text, url, fallback: "whatsapp" }); // js/site.js (AUD-100)
 }
 
 // Seção da página inicial: o espaço já nasce reservado e o versículo entra em seguida.
