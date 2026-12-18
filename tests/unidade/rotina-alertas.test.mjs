@@ -47,3 +47,18 @@ test("AUD-64: recusa do Resend não traz o texto dele", async () => {
     console.error = erroOriginal;
   }
 });
+
+test("AUD-73: e-mails da semana só com o primeiro nome e o livro (sem WhatsApp)", async () => {
+  const { emailBiblioteca, emailResumo } = await import("../../api/_lib/rotina.mjs");
+  const p = {
+    hoje: "2026-12-14",
+    pedidos_biblioteca: [{ nome: "Maria Silva", livro: "Livro 1" }],
+    livros_atrasados: [{ livro: "Livro 2", leitor: "João Pereira Souza", telefone: "11988887777", vence: "2026-12-01" }],
+    livros_vencendo: [{ livro: "Livro 3", leitor: "Ana Costa", telefone: "(11) 97777-6666", vence: "2026-12-16" }],
+  };
+  for (const e of [emailBiblioteca(p), emailResumo({ ...p, eventos: [], avisos: [] }, new Date("2026-12-14T12:00:00Z"))]) {
+    const tudo = e.html + e.text + e.subject;
+    assert.ok(!/98888|97777|wa\.me|Pereira|Souza|Costa|Silva/.test(tudo), "sem sobrenome nem telefone");
+    assert.ok(tudo.includes("João") && tudo.includes("Ana") && tudo.includes("Livro 2"));
+  }
+});

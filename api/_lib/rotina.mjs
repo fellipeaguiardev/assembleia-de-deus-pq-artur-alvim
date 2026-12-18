@@ -20,7 +20,6 @@ import { PREGACAO_MIN_MINUTOS } from "./pregacao.mjs";
 import { SITE_URL, REMETENTE } from "./site.mjs";
 
 const IGREJA = "AD Belém - Parque Artur Alvim";
-const BIBLIOTECA = "Biblioteca dos Jovens";
 const C = { navy: "#032154", primary: "#003399", bg: "#f2f4f9", text: "#1c2333", soft: "#5b6478", line: "#e3e7ef", ok: "#1f7a46", warn: "#b54708", bad: "#b42318", tint: "#eef2fb" };
 const DIA_MS = 864e5;
 
@@ -71,17 +70,12 @@ const porExtenso = (iso) => dia(iso).toLocaleDateString("pt-BR", { weekday: "lon
 const diaDaSemanaSP = (agora) => new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora) + "T12:00:00Z").getUTCDay();
 const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-/* ---------- WhatsApp (as mesmas mensagens do painel da biblioteca) ---------- */
+/* ---------- Biblioteca nos e-mails ---------- */
 const primeiroNome = (n) => String(n || "").trim().split(/\s+/)[0] || "";
-export function linkWhatsApp(telefone, texto) {
-  let d = String(telefone || "").replace(/\D/g, "");
-  if (d.length < 10) return "";
-  if (d.length <= 11) d = "55" + d;
-  return `https://wa.me/${d}?text=${encodeURIComponent(texto)}`;
-}
-const oi = (nome) => `Olá, ${primeiroNome(nome)}! Aqui é da ${BIBLIOTECA} da ${IGREJA}.`;
-const msgAtraso = (x) => `${oi(x.leitor)} O prazo do livro “${x.livro}” venceu em ${diaMes(x.vence)}. Consegue devolver no próximo culto? Obrigado!`;
-const msgLembrete = (x) => `${oi(x.leitor)} Passando para lembrar que o livro “${x.livro}” vence em ${diaMes(x.vence)}. Você pode devolver no culto ou pedir renovação, se não houver fila. Deus abençoe!`;
+// Nos e-mails, só o primeiro nome e o livro: o e-mail fica nas caixas de quem recebe (e passa
+// pelo Resend), e "atrasado" já é uma informação negativa sobre a pessoa. O WhatsApp com a
+// mensagem pronta continua no painel, em Biblioteca → Empréstimos (AUD-73).
+const NO_PAINEL = `<br><span style="color:${C.soft};">Para cobrar pelo WhatsApp, use os botões em Biblioteca → Empréstimos, no painel.</span>`;
 
 /* ---------- O que merece alerta ---------- */
 const ROTINAS = {
@@ -268,8 +262,8 @@ export function emailBiblioteca(p) {
     ]);
   if (la.length)
     atencao.push([
-      `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(x.leitor)}, venceu em ${diaMes(x.vence)}.${linkPequeno(linkWhatsApp(x.telefone, msgAtraso(x)), "Cobrar no WhatsApp")}`).join("<br>")}`,
-      `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${x.leitor}, venceu em ${diaMes(x.vence)}. ${linkWhatsApp(x.telefone, msgAtraso(x))}`).join("\n")}`,
+      `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(primeiroNome(x.leitor))}, venceu em ${diaMes(x.vence)}.`).join("<br>")}${NO_PAINEL}`,
+      `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${primeiroNome(x.leitor)}, venceu em ${diaMes(x.vence)}.`).join("\n")}`,
     ]);
   let corpo = secao(
     "Precisa da sua atenção",
@@ -278,7 +272,7 @@ export function emailBiblioteca(p) {
   corpo += secao(
     "Vencem esta semana",
     lv.length
-      ? itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(x.leitor)} · vence ${esc(dataCurta(x.vence))}${linkPequeno(linkWhatsApp(x.telefone, msgLembrete(x)), "Lembrar no WhatsApp")}`))
+      ? itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(primeiroNome(x.leitor))} · vence ${esc(dataCurta(x.vence))}`))
       : `<p style="margin:0;font-size:14px;color:${C.soft};">Nenhum empréstimo vence nos próximos 7 dias.</p>`,
   );
   corpo += `<p style="margin:18px 0 0;font-size:14px;color:${C.soft};">Para marcar devoluções, emprestar e cadastrar livros: <a href="${SITE_URL}/admin" style="color:${C.primary};">abra o painel</a> e entre com o seu e-mail e senha.</p>`;
@@ -286,7 +280,7 @@ export function emailBiblioteca(p) {
   const subtitulo = `Semana de ${diaMes(p.hoje)} a ${diaMes(new Date(dia(p.hoje).getTime() + 6 * DIA_MS).toISOString())}`;
   const t = [`Biblioteca da semana — ${IGREJA}`, subtitulo, "", "PRECISA DA SUA ATENÇÃO"];
   t.push(atencao.length ? atencao.map(([, x]) => `- ${x}`).join("\n") : "Tudo em dia. Nenhum pedido novo e nenhum livro atrasado.", "");
-  t.push("VENCEM ESTA SEMANA", lv.length ? lv.map((x) => `- "${x.livro}" com ${x.leitor}, vence ${dataCurta(x.vence)}. ${linkWhatsApp(x.telefone, msgLembrete(x))}`).join("\n") : "Nenhum empréstimo vence nos próximos 7 dias.", "");
+  t.push("VENCEM ESTA SEMANA", lv.length ? lv.map((x) => `- "${x.livro}" com ${primeiroNome(x.leitor)}, vence ${dataCurta(x.vence)}.`).join("\n") : "Nenhum empréstimo vence nos próximos 7 dias.", "");
   t.push(`Abrir o painel: ${SITE_URL}/admin`, "", rodape);
   const n = pb.length + la.length;
   return {
@@ -312,8 +306,8 @@ export function emailResumo(p, agora = new Date(), { semBiblioteca = false } = {
   const la = p.livros_atrasados || [];
   if (la.length)
     add(
-      `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(x.leitor)}, venceu em ${diaMes(x.vence)}.${linkPequeno(linkWhatsApp(x.telefone, msgAtraso(x)), "Cobrar no WhatsApp")}`).join("<br>")}`,
-      `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${x.leitor}, venceu em ${diaMes(x.vence)}. ${linkWhatsApp(x.telefone, msgAtraso(x))}`).join("\n")}`,
+      `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(primeiroNome(x.leitor))}, venceu em ${diaMes(x.vence)}.`).join("<br>")}${NO_PAINEL}`,
+      `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${primeiroNome(x.leitor)}, venceu em ${diaMes(x.vence)}.`).join("\n")}`,
     );
   const prob = problemas(p, agora);
   for (const x of prob) add(`<strong>${esc(x.titulo)}.</strong> ${esc(x.texto)}`, `${x.titulo}. ${x.texto}`);
@@ -335,7 +329,7 @@ export function emailResumo(p, agora = new Date(), { semBiblioteca = false } = {
       : `<p style="margin:0;font-size:14px;color:${C.soft};">Nenhum evento cadastrado para os próximos 7 dias (os cultos de sempre não entram aqui).</p>`,
   );
   if (av.length) corpo += secao("Avisos no ar", itens(av.map((a) => `${esc(a.texto)}${a.ate ? `<span style="color:${C.soft};"> · até ${diaMes(a.ate)}</span>` : ""}`)));
-  if (lv.length) corpo += secao("Biblioteca: vencem esta semana", itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(x.leitor)} · vence ${esc(dataCurta(x.vence))}${linkPequeno(linkWhatsApp(x.telefone, msgLembrete(x)), "Lembrar no WhatsApp")}`)));
+  if (lv.length) corpo += secao("Biblioteca: vencem esta semana", itens(lv.map((x) => `“${esc(x.livro)}” com ${esc(primeiroNome(x.leitor))} · vence ${esc(dataCurta(x.vence))}`)));
   if (semBiblioteca) corpo += secao("Biblioteca", `<p style="margin:0;font-size:14px;color:${C.soft};">Atrasos, vencimentos e pedidos dos livros foram para quem cuida da biblioteca, no e-mail “Biblioteca da semana”.</p>`);
   if (revistas.length || ebd.length) {
     const linhas = revistas.map((r) => {
@@ -357,7 +351,7 @@ export function emailResumo(p, agora = new Date(), { semBiblioteca = false } = {
   t.push("ESTA SEMANA NA IGREJA");
   t.push(ev.length ? ev.map((e) => `- ${dataCurta(e.data)}${e.hora ? ` ${e.hora}` : ""}: ${e.nome}${e.local ? ` (${e.local})` : ""}`).join("\n") : "Nenhum evento cadastrado para os próximos 7 dias.", "");
   if (av.length) t.push("AVISOS NO AR", av.map((a) => `- ${a.texto}${a.ate ? ` (até ${diaMes(a.ate)})` : ""}`).join("\n"), "");
-  if (lv.length) t.push("BIBLIOTECA: VENCEM ESTA SEMANA", lv.map((x) => `- "${x.livro}" com ${x.leitor}, vence ${dataCurta(x.vence)}. ${linkWhatsApp(x.telefone, msgLembrete(x))}`).join("\n"), "");
+  if (lv.length) t.push("BIBLIOTECA: VENCEM ESTA SEMANA", lv.map((x) => `- "${x.livro}" com ${primeiroNome(x.leitor)}, vence ${dataCurta(x.vence)}.`).join("\n"), "");
   if (semBiblioteca) t.push("BIBLIOTECA", "Atrasos, vencimentos e pedidos dos livros foram para quem cuida da biblioteca.", "");
   if (revistas.length) t.push(`EBD DE DOMINGO (${diaMes(p.domingo)})`, revistas.map((r) => { const l = ebd.find((x) => x.revista === r); return `- ${r}: ${!l ? "lição ainda não cadastrada" : `Lição ${l.numero}: ${l.titulo} (${!l.conteudo ? "sem conteúdo" : l.publicada ? "publicada" : "não publicada"})`}`; }).join("\n"), "");
   t.push(`Abrir o painel: ${SITE_URL}/admin`, "", RODAPE_TEXTO("E-mail automático do site, toda segunda de manhã."));
