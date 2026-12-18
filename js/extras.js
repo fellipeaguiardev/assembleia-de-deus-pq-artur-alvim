@@ -11,7 +11,10 @@
 const PRAYER_TYPES = ["Pedido de oração", "Quero visitar a igreja", "Quero conversar com um pastor", "Outro assunto"];
 const PRAYER_COOLDOWN_MS = 30000;
 
-function prayerFormHTML(selectedType = "") {
+// level: nível do título "Recebemos sua mensagem", o seguinte ao último título
+// antes do formulário (h2 em /oracao, logo após o h1; h3 sob um h2).
+function prayerFormHTML(selectedType = "", level = 3) {
+  const h = level === 2 ? "h2" : "h3";
   return `
   <div class="prayer-card" data-reveal>
     <form class="prayer-form" name="contato" data-shown="${Date.now()}" onsubmit="submitPrayer(event)" novalidate>
@@ -30,9 +33,9 @@ function prayerFormHTML(selectedType = "") {
       <p class="pf-error" role="alert" hidden></p>
       <button class="btn btn-primary btn-block" type="submit">${icon("heart", 16)} Enviar</button>
     </form>
-    <div class="prayer-done" aria-live="polite">
+    <div class="prayer-done">
       <span class="prayer-done-icon">${icon("check", 26)}</span>
-      <h3>Recebemos sua mensagem</h3>
+      <${h} class="prayer-done-title focus-target" tabindex="-1">Recebemos sua mensagem</${h}>
       <p>Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.</p>
       <button class="btn btn-ghost btn-sm" type="button" onclick="resetPrayer(this)">Enviar outra mensagem</button>
     </div>
@@ -63,7 +66,7 @@ function prayerPageHTML() {
     pageHeroHTML("Estamos com você", "Pedido de oração e contato", "Envie o seu pedido, marque uma visita ou fale com um pastor.") +
     `
   <section class="block">
-    <div class="container narrow">${prayerFormHTML()}</div>
+    <div class="container narrow">${prayerFormHTML("", 2)}</div>
   </section>`
   );
 }
@@ -110,7 +113,15 @@ async function submitPrayer(e) {
       sessionStorage.setItem("prayer-last-sent", String(Date.now()));
     } catch {}
     form.reset();
-    form.closest(".prayer-card").classList.add("sent");
+    const card = form.closest(".prayer-card");
+    card.classList.add("sent");
+    // O formulário some (só por CSS): fica inerte para o Tab e o leitor de tela
+    // não entrarem nele, e o foco vai para o título do aviso. O aviso não é
+    // aria-live (o texto já estava na página e muitos leitores não o leriam):
+    // o resto da mensagem é anunciado agora, no sucesso.
+    form.inert = true;
+    card.querySelector(".prayer-done-title")?.focus({ preventScroll: true });
+    announce("Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.");
   } catch (error) {
     console.error("Erro ao enviar formulário:", error);
     fail("Não foi possível enviar agora. Tente novamente em instantes ou fale conosco pelo WhatsApp.");
@@ -122,25 +133,75 @@ async function submitPrayer(e) {
 }
 
 function resetPrayer(btn) {
-  btn.closest(".prayer-card").classList.remove("sent");
+  const card = btn.closest(".prayer-card");
+  const form = card.querySelector(".prayer-form");
+  card.classList.remove("sent");
+  // O botão clicado some junto com o aviso: o foco volta para o formulário.
+  form.inert = false;
+  form.querySelector("textarea")?.focus({ preventScroll: true });
 }
 
 /* ============================================================
    ADICIONAR À AGENDA (.ics / Google Agenda)
-   O Brasil não tem horário de verão desde 2019: São Paulo = UTC−3.
+   Os horários vão como hora de Brasília com o nome do fuso
+   (TZID=America/Sao_Paulo), sem converter para UTC. Assim a repetição
+   semanal (BYDAY), que é contada no fuso do DTSTART, não muda de dia num
+   culto às 22:00, e, se o horário de verão voltar, a agenda de quem baixou
+   ajusta sozinha pelo nome do fuso.
    ============================================================ */
-function spToUTC(dateISO, time) {
-  const [y, m, d] = String(dateISO).split("-").map(Number);
-  const [hh, mm] = String(time || "00:00").split(":").map(Number);
-  return new Date(Date.UTC(y, m - 1, d, (hh || 0) + 3, mm || 0));
-}
-
 const icsStamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const icsText = (s) => String(s ?? "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/[,;]/g, (m) => "\\" + m);
 
-// Quebra linhas longas (limite de 75 caracteres do padrão iCalendar).
-const icsFold = (line) => line.replace(/(.{73})/gu, "$1\r\n ").replace(/\r\n $/, "");
+// "2026-12-20" + "09:00" (+ minutos) → "20261220T090000", hora de Brasília.
+// A conta é feita em UTC só para não depender do fuso do aparelho.
+function icsLocal(dateISO, time, plusMin = 0) {
+  const [y, m, d] = String(dateISO).split("-").map(Number);
+  const [hh, mm] = String(time || "00:00").split(":").map(Number);
+  return icsStamp(new Date(Date.UTC(y, m - 1, d, hh || 0, (mm || 0) + plusMin))).replace(/Z$/, "");
+}
 
+// Fuso de Brasília: UTC−3 o ano todo (sem horário de verão desde 2019).
+// Google, Apple e Outlook usam a própria tabela de fusos pelo TZID.
+const ICS_VTIMEZONE = [
+  "BEGIN:VTIMEZONE",
+  `TZID:${SP_FUSO}`,
+  "BEGIN:STANDARD",
+  "DTSTART:19700101T000000",
+  "TZOFFSETFROM:-0300",
+  "TZOFFSETTO:-0300",
+  "TZNAME:-03",
+  "END:STANDARD",
+  "END:VTIMEZONE",
+];
+
+// Quebra linhas longas: o padrão iCalendar limita cada linha a 75 bytes, não
+// caracteres ("ç", "ã" e "—" ocupam 2 ou 3). Nunca corta um caractere no meio;
+// a linha de continuação começa com um espaço, que também conta.
+const utf8Bytes = (ch) => {
+  const c = ch.codePointAt(0);
+  return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+};
+function icsFold(line) {
+  const parts = [];
+  let cur = "";
+  let bytes = 0;
+  let limit = 75;
+  for (const ch of line) {
+    const n = utf8Bytes(ch);
+    if (bytes + n > limit) {
+      parts.push(cur);
+      cur = "";
+      bytes = 0;
+      limit = 74;
+    }
+    cur += ch;
+    bytes += n;
+  }
+  parts.push(cur);
+  return parts.join("\r\n ");
+}
+
+// start/end: hora de Brasília no formato do icsLocal.
 function buildICS({ uid, title, start, end, allDayDate, location, description, url, rrule }) {
   const lines = [
     "BEGIN:VCALENDAR",
@@ -148,11 +209,12 @@ function buildICS({ uid, title, start, end, allDayDate, location, description, u
     "PRODID:-//AD Belem Pq Artur Alvim//Site//PT-BR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
+    ...(allDayDate ? [] : ICS_VTIMEZONE),
     "BEGIN:VEVENT",
     `UID:${uid}@adbelem-pq-artur-alvim`,
     `DTSTAMP:${icsStamp(new Date())}`,
-    allDayDate ? `DTSTART;VALUE=DATE:${allDayDate.replace(/-/g, "")}` : `DTSTART:${icsStamp(start)}`,
-    allDayDate ? "" : `DTEND:${icsStamp(end)}`,
+    allDayDate ? `DTSTART;VALUE=DATE:${allDayDate.replace(/-/g, "")}` : `DTSTART;TZID=${SP_FUSO}:${start}`,
+    allDayDate ? "" : `DTEND;TZID=${SP_FUSO}:${end}`,
     rrule ? `RRULE:${rrule}` : "",
     `SUMMARY:${icsText(title)}`,
     location ? `LOCATION:${icsText(location)}` : "",
@@ -184,21 +246,29 @@ function downloadICS(info) {
 function googleCalendarUrl({ title, start, end, allDayDate, location, description, rrule }) {
   const dates = allDayDate
     ? `${allDayDate.replace(/-/g, "")}/${localISO(new Date(new Date(allDayDate + "T12:00:00").getTime() + 86400000)).replace(/-/g, "")}`
-    : `${icsStamp(start)}/${icsStamp(end)}`;
+    : `${start}/${end}`;
   const p = new URLSearchParams({ action: "TEMPLATE", text: title, dates, location: location || "", details: description || "" });
+  if (!allDayDate) p.set("ctz", SP_FUSO); // as datas acima são hora de Brasília
   if (rrule) p.set("recur", "RRULE:" + rrule);
   return "https://calendar.google.com/calendar/render?" + p.toString();
 }
 
-const HOUR = 3600000;
+// Duração na agenda, em minutos. O evento ou o culto pode ter "duration"
+// (campo opcional nos dados); sem ele, o evento fica com 2 h e o culto com
+// 2 h no domingo e 1h30 nos outros dias, como dura hoje.
+const icsMinutes = (v) => {
+  const n = Math.round(Number(v));
+  return n > 0 && n <= 24 * 60 ? n : 0;
+};
+const serviceMinutes = (day, item) => icsMinutes(item?.duration) || (weekdayIndex(day) === 0 ? 120 : 90);
 
 function eventCalendarInfo(ev) {
-  const start = ev.time ? spToUTC(ev.date, ev.time) : null;
+  const minutes = icsMinutes(ev.duration) || 120;
   return {
     uid: "evento-" + ev.id,
     title: ev.name,
-    start,
-    end: start ? new Date(start.getTime() + 2 * HOUR) : null,
+    start: ev.time ? icsLocal(ev.date, ev.time) : null,
+    end: ev.time ? icsLocal(ev.date, ev.time, minutes) : null,
     allDayDate: ev.time ? null : ev.date,
     location: [ev.location, ev.address].filter(Boolean).join(" — ") || data.church.address,
     description: ev.description,
@@ -208,26 +278,31 @@ function eventCalendarInfo(ev) {
 
 const RRULE_DAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
+// "todo domingo", "toda terça-feira" (domingo e sábado são masculinos).
+const everyWeekday = (day) => `${isMaleDay(day) ? "todo" : "toda"} ${String(day || "").toLowerCase()}`;
+
 // Culto da programação: próxima ocorrência + repetição.
 // monthly=true → só a troca do mês (ex.: Ceia do Senhor no 3º domingo).
 // Com troca mensal, o horário normal repete nas OUTRAS semanas do mês.
-function serviceCalendarInfo(day, item, monthly = false) {
+// A próxima data é contada a partir de hoje em Brasília (hoje = AAAA-MM-DD).
+function serviceCalendarInfo(day, item, monthly = false, hoje = SITE_SHARED.spToday()) {
   const wd = weekdayIndex(day);
   const m = monthlyRule(item);
   const wanted = (date) => !m || (monthly ? weekOfMonth(date) === m.week : weekOfMonth(date) !== m.week);
-  const next = new Date();
+  const next = new Date(hoje + "T12:00:00");
   next.setDate(next.getDate() + ((wd - next.getDay() + 7) % 7));
   for (let i = 0; i < 6 && !wanted(next); i++) next.setDate(next.getDate() + 7);
-  const start = spToUTC(localISO(next), item.time);
+  const date = localISO(next);
   const title = monthly && m ? m.name : item.name;
   const weeks = m ? [1, 2, 3, 4, 5].filter((w) => (monthly ? w === m.week : w !== m.week)) : [];
+  const nth = m ? `${isMaleDay(day) ? "no" : "na"} ${nthWeekdayLabel(m.week, day)}` : "";
   return {
     uid: `culto-${slugify(day)}-${String(item.time).replace(":", "")}${monthly ? "-mensal" : ""}`,
     title,
-    start,
-    end: new Date(start.getTime() + 2 * HOUR),
+    start: icsLocal(date, item.time),
+    end: icsLocal(date, item.time, serviceMinutes(day, item)),
     location: `${data.church.name} — ${data.church.address}`,
-    description: monthly && m ? `${title} — ${nthWeekdayLabel(m.week, day)} do mês, às ${item.time}.` : m ? `${title} — ${day} às ${item.time} (exceto no ${nthWeekdayLabel(m.week, day)} do mês: ${m.name}).` : `${title} — toda ${day} às ${item.time}.`,
+    description: monthly && m ? `${title} — ${nthWeekdayLabel(m.week, day)} do mês, às ${item.time}.` : m ? `${title} — ${everyWeekday(day)} às ${item.time} (exceto ${nth} do mês: ${m.name}).` : `${title} — ${everyWeekday(day)} às ${item.time}.`,
     url: location.origin + "/cultos",
     rrule: m ? `FREQ=MONTHLY;BYDAY=${weeks.map((w) => w + RRULE_DAY[wd]).join(",")}` : `FREQ=WEEKLY;BYDAY=${RRULE_DAY[wd]}`,
   };

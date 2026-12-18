@@ -588,6 +588,13 @@ surdos e cegos:
     os toques voltarem ao site.
   - Os endereços dele estão liberados no Content-Security-Policy do `vercel.json`: `vlibras.gov.br`,
     `*.vlibras.gov.br` e só a pasta `cdn.jsdelivr.net/gh/spbgovbr-vlibras/`.
+  - **O erro do PostHog no console é esperado (bloqueio de propósito).** O VLibras tenta carregar
+    a estatística de uso dele (`import("https://cdn.jsdelivr.net/npm/posthog-js@…/+esm")`), e o
+    `script-src` da CSP barra. O console mostra "violates the following Content Security Policy
+    directive" e "Erro ao carregar PostHog"; o intérprete funciona normalmente. Mesmo que o VLibras
+    pergunte "Podemos coletar dados anônimos…?", com o bloqueio nada é coletado, o que combina com
+    a política de privacidade (o site não fala com terceiros sem necessidade). **Não** liberar
+    `cdn.jsdelivr.net/npm/` na CSP: isso abriria qualquer pacote do npm para rodar no site.
   - No Safari, alguns ícones da janela do VLibras não aparecem (falha de CORS do próprio VLibras,
     que acontece também numa página vazia); o intérprete funciona.
 - **Legendas nos vídeos**: os vídeos do YouTube (vídeos, ao vivo e episódio do podcast) abrem com
