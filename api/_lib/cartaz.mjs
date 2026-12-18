@@ -89,17 +89,26 @@ function horaValida(s) {
   return h <= 23 && min <= 59 ? `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}` : "";
 }
 
-function linkValido(s) {
+// Só https (um http:// lido no cartaz vira https://) — AUD-120.
+export function linkValido(s) {
   let v = String(s || "").trim();
   if (!v) return "";
-  if (!/^https?:\/\//i.test(v) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(v)) v = "https://" + v;
+  if (/^http:\/\//i.test(v)) v = "https://" + v.slice(7);
+  if (!/^https:\/\//i.test(v) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(v)) v = "https://" + v;
   try {
     const u = new URL(v);
-    return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.href.slice(0, 500) : "";
+    return u.protocol === "https:" && u.hostname.includes(".") ? u.href.slice(0, 500) : "";
   } catch {
     return "";
   }
 }
+
+// Endereços que não pedem conferência: WhatsApp, o próprio site e a sede.
+const DOMINIOS_CONHECIDOS = ["wa.me", "whatsapp.com", "adbelemparquealvim.org.br", "ad.org.br"];
+const conhecido = (link) => {
+  const h = new URL(link).hostname.toLowerCase();
+  return DOMINIOS_CONHECIDOS.some((d) => h === d || h.endsWith("." + d));
+};
 
 // O que a IA devolveu → campos seguros para o cadastro.
 export function limparCampos(bruto, hoje) {
@@ -110,6 +119,9 @@ export function limparCampos(bruto, hoje) {
   else if (data && hoje && data < hoje) nossos.push("A data lida já passou: confira.");
   const horario = horaValida(o.horario);
   if (o.horario && !horario) nossos.push("O horário do cartaz não ficou claro: confira.");
+  const link = linkValido(o.link);
+  // O texto do cartaz pode ter sido escrito para enganar a IA: link de fora pede um olhar (AUD-120).
+  if (link && !conhecido(link)) nossos.push(`Confira o link antes de publicar: ele leva para ${new URL(link).hostname}.`);
   const daIa = (Array.isArray(o.avisos) ? o.avisos : []).map((a) => texto(a, 160)).filter(Boolean).slice(0, 3);
   const avisos = [...nossos, ...daIa];
   return {
@@ -120,7 +132,7 @@ export function limparCampos(bruto, hoje) {
     local: texto(o.local, 120),
     endereco: texto(o.endereco, 200),
     descricao: texto(o.descricao, 1200),
-    link: linkValido(o.link),
+    link,
     avisos: avisos.slice(0, 4),
   };
 }
