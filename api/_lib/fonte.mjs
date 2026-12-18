@@ -295,7 +295,8 @@ export async function syncQuarter({ year, quarter, slug, token, autoPublish = fa
   const html = await getPage(qUrl);
   if (!html) return { year, quarter, slug, skipped: "sumário ainda não publicado" };
   const info = parseQuarter(html);
-  if (!info.lessons.length) return { year, quarter, slug, skipped: "sumário sem lições" };
+  // Página do sumário sem nenhuma lição: o site mudou o jeito de mostrar. É erro, não "pular" (AUD-24).
+  if (!info.lessons.length) throw new Error("sumário sem lições (o escola-ebd mudou a página?)");
 
   const needs = (await rpc("ebd_sync_needs", { p_token: token, p_year: year, p_quarter: quarter, p_slug: slug })) || [];
   const wanted = info.lessons.filter((l) => l.url && needs.includes(l.number));

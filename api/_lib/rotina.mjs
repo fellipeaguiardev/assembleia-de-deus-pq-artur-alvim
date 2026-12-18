@@ -7,7 +7,8 @@
 // - registrarRotina(): anota se uma rotina deu certo (rotina_registrar).
 //   Nunca derruba quem chama: se faltar a chave ou o banco recusar, só avisa no log.
 // - problemas(): o que merece alerta (rotina falhando, YouTube parado, lição
-//   de domingo sem conteúdo).
+//   de domingo sem conteúdo, trimestre da EBD que não importou).
+// - avaliarEbd(): se a importação da EBD deu certo (AUD-24).
 // - emailResumo() / emailAlerta(): os e-mails (HTML simples + texto puro).
 //
 // Para não cair no spam: remetente do domínio verificado no Resend (DKIM,
@@ -15,7 +16,7 @@
 // encurtados, assunto sem caixa alta e poucos emojis.
 // ============================================================
 import { createHash } from "node:crypto";
-import { rpc } from "./fonte.mjs";
+import { rpc, firstSunday, spToday, MAGAZINES } from "./fonte.mjs";
 import { PREGACAO_MIN_MINUTOS } from "./pregacao.mjs";
 import { SITE_URL, REMETENTE } from "./site.mjs";
 
@@ -68,6 +69,7 @@ export const dataCurta = (iso) => (iso ? dia(iso).toLocaleDateString("pt-BR", { 
 const diaMes = (iso) => (iso ? dia(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" }) : "");
 const porExtenso = (iso) => dia(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const diaDaSemanaSP = (agora) => new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora) + "T12:00:00Z").getUTCDay();
+const diaMesSP = (iso) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }); // culto às 21h30 já é o dia seguinte em UTC
 const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /* ---------- Biblioteca nos e-mails ---------- */
@@ -84,27 +86,46 @@ const ROTINAS = {
   pregacao: "Programa da pregação no podcast (computador)",
   lgpd: "Limpeza diária da LGPD (banco)", // private.lgpd_limpeza, pg_cron 04:30 (migration 20261218120000)
   contato: "Formulário de contato (pedidos de oração)", // api/contato.mjs a cada envio (AUD-12)
+  // Os próprios avisos (AUD-25): anotados a cada execução do Vercel Cron em api/rotina/[tarefa].mjs.
+  // Se o Resend cair, este aviso também não sai: por isso o GitHub confere /api/dados?o=saude
+  // 1 vez por dia (.github/workflows/vigia.yml).
+  alertas: "Aviso diário de problemas (e-mail)",
+  resumo: "Resumo da semana (e-mail)",
+  youtube: "Busca dos vídeos do YouTube (Supabase)", // edge function sync-youtube, a cada 10 min (AUD-84)
+  aovivo: "Botão “Ao vivo” (leitura da página do YouTube)", // api/dados.mjs?o=ao-vivo (AUD-83)
 };
 const VIDEO_PARADO_DIAS = 4; // a igreja transmite várias vezes por semana
 const ROTINA_SUMIDA_H = 50; // rotinas diárias: mais de 2 dias sem rodar
-// O programa da pregação roda num computador que pode ficar desligado uns dias.
-const SUMIDA_H = { pregacao: 8 * 24, contato: Infinity }; // contato: semana sem mensagem não é problema
+// Pregação: o computador pode ficar desligado uns dias, mas com 3 dias já vale avisar (o
+// programa ainda recupera as lives dos últimos 8 dias quando voltar, AUD-26).
+// Contato e ao vivo: só rodam quando alguém usa o site; semana sem uso não é problema.
+const SUMIDA_H = { pregacao: 3 * 24, resumo: 8 * 24, contato: Infinity, aovivo: Infinity };
+// Falhas seguidas antes de avisar. O YouTube anota a cada 10 min: 12 seguidas = 2 horas fora.
+const FALHAS_MIN = { youtube: 12 };
+const nomeRevista = (slug) => MAGAZINES[slug]?.name || slug;
 
 export function problemas(p, agora = new Date()) {
   const out = [];
   for (const [tarefa, nome] of Object.entries(ROTINAS)) {
     const r = p?.rotinas?.[tarefa];
     if (!r) continue; // ainda não rodou desde que o alerta foi ligado
-    if (!r.ok && r.falhas >= 2) out.push({ chave: `rotina-${tarefa}`, titulo: `${nome} está falhando`, texto: `Falhou ${r.falhas} vezes seguidas (a última em ${quando(r.em)}). ${r.detalhe || ""}`.trim() });
+    if (!r.ok && r.falhas >= (FALHAS_MIN[tarefa] || 2)) out.push({ chave: `rotina-${tarefa}`, titulo: `${nome} está falhando`, texto: `Falhou ${r.falhas} vezes seguidas (a última em ${quando(r.em)}). ${r.detalhe || ""}`.trim() });
     else if (agora - new Date(r.em) > (SUMIDA_H[tarefa] || ROTINA_SUMIDA_H) * 3600e3) out.push({ chave: `rotina-${tarefa}-parada`, titulo: `${nome} parou de rodar`, texto: `A última vez foi em ${quando(r.em)}.` });
   }
-  if (p?.ultimo_video) {
+  // Com a busca do YouTube anotando que funciona, "nenhum vídeo novo" é só o canal sem
+  // transmissão: quem avisa quebra é a linha "youtube" acima (AUD-84).
+  const yt = p?.rotinas?.youtube;
+  const buscaOk = yt?.ok && agora - new Date(yt.em) < 3 * 3600e3;
+  if (p?.ultimo_video && !buscaOk) {
     const dias = Math.floor((agora - new Date(p.ultimo_video)) / DIA_MS);
     if (dias >= VIDEO_PARADO_DIAS)
       out.push({ chave: "youtube", titulo: "Nenhum vídeo novo do YouTube", texto: `O último chegou há ${dias} dias (${quando(p.ultimo_video)}). Se houve transmissão nesse tempo, a busca automática do canal parou: no painel, Vídeos → Sincronizar agora.` });
   }
   // EBD: de quinta a sábado, cada revista precisa da lição de domingo publicada e com conteúdo.
   if ([4, 5, 6].includes(diaDaSemanaSP(agora))) {
+    // Virada do trimestre que não importou: a revista nem tem trimestre neste domingo (AUD-24).
+    for (const slug of p?.ebd_sem_trimestre || [])
+      out.push({ chave: `ebd-${slug}-sem-trimestre`, titulo: `EBD ${nomeRevista(slug)}: nenhum trimestre cadastrado para domingo (${diaMes(p.domingo)})`, texto: "A importação automática não achou a revista nova no escola-ebd. No painel, EBD → Sincronizar agora, ou cadastre o trimestre à mão." });
     for (const revista of p?.ebd_revistas || []) {
       const l = (p.ebd || []).find((x) => x.revista === revista);
       const dom = diaMes(p.domingo);
@@ -114,6 +135,24 @@ export function problemas(p, agora = new Date()) {
     }
   }
   return out;
+}
+
+// EBD (AUD-24): o que a rotina anota. Erro em qualquer revista ou trimestre conta como falha
+// (o alerta sai depois de 2 dias seguidos). Revista "ainda não publicada" no escola-ebd é
+// normal longe da virada, mas vira erro de 7 dias antes até 14 dias depois do 1º domingo
+// do trimestre: aí ou o site mudou, ou a equipe precisa cadastrar à mão.
+export function avaliarEbd(results, hoje = spToday()) {
+  const erros = [];
+  for (const r of results || []) {
+    const qual = `${r.slug} ${r.quarter}º/${r.year}`;
+    if (r.error) erros.push(`${qual}: ${r.error}`);
+    else if (r.skipped) {
+      const dom = firstSunday(r.year, r.quarter);
+      const dias = (Date.parse(dom) - Date.parse(hoje)) / DIA_MS;
+      if (dias <= 7 && dias >= -14) erros.push(`${qual}: ${r.skipped}, e a 1ª lição é em ${diaMes(dom)}`);
+    }
+  }
+  return { ok: !erros.length, detalhe: erros.join(" · ") };
 }
 export const assinatura = (lista) => lista.map((x) => x.chave).sort().join("|");
 
@@ -309,6 +348,13 @@ export function emailResumo(p, agora = new Date(), { semBiblioteca = false } = {
       `<strong>${la.length} livro(s) atrasado(s):</strong><br>${la.map((x) => `• “${esc(x.livro)}” com ${esc(primeiroNome(x.leitor))}, venceu em ${diaMes(x.vence)}.`).join("<br>")}${NO_PAINEL}`,
       `${la.length} livro(s) atrasado(s):\n${la.map((x) => `  - "${x.livro}" com ${primeiroNome(x.leitor)}, venceu em ${diaMes(x.vence)}.`).join("\n")}`,
     );
+  // Pregações paradas: sem o e-mail do programa, ninguém lembra de conferir ou publicar (AUD-26).
+  const pe = p.pregacoes_esperando || [];
+  if (pe.length) {
+    const sit = { conferir: "conferir onde está a pregação", erro: "o áudio não saiu", rascunho: "pronta, esperando publicar" };
+    const linha = (x) => `${x.titulo || "Live"}${x.culto_em ? ` (${diaMesSP(x.culto_em)})` : ""}: ${sit[x.situacao] || x.situacao}`;
+    add(`<strong>${pe.length} pregação(ões) esperando a equipe:</strong><br>${pe.map((x) => `• ${esc(linha(x))}`).join("<br>")}<br><span style="color:${C.soft};">No painel, aba Vídeos.</span>`, `${pe.length} pregação(ões) esperando a equipe (painel, aba Vídeos):\n${pe.map((x) => `  - ${linha(x)}`).join("\n")}`);
+  }
   const prob = problemas(p, agora);
   for (const x of prob) add(`<strong>${esc(x.titulo)}.</strong> ${esc(x.texto)}`, `${x.titulo}. ${x.texto}`);
 

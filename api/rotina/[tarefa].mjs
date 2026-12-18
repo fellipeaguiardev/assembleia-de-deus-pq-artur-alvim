@@ -37,7 +37,7 @@ import { syncQuarter, readSyncConfig, quartersToSync, rpc, SUPABASE_URL, SUPABAS
 import { canalDoVideo, CANAL_VALIDO } from "../_lib/aovivo.mjs";
 import { origemDeFora } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
-import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
+import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, avaliarEbd, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
 
 const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até 300 s no vercel.json, por causa da pregação)
 
@@ -126,10 +126,10 @@ async function rotinaEbd() {
       }
     }
   }
-  const erros = results.filter((r) => r.error);
-  // Falha = nada deu certo. Um trimestre seguinte ainda sem sumário, sozinho, não é falha geral.
-  const falhou = results.length > 0 && erros.length === results.length;
-  await registrarRotina("ebd", !falhou, erros.map((r) => `${r.slug} ${r.quarter}º/${r.year}: ${r.error}`).join(" · "));
+  // Qualquer erro conta (layout mudado, revista que não apareceu perto da virada): AUD-24.
+  // O trimestre seguinte ainda sem sumário, longe da virada, continua normal.
+  const { ok, detalhe } = avaliarEbd(results);
+  await registrarRotina("ebd", ok, detalhe);
   return { status: 200, body: { ok: true, results, ...(partial && { partial: true }) } };
 }
 
@@ -231,10 +231,16 @@ async function rodar(tarefa, opcoes) {
   }
 }
 
+// O aviso diário e o resumo também anotam como foram (AUD-25): sem isso, o Resend fora do
+// ar ou a chave vencida calavam todos os avisos juntos. A EBD anota sozinha (rotinaEbd).
+const ANOTA = { alertas: (b) => (b.enviado ? "e-mail enviado" : b.problemas?.length ? "nada novo para avisar" : "nada a avisar"), resumo: (b) => b.motivo || "e-mail enviado" };
+
 export async function GET(request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || !sameSecret(request.headers.get("authorization"), `Bearer ${secret}`)) return json(401, { error: "Sem permissão." });
-  const r = await rodar(tarefaDe(request));
+  const tarefa = tarefaDe(request);
+  const r = await rodar(tarefa);
+  if (ANOTA[tarefa]) await registrarRotina(tarefa, r.status < 400, r.status < 400 ? ANOTA[tarefa](r.body) : r.body.error);
   return json(r.status, r.body);
 }
 
