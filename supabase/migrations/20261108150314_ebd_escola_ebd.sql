@@ -26,7 +26,7 @@
 -- Só títulos, datas, referências bíblicas e o link são guardados: o texto
 -- da revista (CPAD) não é copiado.
 -- ============================================================
-begin;
+-- (sem begin/commit explícitos, como as outras migrations — AUD-121)
 
 -- ---------- Endereços aceitos ----------
 create or replace function private.ebd_fonte_nova(p_url text)
@@ -209,4 +209,3 @@ update public.ebd_lessons set status = 'publicado', publish_at = null
 where status = 'rascunho' and title <> ''
   and coalesce((select (s.data->'ebdSync'->>'autoPublish')::boolean from public.settings s where s.id = 'main'), false);
 
-commit;
