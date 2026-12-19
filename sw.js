@@ -9,12 +9,23 @@
    - Todas as páginas usam UMA cópia só do index.html (o conteúdo
      de cada endereço é montado pelo JS).
    - Imagens, fontes e texto da Bíblia (/data/): usa a cópia
-     guardada e atualiza por trás. Cada capítulo lido fica
-     disponível offline.
+     guardada e atualiza por trás (perguntando ao servidor se mudou,
+     sem esperar os 7 dias do cache do navegador). Cada capítulo lido
+     fica disponível offline.
    - Supabase, formulário e outros sites: nunca passa por aqui.
    CACHE_VERSION é carimbado pelo scripts/publicar.sh a cada versão.
+   Dois caches (AUD-39):
+   - CACHE_VERSION: o "esqueleto" (SHELL). Instalação tudo-ou-nada: se um
+     arquivo falhar, o navegador fica com a versão anterior inteira e
+     tenta de novo depois. A versão anterior só sai quando a nova está
+     completa.
+   - CONTEUDO: capítulos, subtítulos, imagens e fontes que a pessoa abriu.
+     Sobrevive às publicações (antes, cada publicação apagava a Bíblia
+     guardada). Se o formato de /data/ mudar um dia, troque -v1 por -v2.
    ============================================================ */
 const CACHE_VERSION = "adbelem-v13-2026-10-11";
+const CONTEUDO = "adbelem-conteudo-v1";
+const CONTEUDO_MAX_IMAGENS = 150; // fora de /data/: as mais antigas saem
 // Endereço antigo (…vercel.app): as páginas de lá redirecionam para o domínio
 // próprio (vercel.json), menos este arquivo, para que o app instalado por lá
 // receba esta versão. Nele o service worker não guarda nada: apaga as cópias,
@@ -56,7 +67,6 @@ const SHELL = [
   "/data/bible/blivre/index.json",
   "/data/harpa/indice.json",
   "/assets/img/brasao.svg",
-  "/assets/img/logo-adbelem.png",
   "/assets/img/favicon-48.png",
   "/assets/img/favicon-96.png",
   "/assets/img/icon-192.png",
@@ -64,10 +74,13 @@ const SHELL = [
 
 self.addEventListener("install", (event) => {
   if (ENDERECO_ANTIGO) return event.waitUntil(self.skipWaiting());
+  // Tudo ou nada, e direto do servidor (cache: "reload"), não da cópia de 7 dias do navegador.
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
+      // falhou: não deixa um esqueleto pela metade guardado (a versão anterior continua valendo)
+      .catch((e) => caches.delete(CACHE_VERSION).then(() => Promise.reject(e)))
       .then(() => self.skipWaiting()),
   );
 });
@@ -86,7 +99,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== CONTEUDO).map((k) => caches.delete(k))))
+      // Navegação começa a baixar enquanto o service worker acorda (celular simples, AUD-116).
+      .then(() => self.registration.navigationPreload?.enable().catch(() => {}))
       .then(() => self.clients.claim()),
   );
 });
@@ -106,7 +121,7 @@ self.addEventListener("fetch", (event) => {
   if (sameOrigin && (url.pathname.startsWith("/_vercel/") || (req.destination === "script" && !/^\/(js|vendor)\//.test(url.pathname)))) return;
 
   if (sameOrigin && (req.destination === "image" || req.destination === "font" || url.pathname.startsWith("/data/"))) {
-    event.respondWith(cacheFirst(req));
+    event.respondWith(cacheFirst(req, event));
   } else if (sameOrigin) {
     event.respondWith(networkFirst(req, event));
   }
@@ -123,7 +138,8 @@ let slowUntil = 0;
 async function networkFirst(req, event) {
   const cache = await caches.open(CACHE_VERSION);
   const key = req.mode === "navigate" ? SHELL_KEY : req;
-  const network = fetch(req).then((res) => {
+  const preload = req.mode === "navigate" && event.preloadResponse ? Promise.resolve(event.preloadResponse).catch(() => null) : null;
+  const network = (preload ? preload.then((r) => r || fetch(req)) : fetch(req)).then((res) => {
     // Página de erro (404, 500) não substitui a cópia boa.
     if (res.ok && res.type === "basic") cache.put(key, res.clone());
     return res;
@@ -143,14 +159,30 @@ async function networkFirst(req, event) {
   }
 }
 
-async function cacheFirst(req) {
-  const cache = await caches.open(CACHE_VERSION);
-  const cached = await cache.match(req);
-  const update = fetch(req)
-    .then((res) => {
-      if (res.ok || res.type === "opaque") cache.put(req, res.clone());
+const NO_SHELL = new Set(SHELL.map((u) => u.split("?")[0]));
+
+// A cópia vem do esqueleto (arquivos do SHELL) ou do conteúdo; a atualização pergunta ao
+// servidor se mudou (cache: "no-cache" → 304 barato) e termina mesmo depois da resposta.
+async function cacheFirst(req, event) {
+  const path = new URL(req.url).pathname;
+  const doShell = NO_SHELL.has(path);
+  const cache = await caches.open(doShell ? CACHE_VERSION : CONTEUDO);
+  const cached = (await cache.match(req)) || (doShell ? null : await (await caches.open(CACHE_VERSION)).match(req));
+  const update = fetch(req, { cache: "no-cache" })
+    .then(async (res) => {
+      if (res.ok && res.type === "basic") {
+        await cache.put(req, res.clone());
+        if (!doShell && !path.startsWith("/data/")) await podar(cache);
+      }
       return res;
     })
     .catch(() => null);
+  event.waitUntil(update);
   return cached || (await update) || Response.error();
+}
+
+// Imagens guardadas no conteúdo: no máximo CONTEUDO_MAX_IMAGENS (a Bíblia não conta).
+async function podar(cache) {
+  const imagens = (await cache.keys()).filter((r) => !new URL(r.url).pathname.startsWith("/data/"));
+  await Promise.all(imagens.slice(0, Math.max(0, imagens.length - CONTEUDO_MAX_IMAGENS)).map((r) => cache.delete(r)));
 }
