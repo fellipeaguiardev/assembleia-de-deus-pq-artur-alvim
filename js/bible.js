@@ -919,13 +919,18 @@ async function initPalavraHome() {
   const el = document.getElementById("palavraHome");
   if (!el) return;
   try {
-    const p = await palavraFor(spToday());
-    if (!document.body.contains(el)) return;
+    const hoje = spToday();
+    // O pacote do /api/dados já traz o versículo de hoje: sem baixar o livro inteiro (AUD-42).
+    // Pacote de ontem (cópia antiga logo depois da meia-noite) ou sem ele: lê do livro.
+    const pronta = typeof pacoteDados !== "undefined" && pacoteDados?.palavra?.iso === hoje && pacoteDados.palavra.texto;
+    let p;
+    if (pronta) {
+      await bibleIndex();
+      p = { ref: parseRefList(palavraRefFor(hoje))[0], text: String(pronta) };
+    } else p = await palavraFor(hoje);
+    if (!document.body.contains(el) || !p.ref) return;
     el.querySelector(".palavra-home-text").textContent = `“${p.text}”`;
     el.querySelector(".palavra-home-ref").innerHTML = `${esc(refLabel(p.ref))} ${icon("arrow", 14)}`;
-    // Deixa o livro de amanhã guardado no aparelho, para abrir sem internet.
-    const [tomorrow] = parseRefList(palavraRefFor(isoAddDays(spToday(), 1)));
-    if (tomorrow) (window.requestIdleCallback || setTimeout)(() => bibleBook(tomorrow.book.code).catch(() => {}));
   } catch {
     el.closest("section")?.remove();
   }

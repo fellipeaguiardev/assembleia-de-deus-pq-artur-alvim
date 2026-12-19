@@ -29,7 +29,8 @@
       "includeFiles": "{api/_fontes/*.ttf,assets/img/brasao.svg,data/bible/blivre/*.json}"
     },
     "api/dados.mjs": {
-      "maxDuration": 10
+      "maxDuration": 10,
+      "includeFiles": "data/bible/blivre/*.json"
     }
   },
   "crons": [

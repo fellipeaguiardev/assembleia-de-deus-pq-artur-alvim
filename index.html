@@ -68,6 +68,19 @@
     <!-- Fontes hospedadas aqui mesmo: nenhuma requisição ao Google ao abrir o site -->
     <link rel="preload" as="font" href="/assets/fonts/inter-latin.woff2" type="font/woff2" crossorigin />
     <link rel="preload" as="font" href="/assets/fonts/fraunces-latin.woff2" type="font/woff2" crossorigin />
+    <script>
+      // Os dados públicos (/api/dados) começam a baixar junto com o HTML, e não depois dos
+      // scripts (AUD-43). O fetch de js/core.js reaproveita esta resposta. No computador
+      // (npx serve) não há /api/: nada a pré-carregar.
+      if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+        var pd = document.createElement("link");
+        pd.rel = "preload";
+        pd.as = "fetch";
+        pd.href = "/api/dados";
+        pd.crossOrigin = "anonymous";
+        document.head.appendChild(pd);
+      }
+    </script>
     <link rel="stylesheet" href="/css/fonts.css" />
     <noscript><style>#splash{display:none!important}html.booting body{overflow:auto}</style></noscript>
 

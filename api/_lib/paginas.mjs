@@ -48,6 +48,10 @@ async function bibliaIndice() {
   indice ||= JSON.parse(await readFile(new URL("data/bible/blivre/index.json", RAIZ), "utf8"));
   return indice;
 }
+// Salmo 119: a Bíblia Livre traz a letra hebraica no versículo ("[Nun] :Tua palavra…").
+// É título, não texto: sai, como no site (splitVerseHeading em js/bible.js).
+const CABECALHO_HEBRAICO = /^\s*\[(Álefe|Bete|Guímel|Dálete|Hê|Vau|Záin|Hete|Tete|Iode|Cafe|Lâmede|Mem|Nun|Sâmeque|Áin|Pê|Tsadê|Cofe|Rexe|Xin|Tau)\]\s*:\s*/;
+const semCabecalho = (t) => (t == null ? t : String(t).replace(CABECALHO_HEBRAICO, ""));
 const livros = new Map();
 async function bibliaLivro(code) {
   if (!/^[0-9A-Z]{3}$/.test(code)) throw new Error("livro inválido");
@@ -80,7 +84,7 @@ export async function versiculoDaBiblia(slug, capStr, spec) {
   const texto = (await bibliaLivro(book.code)).chapters[cap - 1] || [];
   const vs = versiculos(spec, texto.length);
   if (!vs.length) return null;
-  return { texto: limpa(vs.map((v) => texto[v - 1]).join(" ")), referencia: `${book.name} ${cap}:${spec}` };
+  return { texto: limpa(vs.map((v) => semCabecalho(texto[v - 1])).join(" ")), referencia: `${book.name} ${cap}:${spec}` };
 }
 
 // { texto, referencia, iso } da Palavra Diária do dia (nunca de um dia futuro).
@@ -89,7 +93,7 @@ export async function versiculoDaPalavra(param) {
   const r = await refPorNome(S.palavraRefFor(iso));
   if (!r) return null;
   const texto = (await bibliaLivro(r.book.code)).chapters[r.cap - 1] || [];
-  return { texto: limpa(versiculos(r.spec, texto.length).map((v) => texto[v - 1]).join(" ")), referencia: `${r.book.name} ${r.cap}:${r.spec}`, iso };
+  return { texto: limpa(versiculos(r.spec, texto.length).map((v) => semCabecalho(texto[v - 1])).join(" ")), referencia: `${r.book.name} ${r.cap}:${r.spec}`, iso };
 }
 
 // Versículos só no formato que o próprio site gera: "16", "16-18", "16,18-20".

@@ -14,6 +14,11 @@
 // site parado, o primeiro visitante depois de 1 a 3 min ainda pega a cópia
 // anterior, e a Vercel já renova para o próximo).
 // Mantenha as consultas iguais às de loadData/LIST_QUERIES em js/core.js.
+// O pacote também traz a Palavra Diária pronta ({ iso, texto }): a home não precisa
+// baixar o livro inteiro da Bíblia para mostrar um versículo (AUD-42).
+// Cache: 1 min "fresco" e, depois, até 1 dia servindo a cópia anterior enquanto renova
+// (AUD-43): ninguém espera as consultas, e a mudança do painel aparece em ~1 min para
+// quem chega depois da visita que renovou.
 // Só leitura, com a chave publicável: o RLS mostra só o que é público.
 //
 // GET /api/dados?o=ao-vivo — a igreja está transmitindo agora? (o botão "Ao
@@ -34,6 +39,7 @@
 // ============================================================
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
 import { statusDoCanal } from "./_lib/aovivo.mjs";
+import { versiculoDaPalavra } from "./_lib/paginas.mjs";
 
 const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at";
 const NEWS = "id,title,slug,summary,content,cover_image,published_at,author,featured,published,created_at,source_id,source_url,source_name,dismissed,expires_at";
@@ -136,16 +142,19 @@ export async function GET(request) {
   if (busca === "?o=saude") return saude();
   if (busca && busca !== "?") return Response.json({ error: "Parâmetro não aceito." }, { status: 400, headers: { "Cache-Control": "public, max-age=3600, s-maxage=3600" } });
   const lista = Object.entries(consultas());
+  const palavraP = versiculoDaPalavra()
+    .then((r) => (r?.texto ? { iso: r.iso, texto: r.texto } : null))
+    .catch((e) => (console.error("dados: palavra:", e.message), null));
   const resultados = await Promise.all(lista.map(([, [caminho, umaLinha]]) => ler(caminho, umaLinha)));
   const pacote = Object.fromEntries(lista.map(([chave], i) => [chave, resultados[i]]));
   const falhas = resultados.filter((r) => r.error).length;
   if (falhas === resultados.length) return Response.json({ error: "Supabase sem resposta." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   return Response.json(
-    { ...pacote, geradoEm: new Date().toISOString() },
+    { ...pacote, palavra: await palavraP, geradoEm: new Date().toISOString() },
     {
       headers: {
         // Com alguma consulta falhando, guarda por pouco tempo (o site refaz só a que falhou).
-        "Cache-Control": falhas ? "public, max-age=0, s-maxage=10" : "public, max-age=0, s-maxage=60, stale-while-revalidate=120",
+        "Cache-Control": falhas ? "public, max-age=0, s-maxage=10" : "public, max-age=0, s-maxage=60, stale-while-revalidate=86400",
       },
     },
   );
