@@ -1,13 +1,18 @@
-# Alerta de lentidão: a cada 30 min, uma visita de teste ao site no ar
-# (tests/carga/sonda.js). Se algo der erro ou demorar mais de 2,5 s, abre um
-# aviso (issue) "Site lento ou fora do ar" — o GitHub manda e-mail para o dono
-# do repositório. Quando volta ao normal, comenta e fecha o aviso sozinho.
+# Alerta de lentidão: pedido a cada 30 min (o GitHub costuma atrasar ou pular
+# execuções agendadas: na prática, de algumas em algumas horas), uma visita de
+# teste ao site no ar (tests/carga/sonda.js). Se algo der erro ou demorar mais
+# de 2,5 s DUAS vezes seguidas (a segunda 1 min depois), abre um aviso (issue)
+# "Site lento ou fora do ar" — o GitHub manda e-mail para o dono do repositório.
+# Enquanto continuar, comenta no máximo a cada 6 h. Quando volta ao normal,
+# comenta e fecha o aviso sozinho (AUD-27).
 # Também dá para rodar à mão: Actions → "Alerta de lentidão" → Run workflow.
+# Para saber de uma queda em minutos, use um monitor externo grátis (ex.:
+# UptimeRobot) apontando para o site; este aqui é o plano B.
 name: Alerta de lentidão
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "7,37 * * * *" # fora da hora cheia, quando o GitHub fica mais cheio
   workflow_dispatch:
 
 permissions:
@@ -29,10 +34,17 @@ jobs:
         id: sonda
         continue-on-error: true
         run: k6 run --quiet tests/carga/sonda.js
+      # Uma lentidão passageira (o YouTube, uma função "acordando") não abre aviso:
+      # só conta se a segunda visita, 1 min depois, também falhar.
+      - name: Segunda visita (só se a primeira falhou)
+        id: sonda2
+        if: steps.sonda.outcome == 'failure'
+        continue-on-error: true
+        run: sleep 60 && k6 run --quiet tests/carga/sonda.js
       - name: Abrir, atualizar ou fechar o aviso
         uses: actions/github-script@v7
         env:
-          FALHOU: ${{ steps.sonda.outcome == 'failure' }}
+          FALHOU: ${{ steps.sonda.outcome == 'failure' && steps.sonda2.outcome == 'failure' }}
         with:
           script: |
             const fs = require("fs");
@@ -43,9 +55,14 @@ jobs:
             const aberto = abertos[0];
             if (process.env.FALHOU === "true") {
               const corpo = `${resumo}\n\n[Ver a execução](${execucao})`;
-              if (aberto) await github.rest.issues.createComment({ ...context.repo, issue_number: aberto.number, body: `Continua com problema:\n\n${corpo}` });
-              else await github.rest.issues.create({ ...context.repo, title: titulo, labels: ["alerta-lentidao"], body: `A visita de teste ao site ficou lenta ou deu erro.\n\n${corpo}\n\nEste aviso fecha sozinho quando o site voltar ao normal.` });
-              core.setFailed("Site lento ou com erro.");
+              if (aberto) {
+                // no máximo um comentário (e um e-mail) a cada 6 h enquanto continuar
+                if (Date.now() - new Date(aberto.updated_at).getTime() > 6 * 3600e3)
+                  await github.rest.issues.createComment({ ...context.repo, issue_number: aberto.number, body: `Continua com problema:\n\n${corpo}` });
+              } else {
+                await github.rest.issues.create({ ...context.repo, title: titulo, labels: ["alerta-lentidao"], body: `A visita de teste ao site ficou lenta ou deu erro duas vezes seguidas.\n\n${corpo}\n\nEste aviso fecha sozinho quando o site voltar ao normal.` });
+                core.setFailed("Site lento ou com erro."); // só na abertura: sem um e-mail de "workflow falhou" a cada execução
+              }
             } else if (aberto) {
               await github.rest.issues.createComment({ ...context.repo, issue_number: aberto.number, body: `Voltou ao normal.\n\n${resumo}` });
               await github.rest.issues.update({ ...context.repo, issue_number: aberto.number, state: "closed" });

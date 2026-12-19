@@ -998,16 +998,31 @@ O botão "Enviar o resumo agora" manda os dois.
 
 **Alertas:**
 
-- uma rotina (EBD, notícias da sede, programa da pregação) **falhou 2 vezes seguidas** ou não
-  roda há mais de 2 dias (cada uma anota como foi com `registrarRotina`);
+- uma rotina (EBD, notícias da sede, programa da pregação, o próprio aviso diário, o resumo da
+  semana, a busca dos vídeos do YouTube, a leitura do "Ao vivo") **falhou 2 vezes seguidas** ou
+  não roda há mais de 2 dias (cada uma anota como foi com `registrarRotina`). Exceções: o
+  computador da pregação avisa com 3 dias parado; o resumo, com 8 dias; a busca do YouTube anota
+  a cada 10 min e só avisa depois de 2 h falhando; o "Ao vivo" só roda quando alguém abre o site;
+- EBD: um erro em qualquer revista já conta como falha, e na virada do trimestre (de 7 dias antes
+  até 14 dias depois do 1º domingo) a revista que não apareceu no escola-ebd também;
 - o **formulário de contato** falhou 2 vezes seguidas, bateu no limite geral ou ficou sem o limite
   do banco (`contato_registrar`; semana sem mensagem não é problema);
-- **nenhum vídeo novo do YouTube há 4 dias**;
-- de quinta a sábado: **lição de domingo** não cadastrada, sem conteúdo ou não publicada.
+- **nenhum vídeo novo do YouTube há 4 dias** (só enquanto a busca do YouTube não anota que está
+  funcionando: com ela anotando, canal sem transmissão não é alarme);
+- de quinta a sábado: **lição de domingo** não cadastrada, sem conteúdo ou não publicada, e
+  revista marcada na importação automática **sem trimestre** cobrindo o domingo.
+
+O resumo da semana também lista as **pregações esperando a equipe** (para conferir, com erro ou
+em rascunho no podcast).
 
 O e-mail de alerta só sai quando a lista muda ou depois de 3 dias igual, e um último e-mail avisa
 quando tudo voltou ao normal. Se o site inteiro sair do ar, quem avisa é o monitor do GitHub
 (`.github/workflows/monitor.yml`), que abre um issue; o GitHub manda e-mail ao dono do repositório.
+Se o **próprio aviso** parar (Resend fora do ar, chave vencida, cron desligado), quem percebe é o
+**vigia** do GitHub (`.github/workflows/vigia.yml`): 1 vez por dia ele lê
+`/api/dados?o=saude` (só "deu certo?" e "há quantas horas" de cada rotina, sem detalhe) e abre o
+issue **"⚠️ Avisos automáticos do site parados"** se o aviso diário falhou ou não roda há mais
+de 50 h.
 
 **Testar:** Painel → **Igreja & redes** → **Enviar o resumo agora** / **Testar o alerta** (o de
 alerta sai marcado como `[Teste]` e manda o estado de agora mesmo sem novidade).
@@ -1393,7 +1408,8 @@ nada. Ele **para sozinho** se passar de 5% de erros ou se 95% das respostas pass
 | --- | --- | --- |
 | **A cada publicação** | 20 pessoas por 30 s no site recém-publicado; se achar lentidão ou erro, o `publicar.sh` avisa em destaque (e mostra como voltar à versão anterior: `npx vercel rollback`). Pule com `SEM_TESTE_CARGA=1`. | `scripts/publicar.sh` |
 | **Quando quiser** (ex.: antes de um evento grande) | Sobe aos poucos até 1000 pessoas (ou o número que escolher) e segura 2 min; relatório com gráfico nos *Artifacts* da execução. | GitHub → **Actions → "Teste de carga" → Run workflow** |
-| **A cada 30 min** | Visita de teste (início, Palavra, dados, ao vivo). Erro ou mais de 2,5 s abre o aviso **"⚠️ Site lento ou fora do ar"** nas *Issues* — o GitHub manda **e-mail**. Quando volta ao normal, ele comenta e fecha sozinho. | `.github/workflows/monitor.yml` + `tests/carga/sonda.js` |
+| **Pedido a cada 30 min** (o GitHub atrasa e pula: na prática, de algumas em algumas horas) | Visita de teste (início, Palavra, dados, ao vivo). Erro ou mais de 2,5 s **duas vezes seguidas** (o "ao vivo" tem até 10 s) abre o aviso **"⚠️ Site lento ou fora do ar"** nas *Issues* — o GitHub manda **e-mail**. Enquanto continuar, comenta no máximo a cada 6 h. Quando volta ao normal, ele comenta e fecha sozinho. Uma queda pode levar **até algumas horas** para ser percebida: para saber em minutos, use um monitor externo grátis (ex.: UptimeRobot). | `.github/workflows/monitor.yml` + `tests/carga/sonda.js` |
+| **1 vez por dia** | Vigia das rotinas: abre **"⚠️ Avisos automáticos do site parados"** se o aviso diário por e-mail falhou ou parou. | `.github/workflows/vigia.yml` |
 
 **Cuidado com a cota.** O plano grátis da Vercel tem **1 milhão de requisições** e 100 GB de
 tráfego por mês, e quem estoura fica **até 30 dias** sem o recurso (o site para). O Supabase grátis

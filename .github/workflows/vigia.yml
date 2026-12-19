@@ -1,0 +1,62 @@
+# Vigia das rotinas: 1 vez por dia, o GitHub confere /api/dados?o=saude (só
+# "deu certo?" e "há quantas horas" de cada rotina, sem detalhe nenhum).
+# Se o aviso diário por e-mail falhou ou não roda há mais de 50 h (Resend fora,
+# chave vencida, Vercel Cron parado), abre o aviso (issue) "Avisos automáticos
+# do site parados". O GitHub manda e-mail para o dono do repositório por conta
+# própria, sem depender do Resend. Quando volta ao normal, comenta e fecha sozinho.
+# Também dá para rodar à mão: Actions → "Vigia das rotinas" → Run workflow.
+# (O GitHub desliga agendamentos de repositório sem commit há 60 dias: se o
+# site ficar muito tempo sem mudanças, confira em Actions se ele continua ligado.)
+name: Vigia das rotinas
+
+on:
+  schedule:
+    - cron: "23 14 * * *" # 11:23 em Brasília; o aviso diário roda às 09:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: vigia
+  cancel-in-progress: false
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir as rotinas e abrir, atualizar ou fechar o aviso
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const ENDERECO = "https://www.adbelemparquealvim.org.br/api/dados?o=saude";
+            let problema = "";
+            try {
+              const r = await fetch(ENDERECO, { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "github-vigia (AD Belem Pq. Artur Alvim)" } });
+              if (!r.ok) problema = `O site respondeu ${r.status} em /api/dados?o=saude (banco fora do ar ou falta ROTINA_TOKEN na Vercel).`;
+              else {
+                const a = (await r.json()).rotinas?.alertas;
+                if (!a) problema = "O aviso diário ainda não anotou nenhuma execução (falta rodar a migration 20261218233000_rotina_vigia.sql no Supabase, ou o Vercel Cron não está rodando).";
+                else if (!a.ok) problema = `O aviso diário falhou na última execução (há ${a.horas} h). O mais provável: o Resend recusou o e-mail ou a chave dele venceu. Veja os logs da Vercel, função api/rotina/[tarefa].`;
+                else if (a.horas > 50) problema = `O aviso diário não roda há ${a.horas} h. Confira em Vercel → projeto → Settings → Cron Jobs.`;
+              }
+            } catch (e) {
+              problema = `Não deu para abrir ${ENDERECO}: ${e.message}`;
+            }
+            const titulo = "⚠️ Avisos automáticos do site parados";
+            const { data: abertos } = await github.rest.issues.listForRepo({ ...context.repo, state: "open", labels: "alerta-rotinas" });
+            const aberto = abertos[0];
+            const execucao = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            if (problema) {
+              const corpo = `${problema}\n\nEnquanto isso, os e-mails de alerta e o resumo da semana podem não estar chegando.\n\n[Ver a execução](${execucao})`;
+              if (aberto) await github.rest.issues.createComment({ ...context.repo, issue_number: aberto.number, body: `Continua parado:\n\n${corpo}` });
+              else {
+                await github.rest.issues.create({ ...context.repo, title: titulo, labels: ["alerta-rotinas"], body: `${corpo}\n\nEste aviso fecha sozinho quando o aviso diário voltar a funcionar.` });
+                core.setFailed(problema);
+              }
+            } else if (aberto) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: aberto.number, body: "Voltou ao normal: o aviso diário rodou e deu certo." });
+              await github.rest.issues.update({ ...context.repo, issue_number: aberto.number, state: "closed" });
+            }

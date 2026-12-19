@@ -1,10 +1,12 @@
 // ============================================================
 // Sonda (k6): uma visita de teste ao site no ar, para o alerta de lentidão.
 // ------------------------------------------------------------
-// Roda a cada 30 min no GitHub Actions (.github/workflows/monitor.yml).
+// Roda no GitHub Actions (.github/workflows/monitor.yml), pedido a cada 30 min.
 // Abre o início, a Palavra Diária, os dados públicos e o "ao vivo", 3 vezes.
-// Falha (e o GitHub abre um aviso por e-mail) se algo der erro ou se o mais
-// lento passar de LIMITE_MS (padrão 2500 ms).
+// Falha (e o GitHub abre um aviso por e-mail, se falhar 2 vezes seguidas) se
+// algo der erro ou se o mais lento passar de LIMITE_MS (padrão 2500 ms).
+// O "ao vivo" vai ao YouTube a cada consulta sem cache: só precisa responder
+// (até 10 s), sem o limite de 2,5 s, para não dar falso alarme (AUD-27).
 //   k6 run tests/carga/sonda.js
 // ============================================================
 import http from "k6/http";
@@ -27,7 +29,7 @@ export const options = {
     // o pior de cada tipo: lento demais é alerta
     "http_req_duration{tipo:pagina}": [`max<${LIMITE_MS}`],
     "http_req_duration{tipo:dados}": [`max<${LIMITE_MS}`],
-    "http_req_duration{tipo:ao-vivo}": [`max<${LIMITE_MS}`],
+    "http_req_duration{tipo:ao-vivo}": ["max<10000"],
     checks: ["rate==1"],
   },
   userAgent: "k6-sonda (AD Belem Pq. Artur Alvim; tests/carga/sonda.js)",
@@ -52,7 +54,7 @@ export function handleSummary(d) {
   const md = [
     `**${ok ? "Tudo normal" : "Lento ou com erro"}** — ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC, ${BASE}`,
     "",
-    `Limite: ${LIMITE_MS} ms. Erros: ${erros}%.`,
+    `Limite: ${LIMITE_MS} ms (ao vivo: 10 s). Erros: ${erros}%.`,
     "",
     "| O quê | Mediana | Mais lento |",
     "| --- | --- | --- |",
