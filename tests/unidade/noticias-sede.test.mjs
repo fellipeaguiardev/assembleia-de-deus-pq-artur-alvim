@@ -28,3 +28,24 @@ test("AUD-66: redirecionou para fora da sede ou resposta que não é lista → e
   await assert.rejects(lerNoticiasSede({ agora, fetchImpl: sede("<html>") }), /inesperada/);
   await assert.rejects(lerNoticiasSede({ agora, fetchImpl: sede("x".repeat(2_000_001)) }), /grande demais/);
 });
+
+// AUD-85: lista vazia não é "ok" sem conferir
+test("AUD-85: sem notícia em 30 dias — normal se a sede só não publicou, falha se parou há 60+ dias ou a API não traz nada", async () => {
+  const { avaliarSede } = await import("../../api/noticias-sede.mjs");
+  const { ultimaDaSede } = await import("../../api/_lib/noticias-sede.mjs");
+  const hoje = "2026-12-18";
+  assert.equal(avaliarSede({ ok: true, lidas: 3, novas: [1] }, hoje).ok, true);
+  const parada = avaliarSede({ ok: true, lidas: 0, novas: [], ultima: "2026-11-03" }, hoje);
+  assert.equal(parada.ok, true);
+  assert.match(parada.detalhe, /a última da sede é de 03\/11\/2026/);
+  const muito = avaliarSede({ ok: true, lidas: 0, novas: [], ultima: "2026-09-30" }, hoje);
+  assert.equal(muito.ok, false);
+  assert.match(muito.detalhe, /há 79 dias/);
+  assert.equal(avaliarSede({ ok: true, lidas: 0, novas: [], ultima: "" }, hoje).ok, false);
+  assert.deepEqual(avaliarSede({ ok: false, error: "Falta NEWS_SYNC_TOKEN na Vercel." }, hoje), { ok: false, detalhe: "Falta NEWS_SYNC_TOKEN na Vercel." });
+  // a pergunta da data mais recente
+  const resp = (corpo) => async () => new Response(corpo, { status: 200 });
+  assert.equal(await ultimaDaSede({ fetchImpl: resp('[{"date":"2026-11-03T10:20:00"}]') }), "2026-11-03");
+  assert.equal(await ultimaDaSede({ fetchImpl: resp("[]") }), "");
+  await assert.rejects(ultimaDaSede({ fetchImpl: resp("<html>") }), /inesperada/);
+});

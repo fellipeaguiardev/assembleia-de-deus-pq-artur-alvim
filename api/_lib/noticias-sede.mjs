@@ -124,6 +124,25 @@ export async function lerNoticiasSede({ agora = new Date(), fetchImpl = fetch } 
   });
 }
 
+// Lista vazia nos últimos 30 dias pode ser a sede sem notícia nova ou a API quebrada
+// (AUD-85). Esta pergunta, sem filtro de data, traz só a data da notícia mais recente:
+// "AAAA-MM-DD", ou "" se a API não devolver nenhuma.
+export async function ultimaDaSede({ fetchImpl = fetch } = {}) {
+  const url = `${SEDE_HOST}/wp-json/wp/v2/posts?per_page=1&orderby=date&order=desc&_fields=date`;
+  const res = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(5000) }); // cabe nos 30 s da função
+  if (!res.ok) throw Object.assign(new Error(`O site da sede respondeu ${res.status}`), { status: 502 });
+  const texto = await res.text();
+  if (texto.length > 100_000) throw Object.assign(new Error("Resposta grande demais do site da sede"), { status: 502 });
+  let lista;
+  try {
+    lista = JSON.parse(texto);
+  } catch {
+    throw Object.assign(new Error("Resposta inesperada do site da sede"), { status: 502 });
+  }
+  const data = Array.isArray(lista) ? String(lista[0]?.date || "").slice(0, 10) : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : "";
+}
+
 function lerItem(p, hoje) {
   const titulo = textoLimpo(p?.title?.rendered).slice(0, 300);
   const data = String(p?.date || "").slice(0, 10); // dia em que a sede publicou (horário de São Paulo)
