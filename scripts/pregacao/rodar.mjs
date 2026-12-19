@@ -5,7 +5,8 @@
 // (instalação: scripts/pregacao/instalar.ps1). A cada rodada:
 //
 //   1. Vê as últimas lives do canal (yt-dlp). Live nova, que terminou há mais de
-//      1 hora e começou nos últimos DIAS_PARA_TRAS dias → pede ao site
+//      1 hora e começou nos últimos "dias" dias (padrão 8: com o computador
+//      desligado uns dias, nada se perde; AUD-26) → pede ao site
 //      (POST /api/rotina/pregacao, acao "analisar") para o Gemini achar a
 //      pregação. O site grava em public.pregacoes:
 //        confiança alta/média → "fila";  baixa ou sem pregação → "conferir"
@@ -19,12 +20,20 @@
 //   3. Uma vez por dia, limpeza: pregação com mais de 3 meses sai do podcast e o
 //      MP3 é apagado do site (limpezaDiaria). Aqui no computador não fica áudio.
 //   4. Anota como foi (pregacao_registrar): se falhar 2 vezes seguidas, o alerta
-//      diário do site manda e-mail.
+//      diário do site manda e-mail (e também se o computador ficar 3 dias sem rodar).
+//      E-mail "confira/publique" que não saiu fica em avisos-pendentes.json e é
+//      reenviado nas rodadas seguintes (até 7 dias); enquanto não sai, a rodada
+//      conta como falha (AUD-26).
+//
+// Tempo (AUD-81): o Agendador para a tarefa em 4 h (instalar.ps1) e a trava vale
+// o mesmo. Depois de ORCAMENTO_MS de rodada, nenhum áudio novo começa (fica para a
+// próxima). A trava guarda o número do processo: se ele já morreu (o Agendador
+// encerrou), a rodada seguinte não espera.
 //
 // Precisa: Node 18+, Python com yt-dlp (py -m pip install -U "yt-dlp[default]")
 // e ffmpeg. Configuração (fora do GitHub):
 //   %USERPROFILE%\.pregacao-podcast\config.json  { "chave": "preg_…", "site": "https://…" }
-//   opcionais: "ffmpeg": "C:\\…\\ffmpeg.exe", "python": "py", "dias": 3
+//   opcionais: "ffmpeg": "C:\\…\\ffmpeg.exe", "python": "py", "dias": 8
 // Registro: %USERPROFILE%\.pregacao-podcast\registro.log
 //
 // Uso à mão:
@@ -41,6 +50,12 @@ const PASTA = path.join(os.homedir(), ".pregacao-podcast");
 const TMP = path.join(PASTA, "tmp");
 const LOG = path.join(PASTA, "registro.log");
 const TRAVA = path.join(PASTA, "rodando.lock");
+const AVISOS = path.join(PASTA, "avisos-pendentes.json");
+const TRAVA_MS = 4 * 3600e3; // igual ao limite do Agendador (instalar.ps1)
+const ORCAMENTO_MS = 45 * 60e3; // depois disto, nenhum áudio novo começa nesta rodada
+const FFMPEG_MS = 20 * 60e3; // cada passo do ffmpeg (1 h de culto leva ~1 min)
+const AVISO_DIAS = 7; // e-mail que não sai: tenta de novo por até 7 dias
+const INICIO = Date.now();
 const SIMULAR = process.argv.includes("--simular");
 const ESPERA_DEPOIS_DA_LIVE_MS = 60 * 60e3; // 1 hora depois do fim da live
 const ANALISES_POR_RODADA = 2; // poupa a cota grátis do Gemini
@@ -68,7 +83,7 @@ function lerConfig() {
   if (!fs.existsSync(arq)) throw new Error(`Falta ${arq}. Rode: node scripts/pregacao/nova-chave.mjs`);
   const c = JSON.parse(fs.readFileSync(arq, "utf8"));
   if (!/^preg_[0-9a-f]{48}$/.test(c.chave || "")) throw new Error("A chave em config.json é inválida.");
-  return { site: "https://www.adbelemparquealvim.org.br", python: "py", dias: 3, ...c };
+  return { site: "https://www.adbelemparquealvim.org.br", python: "py", dias: 8, ...c };
 }
 
 /* ---------- Programas externos ---------- */
@@ -125,7 +140,44 @@ async function site(cfg, corpo, timeoutMs = 320e3) {
   if (!res.ok) throw new Error(j.error || `O site respondeu ${res.status}.`);
   return j;
 }
-const avisar = (cfg, video) => site(cfg, { acao: "avisar", video }, 30e3).catch((e) => log("Aviso por e-mail falhou:", e.message));
+// E-mail para a equipe (publicada / conferir / erro). Se não sair, fica pendente e a
+// próxima rodada tenta de novo (AUD-26). Devolve true quando saiu.
+const lerPendentes = () => {
+  try {
+    const l = JSON.parse(fs.readFileSync(AVISOS, "utf8"));
+    return Array.isArray(l) ? l.filter((x) => /^[\w-]{11}$/.test(x?.video || "") && Number(x.desde)) : [];
+  } catch {
+    return [];
+  }
+};
+const gravarPendentes = (l) => (l.length ? fs.writeFileSync(AVISOS, JSON.stringify(l)) : fs.rmSync(AVISOS, { force: true }));
+async function avisar(cfg, video) {
+  const pend = lerPendentes().filter((x) => x.video !== video);
+  try {
+    await site(cfg, { acao: "avisar", video }, 30e3);
+    gravarPendentes(pend);
+    return true;
+  } catch (e) {
+    log("Aviso por e-mail falhou (tenta de novo na próxima rodada):", e.message);
+    const antes = lerPendentes().find((x) => x.video === video);
+    gravarPendentes([...pend, { video, desde: antes?.desde || Date.now() }]);
+    return false;
+  }
+}
+// Reenvia os avisos que não saíram nas rodadas anteriores. Devolve o que entra no resumo.
+async function reenviarAvisos(cfg) {
+  const out = [];
+  for (const x of lerPendentes()) {
+    if (Date.now() - x.desde > AVISO_DIAS * 864e5) {
+      log(`Aviso de ${x.video} não saiu em ${AVISO_DIAS} dias; desisti (confira no painel, aba Vídeos).`);
+      gravarPendentes(lerPendentes().filter((y) => y.video !== x.video));
+      continue;
+    }
+    if (await avisar(cfg, x.video)) out.push(`${x.video}: aviso por e-mail reenviado`);
+    else out.push(`${x.video}: aviso por e-mail falhou de novo`);
+  }
+  return out;
+}
 
 async function canalDoSite() {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?id=eq.main&select=canal:data->church->>liveChannelId`, {
@@ -160,9 +212,16 @@ async function acharPausas(ffmpeg, arquivo) {
   const saida = await new Promise((resolve, reject) => {
     const p = spawn(ffmpeg, ["-hide_banner", "-nostats", "-i", arquivo, "-af", `silencedetect=noise=${PAUSA_DB}dB:d=${PAUSA_MAX}`, "-f", "null", "-"], { windowsHide: true });
     let err = "";
+    let estourou = false;
+    const t = setTimeout(() => ((estourou = true), p.kill()), FFMPEG_MS); // sem prazo, travava a rodada (AUD-81)
     p.stderr.on("data", (d) => (err += d));
-    p.on("error", reject);
-    p.on("close", (code) => (code === 0 ? resolve(err) : reject(new Error(`ffmpeg (pausas) saiu com erro ${code}`))));
+    p.on("error", (e) => (clearTimeout(t), reject(e)));
+    p.on("close", (code) => {
+      clearTimeout(t);
+      if (estourou) reject(new Error(`ffmpeg (pausas) demorou mais de ${FFMPEG_MS / 60e3} min e foi interrompido.`));
+      else if (code === 0) resolve(err);
+      else reject(new Error(`ffmpeg (pausas) saiu com erro ${code}`));
+    });
   });
   const lado = PAUSA_FICA / 2;
   const cortes = [];
@@ -196,7 +255,7 @@ async function gerarAudio(cfg, ffmpeg, p) {
   // Live que o YouTube ainda não terminou de processar ("post_live", como a de 26/11/2026,
   // presa assim por mais de 14 h): não tem o 251 e baixa devagar, ~25 KB/s. Por isso o 139
   // (64k, metade do 140; o MP3 final tem 32–64k) vem antes do 140, e o prazo é de 100 min
-  // (a trava da rodada vale 3 h). Se estourar o prazo, não tenta de novo nesta rodada.
+  // (a trava da rodada vale 4 h). Se estourar o prazo, não tenta de novo nesta rodada.
   for (let tentativa = 1; ; tentativa++) {
     try {
       await ytdlp(cfg, ["-f", "251/139/140/bestaudio", "--no-part", "--no-playlist", "--retries", "5", "-o", path.join(TMP, `${id}.%(ext)s`), `https://www.youtube.com/watch?v=${id}`], { timeoutMs: 100 * 60e3 });
@@ -224,7 +283,7 @@ async function gerarAudio(cfg, ffmpeg, p) {
     "-hide_banner", "-loglevel", "error", "-y",
     "-ss", String(p.inicio), ...(p.fim != null ? ["-to", String(p.fim)] : []),
     "-i", entrada, "-vn", "-ac", "1", "-af", filtros.join(","), "-c:a", "flac", meio,
-  ]);
+  ], { timeoutMs: FFMPEG_MS });
   fs.rmSync(entrada, { force: true });
   // 2) pausas longas (cortarPausas no config.json; ligado se não disser nada)
   const { filtro: semPausas, segundos: tirado, pausas } = cfg.cortarPausas === false ? { filtro: "", segundos: 0, pausas: 0 } : await acharPausas(ffmpeg, meio);
@@ -237,7 +296,7 @@ async function gerarAudio(cfg, ffmpeg, p) {
     "-metadata", `title=${p.tema || p.titulo || "Pregação"}`, "-metadata", `artist=${p.pregador || "AD Belém – Parque Artur Alvim"}`,
     "-metadata", "album=Pregações – AD Belém Parque Artur Alvim", "-metadata", `date=${ano}`,
     saida,
-  ]);
+  ], { timeoutMs: FFMPEG_MS });
   fs.rmSync(meio, { force: true });
   if (pausas) log(`  → ${pausas} pausas longas encurtadas (${Math.round(tirado)} s a menos).`);
   const mb = fs.statSync(saida).size / 1e6;
@@ -311,7 +370,8 @@ async function rodada() {
   const conhecidos = new Set(estado.conhecidos || []);
   const canal = await canalDoSite();
   const lives = await lerLives(cfg, canal);
-  const resumo = [];
+  const resumo = SIMULAR ? [] : await reenviarAvisos(cfg);
+  const mexidos = new Set(); // vídeos desta rodada: só os arquivos deles saem do tmp no fim
   let analises = 0;
 
   for (const l of lives) {
@@ -334,7 +394,7 @@ async function rodada() {
       const r = await site(cfg, { acao: "analisar", video: l.id, titulo: d.titulo, culto_em: new Date(d.inicioMs).toISOString() });
       log(`  → ${r.status}: ${r.inicio ?? "?"}s até ${r.fim ?? "?"}s, confiança ${r.confianca}, pregador "${r.pregador || "?"}", tema "${r.tema || "?"}"`);
       resumo.push(`${l.id}: ${r.status}`);
-      if (r.status === "conferir") await avisar(cfg, l.id);
+      if (r.status === "conferir" && !(await avisar(cfg, l.id))) resumo.push(`${l.id}: aviso por e-mail falhou`);
     } catch (e) {
       log(`  → não deu para analisar: ${e.message}`);
       resumo.push(`${l.id}: Gemini falhou (${e.message.slice(0, 80)})`);
@@ -345,12 +405,17 @@ async function rodada() {
   // fila: o que o Gemini acabou de achar + o que a equipe mandou gerar no painel
   const fila = SIMULAR ? estado.trabalho || [] : (await rpc("pregacao_estado", { p_key: cfg.chave })).trabalho || [];
   for (const p of fila) {
+    if (!SIMULAR && Date.now() - INICIO > ORCAMENTO_MS) {
+      log(`Rodada passou de ${ORCAMENTO_MS / 60e3} min: "${p.titulo}" fica para a próxima.`);
+      break;
+    }
     if (SIMULAR) {
       log(`[simulação] Geraria o áudio de "${p.titulo}" (${p.video_id}), ${p.inicio}s até ${p.fim ?? "o fim"}.`);
       continue;
     }
     log(`Gerando o áudio: "${p.titulo}" (${p.video_id}), ${p.inicio}s até ${p.fim ?? "o fim"}…`);
     const t0 = Date.now();
+    mexidos.add(p.video_id);
     try {
       const { arquivo, mb } = await gerarAudio(cfg, ffmpeg, p);
       const url = await enviarEPublicar(cfg, p, arquivo);
@@ -358,26 +423,47 @@ async function rodada() {
       // Episódio novo fica em rascunho até a equipe conferir e publicar (migração 20261209120000).
       log(`  → áudio no podcast, em rascunho até a equipe publicar (${mb.toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s): ${url}`);
       resumo.push(`${p.video_id}: áudio pronto`);
-      await avisar(cfg, p.video_id);
+      if (!(await avisar(cfg, p.video_id))) resumo.push(`${p.video_id}: aviso por e-mail falhou`);
     } catch (e) {
       log(`  → falhou: ${e.message}`);
       const tentativas = await rpc("pregacao_falhou", { p_key: cfg.chave, p_video: p.video_id, p_detalhe: e.message }).catch(() => 0);
       resumo.push(`${p.video_id}: falhou (${e.message.slice(0, 80)})`);
-      if (tentativas >= 3) await avisar(cfg, p.video_id);
+      if (tentativas >= 3 && !(await avisar(cfg, p.video_id))) resumo.push(`${p.video_id}: aviso por e-mail falhou`);
     }
   }
   if (!SIMULAR) {
     const limpeza = await limpezaDiaria(cfg).catch((e) => (log("Limpeza falhou:", e.message), `limpeza falhou (${e.message.slice(0, 80)})`));
     if (limpeza) resumo.push(limpeza);
   }
-  for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true }); // sobras de rodadas que caíram
+  // Só os arquivos dos vídeos desta rodada e sobras com mais de 6 h (de rodadas que caíram):
+  // uma rodada nunca apaga o que outra está usando (AUD-81).
+  for (const f of fs.readdirSync(TMP)) {
+    const arq = path.join(TMP, f);
+    const velho = Date.now() - fs.statSync(arq).mtimeMs > 6 * 3600e3;
+    if (velho || [...mexidos].some((id) => f.startsWith(id))) fs.rmSync(arq, { force: true });
+  }
   return { cfg, resumo };
 }
 
 /* ---------- Início ---------- */
-if (fs.existsSync(TRAVA) && Date.now() - fs.statSync(TRAVA).mtimeMs < 3 * 3600e3) {
-  log("Outra rodada ainda está em andamento; saindo.");
-  process.exit(0);
+// Trava: outra rodada viva (o processo da trava existe) há menos de 4 h → sai. Processo
+// morto (o Agendador encerrou a rodada, o computador desligou) → segue sem esperar.
+const vivo = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM"; // existe, mas é de outro usuário
+  }
+};
+if (fs.existsSync(TRAVA)) {
+  const pid = Number(fs.readFileSync(TRAVA, "utf8").trim());
+  const idade = Date.now() - fs.statSync(TRAVA).mtimeMs;
+  if (idade < TRAVA_MS && pid > 0 && pid !== process.pid && vivo(pid)) {
+    log("Outra rodada ainda está em andamento; saindo.");
+    process.exit(0);
+  }
+  log(`Trava antiga (processo ${pid || "?"} não está mais rodando); seguindo.`);
 }
 fs.writeFileSync(TRAVA, String(process.pid));
 let cfgParaRegistro = null;

@@ -840,7 +840,8 @@ podcast". São três partes:
 1. **Programa no computador** (`scripts/pregacao/rodar.mjs`). O Agendador de Tarefas do Windows roda
    ele de hora em hora, sem abrir janela. A cada rodada ele:
    - lê as últimas lives do canal com o yt-dlp;
-   - para cada live nova que terminou há mais de 1 hora (e começou nos últimos 3 dias), pede ao
+   - para cada live nova que terminou há mais de 1 hora (e começou nos últimos 8 dias: com o
+     computador desligado uns dias, nenhuma live se perde), pede ao
      site para o Gemini achar a pregação (no máximo 2 por rodada, para poupar a cota);
    - para cada pregação na fila: baixa só o áudio da live (cerca de 5 s; se o YouTube recusar o
      download, tenta 3 vezes com 30 s de intervalo) e trata o áudio com o ffmpeg em 3 passos:
@@ -857,9 +858,18 @@ podcast". São três partes:
      Leva cerca de 7 min para 50 min de pregação. Depois envia para `images/pregacoes/` e publica
      o episódio;
    - manda e-mail para a equipe (`RESUMO_PARA`) quando publica, quando precisa conferir ou quando
-     falha 3 vezes;
+     falha 3 vezes. Se o e-mail não sair, fica em `avisos-pendentes.json` e é reenviado nas
+     rodadas seguintes (até 7 dias), e a rodada conta como falha enquanto isso;
    - anota como foi (`pregacao_registrar`). O alerta diário avisa se falhar 2 vezes seguidas ou se o
-     computador ficar mais de 8 dias sem rodar.
+     computador ficar mais de 3 dias sem rodar. O resumo da semana lista as pregações esperando a
+     equipe (conferir, erro ou rascunho).
+
+   **Tempo de cada rodada:** o Agendador para a tarefa em 4 h, e a trava (`rodando.lock`, com o
+   número do processo) vale o mesmo; se o processo da trava já morreu, a rodada seguinte segue sem
+   esperar. Depois de 45 min de rodada nenhum áudio novo começa (fica para a próxima hora), cada
+   passo do ffmpeg tem até 20 min, e no fim só saem do `tmp` os arquivos dos vídeos daquela rodada
+   (e sobras com mais de 6 h). Instalação antiga (com o limite de 2 h): rode o `instalar.ps1` de
+   novo; a chave que já existe é mantida.
 
    O servidor da Vercel não faz essa parte porque o YouTube barra download vindo de servidores. De um
    computador comum funciona: testado em 23/11/2026 com a live do dia 22.
