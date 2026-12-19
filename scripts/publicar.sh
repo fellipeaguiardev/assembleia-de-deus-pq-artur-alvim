@@ -46,6 +46,19 @@ sed -i "s|VERSION: \"dev\"|VERSION: \"$BUILD\"|" "$DIST/js/config.js"
 sed -i "s|const CACHE_VERSION = \"[^\"]*\";|const CACHE_VERSION = \"adbelem-$BUILD\";|" "$DIST/sw.js"
 printf '{"v":"%s"}\n' "$BUILD" > "$DIST/version.json"
 grep -q "VERSION: \"$BUILD\"" "$DIST/js/config.js" || { echo "Não consegui carimbar a versão em js/config.js"; exit 1; }
+# Versão no endereço dos JS/CSS (?v=BUILD) no index.html, na lista SHELL do sw.js e nos
+# arquivos do painel (ADMIN_ASSETS em js/core.js). Com o endereço mudando a cada versão, o
+# navegador guarda cada arquivo por 1 ano (vercel.json: "immutable" quando tem ?v=), a volta
+# do visitante não pergunta nada ao servidor, e HTML e JS de versões diferentes nunca se
+# misturam numa rede fraca (AUD-87).
+sed -i -E "s#(src|href)=\"/(js|css|vendor)/([^\"?]+\.(js|css))\"#\1=\"/\2/\3?v=$BUILD\"#g" "$DIST/index.html"
+sed -i -E "/const SHELL/,/\];/ s#\"/(js|css|vendor)/([^\"?]+\.(js|css))\"#\"/\1/\2?v=$BUILD\"#g" "$DIST/sw.js"
+sed -i -E "/const ADMIN_ASSETS/,/\};/ s#\"/(js|css)/([^\"?]+\.(js|css))\"#\"/\1/\2?v=$BUILD\"#g" "$DIST/js/core.js"
+for arq in index.html sw.js; do
+  grep -qF "/js/main.js?v=$BUILD" "$DIST/$arq" || { echo "Não consegui pôr a versão nos endereços de $arq"; exit 1; }
+done
+grep -qF "/js/admin.js?v=$BUILD" "$DIST/js/core.js" || { echo "Não consegui pôr a versão nos endereços de js/core.js"; exit 1; }
+if grep -qE '(src|href)="/(js|css|vendor)/[^"?]+\.(js|css)"' "$DIST/index.html"; then echo "Sobrou JS/CSS sem versão no index.html"; exit 1; fi
 
 # Domínio próprio: troca o endereço da Vercel nos arquivos estáticos montados.
 if [ -n "$SITE_URL" ] && [ "$SITE_URL" != "$PADRAO" ]; then

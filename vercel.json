@@ -196,6 +196,21 @@
       ]
     },
     {
+      "source": "/(css|js|vendor)/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/(assets|data)/(.*)",
       "headers": [
         {
