@@ -7,6 +7,13 @@
 // - Só INSERE vídeos novos: nunca altera ou recria o que já existe,
 //   então edições e vídeos ocultados pelo admin são respeitados.
 // - O ID do canal vem das configurações do site (church.liveChannelId).
+// - Anota como foi em rotina_status (youtube_registrar, migration
+//   20261218233000): o alerta diário separa "canal sem vídeo novo" de "busca
+//   quebrada" (AUD-84). Feed fora do ar, demorando mais de 10 s ou vazio = falha.
+// - Uma vez por hora confere 3 vídeos automáticos da lista (em rodízio) pelo
+//   oEmbed do YouTube: o que dá 404 (apagado no YouTube) é ocultado, como o
+//   "Ocultar" do painel. Os títulos não são atualizados: a equipe edita no
+//   painel, e sobrescrever apagaria a edição.
 // ============================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -106,6 +113,37 @@ async function isAuthorized(req: Request): Promise<boolean> {
   return data === true;
 }
 
+// Anota em rotina_status. Sem a migration, só avisa no log (não derruba a busca).
+async function anotar(supabase: ReturnType<typeof createClient>, ok: boolean, detalhe: string) {
+  const { error } = await supabase.rpc("youtube_registrar", { p_ok: ok, p_detalhe: detalhe });
+  if (error) console.warn("youtube_registrar:", error.message);
+}
+
+// Vídeo apagado no YouTube: o oEmbed responde 404. Confere 3 por hora, em rodízio pelos
+// automáticos visíveis, e oculta os apagados. Privado ou com incorporação desligada
+// (401/403) fica como está: a equipe decide no painel.
+async function ocultarApagados(supabase: ReturnType<typeof createClient>): Promise<string[]> {
+  try {
+    const { data } = await supabase.from("videos").select("id,youtube_id,title").eq("source", "auto").eq("hidden", false).order("created_at", { ascending: false }).limit(500);
+    const lista = (data ?? []).filter((v) => /^[\w-]{11}$/.test(v.youtube_id ?? ""));
+    if (!lista.length) return [];
+    const inicio = (Math.floor(Date.now() / 3600e3) * 3) % lista.length;
+    const vez = [0, 1, 2].map((i) => lista[(inicio + i) % lista.length]).filter((v, i, a) => a.indexOf(v) === i);
+    const ocultos: string[] = [];
+    for (const v of vez) {
+      const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${v.youtube_id}`)}`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+      if (r?.status !== 404) continue;
+      const { error } = await supabase.from("videos").update({ hidden: true }).eq("id", v.id);
+      if (!error) ocultos.push(v.title);
+    }
+    if (ocultos.length) console.log("ocultados (apagados no YouTube):", ocultos);
+    return ocultos;
+  } catch (e) {
+    console.warn("conferir apagados:", e);
+    return [];
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -119,7 +157,7 @@ Deno.serve(async (req) => {
     const configured = String(settings?.data?.church?.liveChannelId ?? "").trim();
     const channelId = /^UC[\w-]{20,}$/.test(configured) ? configured : FALLBACK_CHANNEL_ID;
 
-    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`);
+    const res = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error(`Feed do YouTube respondeu ${res.status}`);
     const xml = await res.text();
 
@@ -139,6 +177,7 @@ Deno.serve(async (req) => {
     }).filter((v) => v.youtube_id);
 
     if (!entries.length) {
+      await anotar(supabase, false, "O feed do YouTube veio sem nenhum vídeo (canal errado ou feed mudado).");
       return Response.json({ ok: true, channelId, checked: 0, inserted: 0 }, { headers: cors });
     }
 
@@ -148,13 +187,17 @@ Deno.serve(async (req) => {
       .upsert(entries, { onConflict: "youtube_id", ignoreDuplicates: true })
       .select("id,title");
     if (error) throw error;
+    await anotar(supabase, true, `${entries.length} no feed, ${inserted?.length ?? 0} novo(s)`);
+    const hidden = new Date().getUTCMinutes() < 10 ? await ocultarApagados(supabase) : [];
 
     return Response.json(
-      { ok: true, channelId, checked: entries.length, inserted: inserted?.length ?? 0, titles: inserted?.map((v) => v.title) },
+      { ok: true, channelId, checked: entries.length, inserted: inserted?.length ?? 0, titles: inserted?.map((v) => v.title), hidden },
       { headers: cors },
     );
   } catch (e) {
     console.error(e); // detalhe fica só no log do Supabase
+    const msg = e instanceof Error && e.name === "TimeoutError" ? "O feed do YouTube demorou mais de 10 s." : e instanceof Error && /^Feed do YouTube/.test(e.message) ? e.message : "Falha ao sincronizar (detalhe no log do Supabase).";
+    await anotar(supabase, false, msg);
     return Response.json({ ok: false, error: "Falha ao sincronizar" }, { status: 500, headers: cors });
   }
 });
