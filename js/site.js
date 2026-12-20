@@ -774,7 +774,8 @@ function newsHomeHTML() {
 }
 
 // Notícia da sede: sem foto (fica no site deles), com o brasão e o selo da fonte.
-const newsMediaAttrs = (n) => (n.sourceUrl ? `class="card-media is-sede"` : `class="card-media" style="${bgImage(n.cover_image)}"`);
+// Fotos dos cartões passam pelo redutor (imgThumb, 640 px): o cartão não baixa a foto original (AUD-45).
+const newsMediaAttrs = (n) => (n.sourceUrl ? `class="card-media is-sede"` : `class="card-media" style="${bgImage(imgThumb(n.cover_image, 640))}"`);
 const newsSourceTag = (n) => (n.sourceUrl ? `<span class="news-source-tag">${esc(n.sourceName || "AD Belém – Sede")}</span>` : "");
 const newsKicker = (n) => fmtDateLong(n.published_at || n.created_at) + (n.sourceUrl ? ` · ${esc(n.sourceName || "AD Belém – Sede")}` : "");
 
@@ -813,7 +814,7 @@ function eventCardHTML(ev) {
   const d = parseISODate(ev.date);
   return `
   <div class="card event-card" ${pressable("openEventModal", ev.id, `${String(ev.name || "").trim()}, ver detalhes`)}>
-    <div class="card-media" style="${bgImage(ev.image)}">
+    <div class="card-media" style="${bgImage(imgThumb(ev.image, 640))}">
       <span class="badge">${esc(ev.category || "Evento")}</span>
       ${d ? `<span class="date-chip"><b>${d.getDate()}</b>${esc(d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""))}</span>` : ""}
     </div>
@@ -866,7 +867,7 @@ function ministriesHomeHTML() {
 function ministryCardHTML(m, slide = false) {
   return `
   <div class="card ministry-card ${slide ? "carousel-slide" : ""}" ${pressable("openMinistryModal", m.id, `${String(m.name || "").trim()}, ver departamento`)}>
-    <div class="card-media" style="${bgImage(m.image)}">
+    <div class="card-media" style="${bgImage(imgThumb(m.image, 640))}">
       <span class="card-hint">Ver departamento ${icon("external", 13)}</span>
     </div>
     <div class="card-body">

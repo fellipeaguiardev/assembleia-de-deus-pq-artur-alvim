@@ -1231,9 +1231,44 @@ function uploadError(message) {
   return err;
 }
 
+// Foto enviada pelo painel com mais de 1600 px no lado maior: reduz no próprio aparelho
+// antes de enviar (uma foto de celular de 4–8 MB vira ~300–600 KB). PNG continua PNG
+// (logos com fundo transparente); JPG e WEBP viram JPG. GIF (pode ser animado) e fotos
+// menores vão como estão. Se a redução falhar ou não ficar menor, vai o original (AUD-45).
+const IMAGEM_LADO_MAX = 1600;
+async function reduzirParaEnvio(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || typeof createImageBitmap !== "function") return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const escala = IMAGEM_LADO_MAX / Math.max(bmp.width, bmp.height);
+    if (escala >= 1) {
+      bmp.close?.();
+      return file;
+    }
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(bmp.width * escala));
+    cv.height = Math.max(1, Math.round(bmp.height * escala));
+    const ctx = cv.getContext("2d");
+    const png = file.type === "image/png";
+    if (!png) {
+      ctx.fillStyle = "#fff"; // WEBP com transparência vira fundo branco no JPG
+      ctx.fillRect(0, 0, cv.width, cv.height);
+    }
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    bmp.close?.();
+    const tipo = png ? "image/png" : "image/jpeg";
+    const blob = await new Promise((ok) => cv.toBlob(ok, tipo, 0.86));
+    if (!blob || blob.type !== tipo || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + (png ? ".png" : ".jpg"), { type: tipo });
+  } catch {
+    return file;
+  }
+}
+
 async function uploadFile(file, folder) {
   const rule = UPLOAD_RULES[folder.includes("audio") ? "audio" : "image"];
   if (!rule.types.includes(file.type)) throw uploadError(`Arquivo inválido: envie uma ${rule.label}.`);
+  if (rule === UPLOAD_RULES.image) file = await reduzirParaEnvio(file);
   if (file.size > rule.maxMB * 1024 * 1024) throw uploadError(`Arquivo grande demais: o limite é ${rule.maxMB} MB.`);
   // A extensão vem do tipo do arquivo, não do nome: o banco só aceita jpg/png/webp/gif
   // (e áudio em podcasts/audio), e "foto.JPEG.exe" ou um nome sem ponto não passariam (AUD-55)
@@ -1243,7 +1278,8 @@ async function uploadFile(file, folder) {
   if (!(await adminEnsureAccess())) throw uploadError("Confirme o acesso ao painel pelo e-mail e envie de novo.");
   const { error } = await supabaseClient.storage
     .from(bucket)
-    .upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type || undefined });
+    // Cada envio tem nome novo (data + sorteio): o arquivo nunca muda e pode ficar 1 ano em cache.
+    .upload(path, file, { cacheControl: "31536000", upsert: false, contentType: file.type || undefined });
   if (error) throw error;
   return supabaseClient.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
