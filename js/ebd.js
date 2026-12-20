@@ -62,7 +62,23 @@ function ebdCacheSet(key, value) {
   } catch {}
 }
 
-async function ebdFetch(key, run) {
+// Memória desta aba: ir de /ebd para a lição e voltar não repete as consultas por
+// 5 minutos, e duas partes da tela pedindo o mesmo ao mesmo tempo dividem uma
+// consulta só. Erro não fica guardado (AUD-89).
+const EBD_MEMO_MS = 5 * 60 * 1000;
+const ebdMemo = new Map();
+
+function ebdFetch(key, run) {
+  const m = ebdMemo.get(key);
+  if (m && Date.now() - m.at < EBD_MEMO_MS) return m.p;
+  if (navigator.onLine === false) return ebdFetchRede(key, run); // sem internet: não guarda a cópia velha
+  const p = ebdFetchRede(key, run);
+  ebdMemo.set(key, { at: Date.now(), p });
+  p.catch(() => ebdMemo.get(key)?.p === p && ebdMemo.delete(key));
+  return p;
+}
+
+async function ebdFetchRede(key, run) {
   // Banco da EBD ainda não ativado: não pergunta de novo nesta visita.
   try {
     if (sessionStorage.getItem("ebd-off")) {

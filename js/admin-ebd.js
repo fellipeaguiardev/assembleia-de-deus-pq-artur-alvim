@@ -456,6 +456,7 @@ async function ebdSaveLesson(status) {
   ebdAdmin.saving = false;
   if (!ok) return;
   // A página pública guarda uma cópia; limpa para mostrar a versão nova.
+  ebdMemo.clear();
   try {
     localStorage.removeItem(EBD_CACHE_KEY);
   } catch {}
@@ -616,6 +617,7 @@ async function ebdSyncNow({ targets, quiet = false } = {}) {
     ebdSyncPaint(`Sincronizado agora — ${summary}`);
     if (!quiet || parts.length) showToast(parts.length ? `EBD: ${summary}.` : "EBD: o sumário não trouxe novidades.", "success");
     if (parts.length) {
+      ebdMemo.clear();
       try {
         localStorage.removeItem(EBD_CACHE_KEY); // páginas públicas buscam a versão nova
       } catch {}
