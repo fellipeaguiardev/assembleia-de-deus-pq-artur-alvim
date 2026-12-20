@@ -360,17 +360,22 @@ function ytId(url) {
   return "";
 }
 
-function ytThumb(url) {
+function ytThumb(url, tam = "hqdefault") {
   const id = ytId(url);
-  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : "";
+  return id ? `https://img.youtube.com/vi/${id}/${tam}.jpg` : "";
 }
 
 // Miniatura como <img> (e não fundo): se o vídeo saiu do ar, o YouTube devolve 404 ou
 // uma imagem cinza de 120 px; aí a imagem some e fica a cor do cartão com o ▶ (AUD-101).
-function ytThumbImg(url) {
-  const src = ytThumb(url);
+// Na lista de vídeos (lista: true): a miniatura 320×180 (mqdefault, ~1/3 do peso) e a
+// 480×360 só onde a tela pede (srcset); "cedo": as primeiras da tela não esperam (AUD-40).
+function ytThumbImg(url, { lista = false, cedo = false } = {}) {
+  const src = ytThumb(url, lista ? "mqdefault" : "hqdefault");
+  const set = lista
+    ? ` srcset="${esc(src)} 320w, ${esc(ytThumb(url))} 480w" sizes="(max-width: 600px) 92vw, (max-width: 900px) 46vw, 380px"`
+    : "";
   return src
-    ? `<img class="thumb-img" src="${esc(src)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onload="if(this.naturalWidth<=120)this.remove()" onerror="this.remove()">`
+    ? `<img class="thumb-img" src="${esc(src)}"${set} alt="" ${cedo ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onload="if(this.naturalWidth<=120)this.remove()" onerror="this.remove()">`
     : "";
 }
 

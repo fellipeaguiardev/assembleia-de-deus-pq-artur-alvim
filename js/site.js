@@ -1040,6 +1040,9 @@ function swapContent(id, html) {
 
 /* ---------------- Vídeos ---------------- */
 let activeVideoFilter = "Todos";
+// A lista mostra 12 vídeos e "Mostrar mais vídeos" traz mais 24 (AUD-40).
+const VIDEOS_POR_VEZ = 12;
+let videosShown = VIDEOS_POR_VEZ;
 
 // Busca da biblioteca de vídeos: palavras soltas, sem acento e sem diferenciar
 // maiúsculas (todas precisam aparecer no título, descrição ou categoria).
@@ -1116,6 +1119,7 @@ function videosPageHTML() {
   const cats = ["Todos", ...new Set(data.videos.map((v) => v.category).filter(Boolean))];
   if (!cats.includes(activeVideoFilter)) activeVideoFilter = "Todos";
   videoQuery = (new URLSearchParams(location.search).get("q") || "").slice(0, 80);
+  videosShown = VIDEOS_POR_VEZ;
   return (
     pageHeroHTML("Assista", "Biblioteca de vídeos", "Cultos, estudos e mensagens para assistir quando e onde quiser.") +
     `
@@ -1162,6 +1166,7 @@ function onVideoSearch(value) {
     if (videoQuery.trim()) url.searchParams.set("q", videoQuery.trim());
     else url.searchParams.delete("q");
     history.replaceState(history.state, "", url.pathname + url.search);
+    videosShown = VIDEOS_POR_VEZ;
     refreshVideoList();
   }, 140);
 }
@@ -1190,22 +1195,42 @@ function videosListHTML() {
       videoQuery.trim() ? `<button class="btn btn-primary btn-sm" type="button" onclick="clearVideoSearch()">Limpar busca</button>` : "",
     );
   }
-  return `<div class="video-grid" data-stagger>${list
-    .map((v) => {
-      const agendada = videoAgendado(v);
-      return `
+  return `<div class="video-grid" data-stagger>${list.slice(0, videosShown).map(videoCardHTML).join("")}</div>
+    <div class="podcast-more-wrap" id="videosMore">${videosMoreHTML(list)}</div>`;
+}
+
+function videosMoreHTML(list = filteredVideos()) {
+  const more = list.length - videosShown;
+  return more > 0 ? `<button class="btn btn-ghost podcast-more" type="button" onclick="videosShowMore()">Mostrar mais vídeos <small>(${more})</small></button>` : "";
+}
+
+// Acrescenta os próximos cartões (sem redesenhar os que já estão na tela) e leva o
+// foco do teclado para o primeiro novo.
+function videosShowMore() {
+  const list = filteredVideos();
+  const from = videosShown;
+  videosShown += VIDEOS_POR_VEZ * 2;
+  const grid = document.querySelector("#videosList .video-grid");
+  if (!grid) return refreshVideoList();
+  grid.insertAdjacentHTML("beforeend", list.slice(from, videosShown).map((v, i) => videoCardHTML(v, from + i)).join(""));
+  document.getElementById("videosMore").innerHTML = videosMoreHTML(list);
+  grid.children[from]?.focus({ preventScroll: true });
+}
+
+function videoCardHTML(v, i) {
+  const agendada = videoAgendado(v);
+  return `
     <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, `${String(v.title || "").trim()}, ${agendada ? "transmissão agendada" : "assistir"}`)}>
-      <div class="thumb">${ytThumbImg(v.youtubeUrl)}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}</div>
+      <div class="thumb">${ytThumbImg(v.youtubeUrl, { lista: true, cedo: i < 2 })}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}</div>
       <span class="card-kicker">${esc(v.category)}</span>
       <h3>${esc(v.title)}</h3>
       <span class="date">${agendada ? "Começa " + esc(quandoComeca(v)) : fmtDateLong(v.date)}</span>
     </div>`;
-    })
-    .join("")}</div>`;
 }
 
 function setVideoFilter(c) {
   activeVideoFilter = c;
+  videosShown = VIDEOS_POR_VEZ;
   updateFilterChips(c);
   refreshVideoList();
 }
