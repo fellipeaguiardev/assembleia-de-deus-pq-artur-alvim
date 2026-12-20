@@ -1149,12 +1149,22 @@ function hasSnapshot() {
   }
 }
 
+// "Você está sem internet. Mostrando as informações de 18/12, às 21:40." (AUD-116)
+function textoSemInternet(at) {
+  const d = new Date(at || "");
+  if (isNaN(d)) return "Você está sem internet. Mostrando as últimas informações salvas.";
+  const tz = { timeZone: "America/Sao_Paulo" };
+  const dia = d.toLocaleDateString("pt-BR", { ...tz, day: "2-digit", month: "2-digit" });
+  const hora = d.toLocaleTimeString("pt-BR", { ...tz, hour: "2-digit", minute: "2-digit" });
+  return `Você está sem internet. Mostrando as informações de ${dia}, às ${hora}.`;
+}
+
 function restoreSnapshot() {
   try {
     const snap = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || "null");
     if (!snap?.data) return;
     data = { ...structuredClone(defaultData), ...snap.data, homeSections: mergeHomeSections(snap.data.homeSections) };
-    if (currentRoute() !== "admin") setTimeout(() => showToast("Você está sem internet. Mostrando as últimas informações salvas."), 1200);
+    if (currentRoute() !== "admin") setTimeout(() => showToast(textoSemInternet(snap.at)), 1200);
   } catch {}
 }
 
