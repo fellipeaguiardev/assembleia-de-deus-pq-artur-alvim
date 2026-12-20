@@ -32,7 +32,7 @@
   font-weight: 600;
   color: var(--c-primary-ink);
 }
-/* Aviso da equipe (ex.: férias), no topo da EBD e na página inicial */
+/* Aviso da equipe (ex.: recesso), no topo da EBD e na página inicial */
 .ebd-recado {
   display: flex;
   align-items: flex-start;

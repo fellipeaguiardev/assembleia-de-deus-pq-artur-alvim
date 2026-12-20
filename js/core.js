@@ -99,9 +99,9 @@ const defaultData = {
   // função diária da Vercel (api/rotina/[tarefa].mjs, /api/rotina/ebd).
   ebdSync: { enabled: true, magazines: ["adultos"], autoPublish: false },
   // EBD: aviso da equipe no topo da página da EBD e na página inicial (Painel → EBD),
-  // ex.: férias. "ate" (AAAA-MM-DD, opcional): a partir desse dia o aviso some sozinho.
+  // ex.: recesso de fim de ano. "ate" (AAAA-MM-DD, opcional): a partir desse dia o aviso some sozinho.
   // "pausa": enquanto o aviso está no ar, some o cartão "Próxima lição"/"Lição de hoje".
-  ebdAviso: { ativo: true, texto: "Estamos de férias da EBD! As aulas voltam em janeiro. Até lá!", ate: "2027-01-03", pausa: true },
+  ebdAviso: { ativo: true, texto: "A EBD está em recesso de fim de ano e volta em janeiro. Até lá, continue firme na Palavra!", ate: "2027-01-03", pausa: true },
   // Biblioteca dos Jovens (Painel → Biblioteca). Regras vindas da planilha da
   // biblioteca; os números são usados pelo painel ao emprestar e renovar.
   library: {

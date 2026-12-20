@@ -251,7 +251,7 @@ async function initEbdView(param) {
   }
 }
 
-/* ---------- Aviso da equipe (Painel → EBD), ex.: férias ----------
+/* ---------- Aviso da equipe (Painel → EBD), ex.: recesso de fim de ano ----------
    Aparece no topo da página da EBD e na seção da página inicial. Some sozinho
    no dia marcado em "ate" (se houver). */
 function ebdAvisoTexto(today = spToday()) {
@@ -262,7 +262,7 @@ function ebdAvisoTexto(today = spToday()) {
   return texto;
 }
 
-// Férias: com o aviso no ar e "pausa" marcada, não há "lição da semana" para mostrar.
+// Recesso: com o aviso no ar e "pausa" marcada, não há "lição da semana" para mostrar.
 const ebdEmPausa = () => !!ebdAvisoTexto() && data.ebdAviso?.pausa !== false;
 
 function ebdAvisoHTML() {
@@ -725,7 +725,7 @@ async function ebdCopyQuestions() {
 }
 
 /* ---------- Seção da página inicial ---------- */
-// Só aparece quando há lição publicada perto de hoje ou aviso da equipe (ex.: férias).
+// Só aparece quando há lição publicada perto de hoje ou aviso da equipe (ex.: recesso).
 function ebdHomeHTML() {
   return `<section class="block tight ebd-home" id="ebdHome" hidden>
     <div class="container" data-reveal>
