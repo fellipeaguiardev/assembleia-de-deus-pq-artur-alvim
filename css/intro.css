@@ -262,7 +262,7 @@ html.intro-ended .intro-skip {
 }
 [data-intro="full"] .intro-skip {
   display: inline-flex;
-  animation: introFade 500ms ease 800ms both;
+  animation: introFade 500ms ease 500ms both; /* ×1,75 (js/intro.js): aparece em ~0,3 s */
 }
 [data-intro="full"] .intro-bg {
   animation: introBgZoom 6.5s cubic-bezier(0.22, 1, 0.36, 1) both;

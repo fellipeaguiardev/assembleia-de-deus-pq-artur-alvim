@@ -3,7 +3,8 @@
    ------------------------------------------------------------
    O tipo de abertura é escolhido no <head> (index.html), antes da
    primeira pintura, e fica em <html data-intro="...">:
-     full     primeira visita do aparelho: vinheta completa de 6 s
+     full     primeira visita do aparelho: vinheta completa de ~3,5 s
+              (o roteiro do css/intro.css é de 6 s; aqui ele roda 1,75× mais rápido)
      short    reabertura na página inicial e recarga para atualizar:
               ~1,2 s (o js/main.js encerra antes se os dados chegarem)
      none     link direto para uma página (ex.: /biblia/joao/3/16):
@@ -17,9 +18,13 @@
 (function () {
   var root = document.documentElement;
   var splash = document.getElementById("splash");
+  // Duração no relógio do roteiro (css/intro.css). A completa roda RATE× mais rápido:
+  // 6 s de roteiro viram ~3,4 s na tela (AUD-35).
   var DURATION = { full: 6000, short: 1200, reduced: 600, none: 0 };
   var mode = root.getAttribute("data-intro") || "reduced";
-  var ms = mode in DURATION ? DURATION[mode] : 600;
+  var RATE = mode === "full" ? 1.75 : 1;
+  var roteiroMs = mode in DURATION ? DURATION[mode] : 600;
+  var ms = Math.round(roteiroMs / RATE); // duração na tela
 
   var resolveDone;
   var done = new Promise(function (r) {
@@ -72,7 +77,7 @@
       n++;
     }
   });
-  // Frase longa: letras mais rápidas, para terminar dentro dos 6 s.
+  // Frase longa: letras mais rápidas, para terminar dentro do roteiro.
   tagline.style.setProperty("--step", Math.min(38, Math.round(900 / Math.max(1, n - 1))) + "ms");
 
   // Quanto o brasão sobe para o conjunto (brasão + textos) ficar centralizado.
@@ -86,17 +91,35 @@
   splash.classList.add("ready");
 
   // Relógio da vinheta = relógio das animações CSS (que começam antes deste arquivo rodar).
+  // "elapsed" está no relógio do roteiro; até aqui ele andou em velocidade normal.
   var elapsed = 0;
   try {
     var core = splash.querySelector(".intro-core");
     var anim = mode === "full" && core.getAnimations && core.getAnimations()[0];
     if (anim && anim.currentTime) elapsed = Math.min(anim.currentTime, 1500);
   } catch (e) {}
-  var t0 = performance.now() - elapsed;
-  setTimeout(end, Math.max(0, ms - elapsed));
+  var tApply = performance.now();
+  // Acelera todas as animações da vinheta (as letras da frase já existem: o "ready"
+  // acima as criou). As infinitas (brilho, barrinha) ficam como estão.
+  if (RATE !== 1) {
+    try {
+      splash.getAnimations({ subtree: true }).forEach(function (a) {
+        var it = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming().iterations : 1;
+        if (it !== Infinity) a.playbackRate = RATE;
+      });
+    } catch (e) {}
+  }
+  setTimeout(end, Math.max(0, (roteiroMs - elapsed) / RATE));
+  // Tempo do roteiro (em segundos) num instante "now" de requestAnimationFrame.
+  var roteiro = function (now) {
+    return (elapsed + (now - tApply) * RATE) / 1000;
+  };
+
+  // Partículas: só em aparelho com mais de 4 núcleos e sem "economia de dados" ligada.
+  var fraco = (navigator.hardwareConcurrency || 8) <= 4 || !!(navigator.connection && navigator.connection.saveData);
 
   if (mode === "full") {
-    stopParticles = particles(t0);
+    if (!fraco) stopParticles = particles(roteiro);
     var skipBtn = splash.querySelector(".intro-skip");
     skipBtn.addEventListener("click", skip);
     splash.addEventListener("pointerdown", function (e) {
@@ -127,7 +150,7 @@
      Convergem para o centro (0,05–1,2 s) e explodem para fora no clarão
      (3,42 s). Cada partícula é um risco curto na direção do movimento,
      o que dá o efeito de motion blur. */
-  function particles(start) {
+  function particles(roteiro) {
     var canvas = splash.querySelector(".intro-particles");
     var ctx = canvas.getContext && canvas.getContext("2d");
     if (!ctx) return function () {};
@@ -189,7 +212,7 @@
 
     function frame(now) {
       if (stopped) return;
-      var t = (now - start) / 1000;
+      var t = roteiro(now);
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = "lighter";
       ctx.lineCap = "round";
