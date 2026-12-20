@@ -425,6 +425,12 @@ html.booting body {
 main.page-enter {
   animation: pageIn 320ms var(--ease-out);
 }
+/* O conteúdo ocupa pelo menos a tela: enquanto a Bíblia, a EBD etc. carregam,
+   o rodapé não sobe para depois descer de novo (a página "pulando", AUD-41). */
+main#main {
+  min-height: calc(100vh - var(--header-h));
+  min-height: calc(100svh - var(--header-h));
+}
 
 @keyframes reveal {
   from {
