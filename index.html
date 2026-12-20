@@ -37,6 +37,7 @@
       }
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="AD Belém" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
@@ -64,10 +65,10 @@
     </script>
 
     <link rel="preconnect" href="https://rtludbkopxbhiwlwycid.supabase.co" crossorigin />
-    <link rel="preload" as="image" href="/assets/img/brasao.svg" type="image/svg+xml" />
-    <!-- Fontes hospedadas aqui mesmo: nenhuma requisição ao Google ao abrir o site -->
+    <!-- Fontes hospedadas aqui mesmo: nenhuma requisição ao Google ao abrir o site.
+         Só a do texto é pré-carregada; a dos títulos (Fraunces) chega logo depois, sem
+         disputar banda com o CSS e o JS (AUD-117). -->
     <link rel="preload" as="font" href="/assets/fonts/inter-latin.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="font" href="/assets/fonts/fraunces-latin.woff2" type="font/woff2" crossorigin />
     <script>
       // Os dados públicos (/api/dados) começam a baixar junto com o HTML, e não depois dos
       // scripts (AUD-43). O fetch de js/core.js reaproveita esta resposta. No computador
@@ -346,23 +347,24 @@
       </p>
     </noscript>
 
-    <!-- Bibliotecas hospedadas aqui mesmo (versões fixas em vendor/VERSIONS.txt) -->
-    <script src="/vendor/supabase.js"></script>
-    <script src="/vendor/qrcode.js"></script>
-    <script src="/js/config.js"></script>
-    <script src="/js/compartilhado.js"></script>
-    <script src="/js/core.js"></script>
-    <script src="/js/site.js"></script>
-    <script src="/js/podcast.js"></script>
-    <script src="/js/privacy.js"></script>
-    <script src="/js/extras.js"></script>
-    <script src="/js/bible.js"></script>
-    <script src="/js/listen.js"></script>
-    <script src="/js/ebd.js"></script>
-    <script src="/js/harpa.js"></script>
-    <script src="/js/biblioteca.js"></script>
-    <script src="/js/acessibilidade.js"></script>
+    <!-- Bibliotecas hospedadas aqui mesmo (versões fixas em vendor/VERSIONS.txt).
+         "defer": rodam na mesma ordem, depois de a página ser lida (AUD-44). -->
+    <script defer src="/vendor/supabase.js"></script>
+    <script defer src="/vendor/qrcode.js"></script>
+    <script defer src="/js/config.js"></script>
+    <script defer src="/js/compartilhado.js"></script>
+    <script defer src="/js/core.js"></script>
+    <script defer src="/js/site.js"></script>
+    <script defer src="/js/podcast.js"></script>
+    <script defer src="/js/privacy.js"></script>
+    <script defer src="/js/extras.js"></script>
+    <script defer src="/js/bible.js"></script>
+    <script defer src="/js/listen.js"></script>
+    <script defer src="/js/ebd.js"></script>
+    <script defer src="/js/harpa.js"></script>
+    <script defer src="/js/biblioteca.js"></script>
+    <script defer src="/js/acessibilidade.js"></script>
     <!-- O painel (js/admin*.js e css/admin.css) é carregado só em /admin: loadAdminAssets em js/core.js -->
-    <script src="/js/main.js"></script>
+    <script defer src="/js/main.js"></script>
   </body>
 </html>
