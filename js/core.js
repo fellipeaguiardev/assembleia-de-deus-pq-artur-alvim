@@ -98,6 +98,10 @@ const defaultData = {
   // EBD: importação automática do sumário (Painel → EBD). Lida também pela
   // função diária da Vercel (api/rotina/[tarefa].mjs, /api/rotina/ebd).
   ebdSync: { enabled: true, magazines: ["adultos"], autoPublish: false },
+  // EBD: aviso da equipe no topo da página da EBD e na página inicial (Painel → EBD),
+  // ex.: férias. "ate" (AAAA-MM-DD, opcional): a partir desse dia o aviso some sozinho.
+  // "pausa": enquanto o aviso está no ar, some o cartão "Próxima lição"/"Lição de hoje".
+  ebdAviso: { ativo: true, texto: "Estamos de férias da EBD! As aulas voltam em janeiro. Até lá!", ate: "2027-01-03", pausa: true },
   // Biblioteca dos Jovens (Painel → Biblioteca). Regras vindas da planilha da
   // biblioteca; os números são usados pelo painel ao emprestar e renovar.
   library: {
@@ -205,6 +209,7 @@ const SETTINGS_KEYS = [
   "donations",
   "firstVisit",
   "ebdSync",
+  "ebdAviso",
   "library",
   "podcastFeed",
 ];
@@ -1057,6 +1062,7 @@ async function loadData() {
         about: { ...defaultData.about, ...(saved.about || {}) },
         firstVisit: { ...defaultData.firstVisit, ...(saved.firstVisit || {}) },
         ebdSync: { ...defaultData.ebdSync, ...(saved.ebdSync || {}) },
+        ebdAviso: { ...defaultData.ebdAviso, ...(saved.ebdAviso || {}) },
         library: { ...defaultData.library, ...(saved.library || {}) },
         socials: { ...defaultData.socials, ...(saved.socials || {}) },
         donations: { ...defaultData.donations, ...(saved.donations || {}) },

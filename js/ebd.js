@@ -235,6 +235,25 @@ async function initEbdView(param) {
   }
 }
 
+/* ---------- Aviso da equipe (Painel → EBD), ex.: férias ----------
+   Aparece no topo da página da EBD e na seção da página inicial. Some sozinho
+   no dia marcado em "ate" (se houver). */
+function ebdAvisoTexto(today = spToday()) {
+  const a = data.ebdAviso || {};
+  const texto = String(a.texto || "").trim();
+  if (!a.ativo || !texto) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(a.ate || "") && today >= a.ate) return "";
+  return texto;
+}
+
+// Férias: com o aviso no ar e "pausa" marcada, não há "lição da semana" para mostrar.
+const ebdEmPausa = () => !!ebdAvisoTexto() && data.ebdAviso?.pausa !== false;
+
+function ebdAvisoHTML() {
+  const t = ebdAvisoTexto();
+  return t ? `<p class="ebd-recado" role="note">${icon("sun", 18)} <span>${esc(t)}</span></p>` : "";
+}
+
 function ebdHeroHTML(eyebrow, title, lead, extra = "") {
   const schedule = ebdScheduleText();
   return `
@@ -252,7 +271,7 @@ function ebdHeroHTML(eyebrow, title, lead, extra = "") {
 function renderEbdSoon(root) {
   setMeta(ROUTE_META.ebd[0], ROUTE_META.ebd[1], "/ebd");
   root.innerHTML =
-    ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.") +
+    ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.", ebdAvisoHTML()) +
     `<div class="container ebd-body">${emptyState("school", "Em breve", "Os estudos da EBD vão aparecer aqui assim que a equipe publicar a primeira lição.", `<a class="btn btn-primary btn-sm" href="/cultos">Ver os horários</a>`)}</div>`;
 }
 
@@ -351,8 +370,9 @@ function ebdLessonListHTML(q, lessons) {
 
 async function renderEbdHub(root, alive) {
   await bibleIndex().catch(() => {});
-  const [current, quarters] = await Promise.all([ebdLoadCurrent(), ebdLoadQuarters()]);
+  const [atuais, quarters] = await Promise.all([ebdLoadCurrent(), ebdLoadQuarters()]);
   if (!alive()) return;
+  const current = ebdEmPausa() ? [] : atuais;
   if (EBD.unavailable || !quarters.length) return renderEbdSoon(root);
   setMeta(ROUTE_META.ebd[0], ROUTE_META.ebd[1], "/ebd");
   announce("Lições da Escola Bíblica carregadas");
@@ -366,7 +386,7 @@ async function renderEbdHub(root, alive) {
   const years = [...new Set(others.map((q) => q.year))];
 
   root.innerHTML =
-    ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.") +
+    ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.", ebdAvisoHTML()) +
     `<div class="container ebd-body">
       ${current.length ? `<div class="ebd-current-grid" data-stagger>${current.map(ebdLessonCardHTML).join("")}</div>` : ""}
       ${running
@@ -689,7 +709,7 @@ async function ebdCopyQuestions() {
 }
 
 /* ---------- Seção da página inicial ---------- */
-// Só aparece quando há lição publicada perto de hoje.
+// Só aparece quando há lição publicada perto de hoje ou aviso da equipe (ex.: férias).
 function ebdHomeHTML() {
   return `<section class="block tight ebd-home" id="ebdHome" hidden>
     <div class="container" data-reveal>
@@ -697,6 +717,7 @@ function ebdHomeHTML() {
         <div><span class="eyebrow">${icon("school", 15)} Escola Bíblica Dominical</span><h2>Lição da semana</h2></div>
         <a class="btn btn-ghost btn-sm" href="/ebd">Todas as lições ${icon("arrow", 14)}</a>
       </div>
+      <div id="ebdHomeAviso"></div>
       <div class="ebd-current-grid" id="ebdHomeCards"></div>
     </div>
   </section>`;
@@ -706,7 +727,13 @@ async function initEbdHome() {
   const sec = document.getElementById("ebdHome");
   if (!sec) return;
   try {
+    const aviso = ebdAvisoHTML();
+    if (aviso) {
+      document.getElementById("ebdHomeAviso").innerHTML = aviso;
+      sec.hidden = false;
+    }
     await bibleIndex().catch(() => {});
+    if (ebdEmPausa()) return;
     const current = await ebdLoadCurrent();
     if (!current.length || !document.body.contains(sec)) return;
     document.getElementById("ebdHomeCards").innerHTML = current.map(ebdLessonCardHTML).join("");

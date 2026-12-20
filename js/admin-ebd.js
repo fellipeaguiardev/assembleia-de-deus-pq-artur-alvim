@@ -101,6 +101,7 @@ function ebdOverviewHTML() {
       <div class="admin-empty">Nenhum trimestre cadastrado ainda.</div>
       <p class="admin-note">Toque em “Sincronizar agora” abaixo para importar o trimestre atual do sumário, ou cadastre à mão em “+ Novo trimestre”.</p>
     </div>
+    ${ebdAvisoCardHTML()}
     ${ebdSyncCardHTML()}`;
   }
   const today = spToday();
@@ -134,6 +135,7 @@ function ebdOverviewHTML() {
     </div>`
         : ""
     }
+    ${ebdAvisoCardHTML()}
     ${ebdSyncCardHTML()}
     ${q ? ebdQuarterFormHTML(q) : ""}
     <div class="admin-card">
@@ -512,6 +514,27 @@ function ebdSyncCardHTML() {
       <button class="btn btn-primary btn-sm" type="button" onclick="ebdSyncNow()" ${ebdAdmin.syncing ? "disabled" : ""}>${ebdAdmin.syncing ? "Sincronizando…" : "Sincronizar agora"}</button>
     </div>
   </div>`;
+}
+
+// Aviso no topo da página da EBD e na página inicial (ex.: férias): ebdAvisoTexto em js/ebd.js
+function ebdAvisoCardHTML() {
+  const a = { ...defaultData.ebdAviso, ...(data.ebdAviso || {}) };
+  const noAr = !!ebdAvisoTexto();
+  return `<div class="admin-card ebd-aviso-card">
+    <h3>Aviso na página da EBD</h3>
+    <label class="check"><input type="checkbox" ${a.ativo ? "checked" : ""} onchange="ebdAvisoSet('ativo', this.checked)"> Mostrar o aviso no topo da página da EBD e na página inicial</label>
+    <div class="field-row">
+      ${field("Texto do aviso", `<input type="text" maxlength="200" value="${esc(a.texto)}" placeholder="Ex.: Estamos de férias da EBD! As aulas voltam em janeiro." onchange="ebdAvisoSet('texto', this.value.trim())">`, true)}
+      ${field("Tirar o aviso sozinho no dia (opcional)", `<input type="date" value="${esc(a.ate)}" onchange="ebdAvisoSet('ate', this.value)">`)}
+    </div>
+    <label class="check"><input type="checkbox" ${a.pausa !== false ? "checked" : ""} onchange="ebdAvisoSet('pausa', this.checked)"> Férias: enquanto o aviso estiver no ar, esconder o cartão “Próxima lição” (as lições do trimestre continuam abertas para leitura)</label>
+    <p class="admin-note">${noAr ? "O aviso está aparecendo no site agora." : "O aviso não está aparecendo no site agora."} Serve para férias, recesso ou mudança de horário. Deixe a data em branco para o aviso ficar até alguém desmarcar.</p>
+  </div>`;
+}
+
+function ebdAvisoSet(key, value) {
+  data.ebdAviso = { ...defaultData.ebdAviso, ...(data.ebdAviso || {}), [key]: value };
+  persist({ rerenderAdmin: true });
 }
 
 function ebdSyncSet(key, value) {
