@@ -8,7 +8,7 @@
 #
 # Domínio: sem a variável SITE_URL, fica o endereço da Vercel. Para o domínio
 # próprio:  SITE_URL=https://xxx.org.br bash scripts/publicar.sh
-# O endereço é trocado em index.html, sitemap.xml, robots.txt e js/config.js
+# O endereço é trocado em index.html, sitemap.xml (gerado), robots.txt e js/config.js
 # da pasta montada (os arquivos do repositório não mudam) e o mesmo valor vai
 # para as funções de api/ (process.env.SITE_URL).
 #
@@ -33,7 +33,7 @@ fi
 
 mkdir -p "$DIST"
 cd "$SRC"
-cp index.html manifest.webmanifest sw.js robots.txt sitemap.xml favicon.ico vercel.json "$DIST/"
+cp index.html manifest.webmanifest sw.js robots.txt favicon.ico vercel.json "$DIST/"
 cp -r css js vendor assets data api "$DIST/"
 # Dependências das funções de api/ (imagem dos versículos): só o "dependencies" do
 # package.json; o Playwright e o serve (testes) ficam fora. A Vercel instala sozinha.
@@ -45,6 +45,10 @@ rm -f "$DIST/js/config.local.json" "$DIST/js/config.local.example.json"
 sed -i "s|VERSION: \"dev\"|VERSION: \"$BUILD\"|" "$DIST/js/config.js"
 sed -i "s|const CACHE_VERSION = \"[^\"]*\";|const CACHE_VERSION = \"adbelem-$BUILD\";|" "$DIST/sw.js"
 printf '{"v":"%s"}\n' "$BUILD" > "$DIST/version.json"
+# Sitemap gerado agora: páginas, capítulos da Bíblia, hinos e o que está publicado no
+# banco (notícias, lições, livros, episódios), com a data real de cada um (AUD-48).
+node scripts/gerar-sitemap.mjs "$DIST/sitemap.xml"
+grep -q "<loc>$PADRAO/biblia/joao/3</loc>" "$DIST/sitemap.xml" || { echo "O sitemap saiu incompleto"; exit 1; }
 grep -q "VERSION: \"$BUILD\"" "$DIST/js/config.js" || { echo "Não consegui carimbar a versão em js/config.js"; exit 1; }
 # Versão no endereço dos JS/CSS (?v=BUILD) no index.html, na lista SHELL do sw.js e nos
 # arquivos do painel (ADMIN_ASSETS em js/core.js). Com o endereço mudando a cada versão, o

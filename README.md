@@ -97,7 +97,7 @@ index.html            casca da página (carrega CSS, JS e a tela de abertura)
 vercel.json           rotas, cabeçalhos de segurança (CSP, HSTS…), cache, funções e agendamento
 manifest.webmanifest  app instalável (PWA)
 sw.js                 service worker: site abre sem internet
-robots.txt, sitemap.xml
+robots.txt            regras para os buscadores (o sitemap.xml é gerado ao publicar: scripts/gerar-sitemap.mjs)
 api/                  funções do servidor: contato.mjs (e-mail do formulário), ebd-sincronizar.mjs,
                       rotina/[tarefa].mjs (agendadas: EBD, resumo semanal e alertas por e-mail),
                       admin-acesso.mjs e admin-aprovar.mjs (liberação do painel por e-mail) e
@@ -1342,8 +1342,9 @@ SITE_URL=https://xxx.org.br bash scripts/publicar.sh   # produção com o domín
 ```
 
 O script monta uma pasta só com o que é público (`index.html`, `css`, `js`, `vendor`, `assets`,
-`data`, `manifest.webmanifest`, `sw.js`, `robots.txt`, `sitemap.xml`, `vercel.json`) e as funções
-de `api/`, carimba a versão (data e hora) em `js/config.js`, `sw.js` e `version.json` e publica
+`data`, `manifest.webmanifest`, `sw.js`, `robots.txt`, `vercel.json`) e as funções
+de `api/`, gera o `sitemap.xml` (páginas, capítulos, hinos e o que está publicado no banco,
+`scripts/gerar-sitemap.mjs`), carimba a versão (data e hora) em `js/config.js`, `sw.js` e `version.json` e publica
 pela Vercel CLI. Não é preciso mexer em `CACHE_VERSION` à mão.
 
 O site antigo no Netlify ficou só redirecionando para o endereço novo.
