@@ -188,3 +188,26 @@ test("pregação juntada: a descrição avisa e as emendas ficam gravadas; o pro
   assert.deepEqual(c.emendas, []);
   assert.match(c.description, /Culto completo no YouTube: https:\/\/www\.youtube\.com\/watch\?v=0{11}$/, "igual a antes");
 });
+
+/* ---------- Cultos antigos (20261221140000_cultos_antigos_em_partes.sql) ---------- */
+test("cultos antigos: junta os 6 cultos em ordem, grava o horário, não mexe no que a equipe fez e rodar de novo não muda nada", async () => {
+  const { rodarArquivo } = await import("../banco/montar.mjs");
+  const ids = ["5z8WUh4pgHI", "94q-d2GKV6s", "PZ6eBjUh9LI", "RgoArAjQcb8", "6b0NVHT8PvI", "LSWLnkD5-4A", "HYymAK-f9-c", "xSArM4ue5Mk", "CVr-zuvT1_4", "Mj3xEtBfgHw", "HRHSC_9eY1E", "PCCzBn90RMk", "j6URM09GBEY", "w2W1-bAcTuE", "mHKDPJpjGBk", "gwUIw9BZJGI"];
+  for (const yt of ids) await video(yt);
+  // a equipe já separou o de 24/09 no painel: o arquivo não mexe nele
+  await db.query("update public.videos set culto_manual = true where youtube_id = 'PZ6eBjUh9LI'");
+  await rodarArquivo(db, "20261221140000_cultos_antigos_em_partes.sql");
+  const grupo = async (yt) => (await db.query("select v2.youtube_id, v2.parte from public.videos v1 join public.videos v2 on v2.culto = v1.culto where v1.youtube_id = $1 order by v2.parte", [yt])).rows.map((r) => r.youtube_id);
+  assert.deepEqual(await grupo("CVr-zuvT1_4"), ["HYymAK-f9-c", "xSArM4ue5Mk", "CVr-zuvT1_4"]);
+  assert.deepEqual(await grupo("HRHSC_9eY1E"), ["Mj3xEtBfgHw", "HRHSC_9eY1E"]);
+  assert.deepEqual(await grupo("w2W1-bAcTuE"), ["PCCzBn90RMk", "j6URM09GBEY", "w2W1-bAcTuE"]);
+  assert.deepEqual(await grupo("RgoArAjQcb8"), [], "24/09 ficou como a equipe deixou");
+  assert.deepEqual(await grupo("gwUIw9BZJGI"), [], "Ceia de manhã e culto à noite: separados");
+  const h = (await db.query("select inicio_em, duracao, culto_manual from public.videos where youtube_id = 'HRHSC_9eY1E'")).rows[0];
+  assert.ok(h.inicio_em && h.duracao > 0);
+  assert.equal(h.culto_manual, false, "fica como juntado automaticamente");
+  const antes = (await db.query("select youtube_id, culto, parte, inicio_em, duracao from public.videos order by youtube_id")).rows;
+  await rodarArquivo(db, "20261221140000_cultos_antigos_em_partes.sql");
+  const depois = (await db.query("select youtube_id, culto, parte, inicio_em, duracao from public.videos order by youtube_id")).rows;
+  assert.deepEqual(depois, antes);
+});
