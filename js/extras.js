@@ -340,15 +340,20 @@ function injectStructuredData() {
     s.youtube?.enabled && c.youtubeUrl,
     s.facebook?.enabled && c.facebookUrl,
   ].filter((u) => u && safeUrl(u));
+  // O mesmo "@id" do bloco fixo do index.html (que o Google lê sem rodar o JS): os dois
+  // viram uma igreja só; aqui entram os dados do painel e os próximos eventos (AUD-108).
+  const igreja = SITE_URL + "/#igreja";
+  const endereco = (txt) => ({ "@type": "PostalAddress", streetAddress: txt, addressLocality: "São Paulo", addressRegion: "SP", addressCountry: "BR" });
   const json = {
     "@context": "https://schema.org",
     "@type": "Church",
+    "@id": igreja,
     name: c.name,
     url: origin + "/",
     logo: origin + "/assets/img/logo-adbelem.png",
     image: origin + "/assets/img/og-image.jpg",
     telephone: c.phone || undefined,
-    address: { "@type": "PostalAddress", streetAddress: c.address, addressLocality: "São Paulo", addressRegion: "SP", addressCountry: "BR" },
+    address: endereco(c.address),
     sameAs,
     event: upcomingEvents()
       .slice(0, 10)
@@ -360,7 +365,8 @@ function injectStructuredData() {
         eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
         description: ev.description || undefined,
         image: safeUrl(ev.image) || undefined,
-        location: { "@type": "Place", name: ev.location || c.name, address: ev.address || c.address },
+        location: { "@type": "Place", name: ev.location || c.name, address: endereco(ev.address || c.address) },
+        organizer: { "@id": igreja },
       })),
   };
   let el = document.getElementById("ldjson");

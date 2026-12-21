@@ -4,10 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Assembleia de Deus Belém - Parque Artur Alvim | São Paulo</title>
-    <meta
-      name="description"
-      content="Assembleia de Deus Belém - Parque Artur Alvim, São Paulo. Confira horários dos cultos, eventos, departamentos, notícias, podcast, localização e informações da igreja."
-    />
+    <!-- Mesmo texto de ROUTE_META.home (js/compartilhado.js), que o site aplica depois (AUD-118) -->
+    <meta name="description" content="Assembleia de Deus Belém - Parque Artur Alvim, São Paulo: horários dos cultos, Bíblia online, eventos, vídeos, departamentos e localização." />
     <link rel="canonical" href="https://www.adbelemparquealvim.org.br/" />
     <meta name="theme-color" content="#003399" />
     <!-- O site tem tema claro e escuro próprios (css/escuro.css): o navegador não
@@ -46,11 +44,13 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:site_name" content="Assembleia de Deus Belém - Parque Artur Alvim" />
     <meta property="og:title" content="Assembleia de Deus Belém - Parque Artur Alvim" />
-    <meta property="og:description" content="Horários dos cultos, eventos, departamentos, podcast e localização." />
+    <meta property="og:description" content="Assembleia de Deus Belém - Parque Artur Alvim, São Paulo: horários dos cultos, Bíblia online, eventos, vídeos, departamentos e localização." />
     <meta property="og:url" content="https://www.adbelemparquealvim.org.br/" />
     <meta property="og:image" content="https://www.adbelemparquealvim.org.br/assets/img/og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:alt" content="Brasão da Assembleia de Deus Belém - Parque Artur Alvim" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- Nome do site na busca do Google (acima do endereço, ao lado do ícone).
          Fica no HTML (e não só no JS) para o Google ler já na primeira passada. -->
@@ -61,6 +61,31 @@
         "name": "Assembleia de Deus Belém - Parque Artur Alvim",
         "alternateName": ["AD Belém Parque Artur Alvim", "AD Belém Artur Alvim"],
         "url": "https://www.adbelemparquealvim.org.br/"
+      }
+    </script>
+    <!-- A igreja para o Google, sem depender do JavaScript (AUD-108). Os próximos eventos
+         entram depois pelo js/extras.js, com o mesmo "@id". Endereço, mapa e redes iguais
+         aos do painel (Configurações): se mudarem lá, mude aqui também. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Church",
+        "@id": "https://www.adbelemparquealvim.org.br/#igreja",
+        "name": "Assembleia de Deus Belém - Parque Artur Alvim",
+        "alternateName": "AD Belém - Pq. Artur Alvim",
+        "url": "https://www.adbelemparquealvim.org.br/",
+        "logo": "https://www.adbelemparquealvim.org.br/assets/img/logo-adbelem.png",
+        "image": "https://www.adbelemparquealvim.org.br/assets/img/og-image.jpg",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Rua Maria Eugênia Celso, 85 - Parque Artur Alvim",
+          "addressLocality": "São Paulo",
+          "addressRegion": "SP",
+          "postalCode": "03568-050",
+          "addressCountry": "BR"
+        },
+        "hasMap": "https://maps.app.goo.gl/DFs4ZSPeF1dMwKzz6",
+        "sameAs": ["https://instagram.com/adparquealvim", "https://youtube.com/@ADParqueArturAlvim", "https://facebook.com/Adparquealvim"]
       }
     </script>
 
@@ -330,7 +355,9 @@
     <script src="/js/intro.js"></script>
 
     <!-- Conteúdo público (renderizado por js/site.js) -->
-    <div id="siteRoot" aria-busy="true"></div>
+    <!-- O bloco "servidor" é o título, a descrição e os links da página para quem lê só o
+         HTML (api/_lib/paginas.mjs troca por página; o site troca tudo ao montar, AUD-109). -->
+    <div id="siteRoot" aria-busy="true"><!--servidor--><div class="pagina-servidor"><h1>Assembleia de Deus Belém - Parque Artur Alvim</h1><p>Assembleia de Deus Belém - Parque Artur Alvim, São Paulo: horários dos cultos, Bíblia online, eventos, vídeos, departamentos e localização.</p><nav aria-label="Páginas do site"><ul><li><a href="/cultos">Horários dos cultos</a></li><li><a href="/biblia">Bíblia</a></li><li><a href="/palavra">Palavra Diária</a></li><li><a href="/harpa">Harpa Cristã</a></li><li><a href="/ebd">Escola Bíblica Dominical</a></li><li><a href="/videos">Vídeos e transmissões</a></li><li><a href="/eventos">Eventos</a></li><li><a href="/noticias">Notícias</a></li><li><a href="/podcast">Podcast</a></li><li><a href="/sobre">Quem somos</a></li><li><a href="/primeira-visita">Sua primeira visita</a></li><li><a href="/departamentos">Departamentos</a></li><li><a href="/doacoes">Ofertas e doações</a></li><li><a href="/oracao">Pedido de oração</a></li></ul></nav></div><!--/servidor--></div>
 
     <!-- Painel administrativo: acesse /admin -->
     <div id="adminRoot" aria-hidden="true">

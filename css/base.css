@@ -425,6 +425,22 @@ html.booting body {
 main.page-enter {
   animation: pageIn 320ms var(--ease-out);
 }
+/* Título, descrição e links que vêm no HTML (api/_lib/paginas.mjs, AUD-109): ficam por
+   baixo da abertura e o site troca pela página ao montar. Só aparecem sem JavaScript. */
+.pagina-servidor {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 20px;
+  line-height: 1.6;
+}
+.pagina-servidor ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding: 0;
+  list-style: none;
+}
 /* O conteúdo ocupa pelo menos a tela: enquanto a Bíblia, a EBD etc. carregam,
    o rodapé não sobe para depois descer de novo (a página "pulando", AUD-41). */
 main#main {
