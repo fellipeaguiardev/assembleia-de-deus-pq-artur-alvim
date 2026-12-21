@@ -1,0 +1,190 @@
+// Culto em várias partes (Fase 2), no banco local (PGlite):
+//  - 20261221120000_culto_em_partes.sql: juntar/separar/ordem do painel e os
+//    grupos automáticos do programa da pregação (pregacao_lives);
+//  - 20261221130000_pregacao_trechos.sql: pregação em trechos, emendas e a
+//    descrição do episódio.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { montarBanco } from "../banco/montar.mjs";
+
+let db;
+const CHAVE = randomBytes(32).toString("hex"); // chave de teste, só neste banco local
+const URL_OK = (nome) => `https://abcdefghij.supabase.co/storage/v1/object/public/images/${nome}`;
+
+before(async () => {
+  db = await montarBanco();
+  await db.query("update private.pregacao_key set key_hash = $1 where id = 1", [createHash("sha256").update(CHAVE).digest("hex")]);
+  // Só neste banco de teste: "é admin" = teste.admin ligado (o portão de verdade tem testes próprios).
+  await db.exec("create or replace function public.is_site_admin() returns boolean language sql stable as $$ select current_setting('teste.admin', true) = '1' $$;");
+});
+after(() => db?.close());
+
+const admin = (sim) => db.query("select set_config('teste.admin', $1, false)", [sim ? "1" : "0"]);
+const id11 = (c) => c.repeat(11);
+async function video(yt, { titulo = "Culto", data = "2026-12-20" } = {}) {
+  return (await db.query("insert into public.videos (title, youtube_url, youtube_id, date, source) values ($1, $2, $3, $4, 'auto') returning id", [titulo, `https://www.youtube.com/watch?v=${yt}`, yt, data])).rows[0].id;
+}
+const partes = async (ids) =>
+  (await db.query("select id, culto, parte, culto_manual from public.videos where id = any($1::uuid[]) order by parte nulls last, created_at", [ids])).rows;
+const lives = (l, g = []) => db.query("select public.pregacao_lives($1, $2::jsonb, $3::jsonb) r", [CHAVE, JSON.stringify(l), JSON.stringify(g)]).then((r) => r.rows[0].r);
+
+/* ---------- Painel: juntar, separar, ordem ---------- */
+test("juntar: a live passa a ser a Parte 2 do culto da anterior; a 3ª vira a Parte 3", async () => {
+  await admin(true);
+  const [a, b, c] = [await video(id11("a")), await video(id11("b")), await video(id11("c"))];
+  const culto = (await db.query("select public.videos_juntar($1, $2) c", [b, a])).rows[0].c;
+  await db.query("select public.videos_juntar($1, $2)", [c, b]);
+  const r = await partes([a, b, c]);
+  assert.deepEqual(r.map((x) => [x.id, x.parte]), [[a, 1], [b, 2], [c, 3]]);
+  assert.ok(r.every((x) => x.culto === culto && x.culto_manual), "mesmo culto, marcado como da equipe");
+  // juntar de novo com o mesmo culto não muda nada
+  await db.query("select public.videos_juntar($1, $2)", [c, a]);
+  assert.deepEqual((await partes([a, b, c])).map((x) => x.parte), [1, 2, 3]);
+});
+
+test("ordem: troca a Parte 1 com a Parte 2 num update só; lista errada é recusada", async () => {
+  await admin(true);
+  const [a, b] = [await video(id11("d")), await video(id11("e"))];
+  const culto = (await db.query("select public.videos_juntar($1, $2) c", [b, a])).rows[0].c;
+  await db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [b, a]]);
+  assert.deepEqual((await partes([a, b])).map((x) => x.id), [b, a]);
+  await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [a]]), /VIDEOS_ORDEM/);
+  await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [a, a]]), /VIDEOS_ORDEM/);
+});
+
+test("separar: as outras partes são renumeradas; culto que fica com uma live deixa de ser culto", async () => {
+  await admin(true);
+  const [a, b, c] = [await video(id11("f")), await video(id11("g")), await video(id11("h"))];
+  await db.query("select public.videos_juntar($1, $2)", [b, a]);
+  await db.query("select public.videos_juntar($1, $2)", [c, b]);
+  await db.query("select public.videos_separar($1)", [b]);
+  let r = await partes([a, b, c]);
+  assert.deepEqual(r.map((x) => [x.id, x.parte]), [[a, 1], [c, 2], [b, null]]);
+  await db.query("select public.videos_separar($1)", [c]);
+  r = await partes([a, b, c]);
+  assert.ok(r.every((x) => x.culto === null && x.parte === null), "nenhum culto sobrou");
+  assert.ok(r.every((x) => x.culto_manual), "a regra automática não junta de novo");
+});
+
+test("no máximo 9 partes", async () => {
+  await admin(true);
+  const ids = [];
+  for (const c of "ijklmnopq") ids.push(await video(id11(c)));
+  for (let i = 1; i < 9; i++) await db.query("select public.videos_juntar($1, $2)", [ids[i], ids[i - 1]]);
+  const decima = await video(id11("r"));
+  await assert.rejects(db.query("select public.videos_juntar($1, $2)", [decima, ids[8]]), /VIDEOS_PARTES/);
+});
+
+test("quem não é admin não junta, e o visitante nem chama a função", async () => {
+  const [a, b] = [await video(id11("s")), await video(id11("t"))];
+  await admin(false);
+  await assert.rejects(db.query("select public.videos_juntar($1, $2)", [b, a]), /Sem permissão/);
+  await assert.rejects(db.query("select public.videos_separar($1)", [a]), /Sem permissão/);
+  await db.exec("set role anon;");
+  await assert.rejects(db.query("select public.videos_juntar($1, $2)", [b, a]), /permission denied/);
+  await db.exec("reset role;");
+});
+
+/* ---------- Programa: horário e grupos automáticos ---------- */
+test("pregacao_lives: grava o horário e junta pela regra; rodar de novo não muda nada", async () => {
+  const [a, b] = [await video(id11("u")), await video(id11("v"))];
+  const l = [
+    { video: id11("u"), inicio_em: "2026-12-20T21:00:00Z", duracao: 3000 },
+    { video: id11("v"), inicio_em: "2026-12-20T21:55:00Z", duracao: 4000 },
+  ];
+  assert.deepEqual(await lives(l, [[id11("u"), id11("v")]]), { gravadas: 2, agrupados: 1 });
+  const r = await partes([a, b]);
+  assert.deepEqual(r.map((x) => [x.id, x.parte, x.culto_manual]), [[a, 1, false], [b, 2, false]]);
+  assert.deepEqual(await lives(l, [[id11("u"), id11("v")]]), { gravadas: 0, agrupados: 0 });
+  const h = (await db.query("select duracao, inicio_em from public.videos where id = $1", [b])).rows[0];
+  assert.equal(h.duracao, 4000);
+  assert.equal(new Date(h.inicio_em).toISOString(), "2026-12-20T21:55:00.000Z");
+});
+
+test("pregacao_lives: não mexe no que a equipe juntou/separou, nem em live ainda não importada", async () => {
+  await admin(true);
+  const [a, b] = [await video(id11("w")), await video(id11("x"))];
+  await db.query("select public.videos_juntar($1, $2)", [b, a]);
+  await db.query("select public.videos_separar($1)", [b]);
+  assert.equal((await lives([], [[id11("w"), id11("x")]])).agrupados, 0, "separado pela equipe fica separado");
+  assert.equal((await lives([], [[id11("w"), id11("y")]])).agrupados, 0, "id11('y') não está na tabela");
+});
+
+test("pregacao_lives: confere a chave e recusa dados estranhos", async () => {
+  await assert.rejects(db.query("select public.pregacao_lives('x', '[]'::jsonb, '[]'::jsonb)"), /PREGACAO_CHAVE/);
+  await assert.rejects(lives([{ video: "curto", inicio_em: "2026-12-20T21:00:00Z", duracao: 1 }]), /PREGACAO_LIVES/);
+  await assert.rejects(lives([{ video: id11("u"), inicio_em: "2026-12-20T21:00:00Z", duracao: -5 }]), /PREGACAO_LIVES/);
+  await assert.rejects(lives([], [[id11("u")]]), /PREGACAO_GRUPO/, "grupo de uma live só");
+  await assert.rejects(lives([], [[id11("u"), id11("u")]]), /PREGACAO_GRUPO/, "repetida");
+  await assert.rejects(lives([], [[id11("u"), "x'; drop--"]]), /PREGACAO_GRUPO/);
+});
+
+/* ---------- Pregação em trechos ---------- */
+const salvar = (video, dados) => db.query("select public.pregacao_salvar($1, $2, $3::jsonb) s", [CHAVE, video, JSON.stringify(dados)]).then((r) => r.rows[0].s);
+const P1 = id11("1");
+const P2 = id11("2");
+const P3 = id11("3");
+
+test("pregação que caiu no meio: um registro só (na Parte 1), com os trechos; a Parte 2 fica 'conhecida'", async () => {
+  const s = await salvar(P1, {
+    titulo: "Culto da Família", culto_em: "2026-12-20T21:00:00Z", confianca: "alta", tema: "Fé", pregador: "Pr. Fulano",
+    partes: [P1, P2, P3],
+    trechos: [{ video: P1, inicio: 3600, fim: null }, { video: P2, inicio: 15, fim: 1500 }],
+  });
+  assert.equal(s, "fila");
+  const p = (await db.query("select inicio, fim, trechos, partes from public.pregacoes where video_id = $1", [P1])).rows[0];
+  assert.equal(p.inicio, 3600, "inicio repete o do 1º trecho");
+  assert.equal(p.fim, null);
+  assert.deepEqual(p.partes, [P1, P2, P3]);
+  const estado = (await db.query("select public.pregacao_estado($1) e", [CHAVE])).rows[0].e;
+  for (const v of [P1, P2, P3]) assert.ok(estado.conhecidos.includes(v), `${v} conhecido`);
+  assert.ok(Array.isArray(estado.lives));
+});
+
+test("trechos inválidos são recusados (pela função e pela regra da tabela)", async () => {
+  const base = { confianca: "alta", partes: [id11("4"), id11("5")] };
+  const v = id11("4");
+  await assert.rejects(salvar(v, { ...base, trechos: [{ video: v, inicio: 100, fim: 50 }] }), /PREGACAO_TRECHOS/, "fim antes do início");
+  await assert.rejects(salvar(v, { ...base, trechos: [{ video: v, inicio: 100, fim: 500 }, { video: v, inicio: 400, fim: 900 }] }), /PREGACAO_TRECHOS/, "sobrepostos");
+  await assert.rejects(salvar(v, { ...base, trechos: [{ video: v, inicio: -1 }] }), /PREGACAO_TRECHOS/, "tempo negativo");
+  await assert.rejects(salvar(v, { ...base, trechos: [{ video: v, inicio: 1, x: 1 }] }), /PREGACAO_TRECHOS/, "campo estranho");
+  await assert.rejects(salvar(v, { ...base, trechos: [{ video: id11("9"), inicio: 1 }] }), /PREGACAO_TRECHOS/, "vídeo fora das partes");
+  await assert.rejects(salvar(id11("5"), { ...base }), /PREGACAO_PARTES/, "a linha é da Parte 1");
+  await assert.rejects(
+    db.query("insert into public.pregacoes (video_id, trechos) values ($1, $2::jsonb)", [id11("6"), JSON.stringify([{ video: "curto", inicio: 1 }])]),
+    /pregacoes_trechos_check/,
+  );
+});
+
+test("pregação toda na Parte 2: o link do episódio vai para a Parte 2; publicar grava as emendas", async () => {
+  const [A, B] = [id11("7"), id11("8")];
+  await salvar(A, { titulo: "Culto Público", confianca: "media", partes: [A, B], trechos: [{ video: B, inicio: 30, fim: 2400 }] });
+  const nome = (await db.query("select public.pregacao_vale($1, $2) n", [CHAVE, A])).rows[0].n;
+  await db.query("select public.pregacao_publicar($1, $2, $3, $4, $5::int[])", [CHAVE, A, nome, URL_OK(nome), []]);
+  const ep = (await db.query("select e.youtube_url, e.description from public.podcasts e join public.pregacoes p on p.episodio = e.id where p.video_id = $1", [A])).rows[0];
+  assert.equal(ep.youtube_url, `https://www.youtube.com/watch?v=${B}&t=30s`);
+  assert.match(ep.description, /em 2 partes:\nParte 1: https:\/\/www\.youtube\.com\/watch\?v=7{11}\nParte 2: https:\/\/www\.youtube\.com\/watch\?v=8{11}/);
+  assert.doesNotMatch(ep.description, /caiu durante a pregação/, "a pregação não foi partida");
+});
+
+test("pregação juntada: a descrição avisa e as emendas ficam gravadas; o programa antigo (4 argumentos) também publica", async () => {
+  const nome = (await db.query("select public.pregacao_vale($1, $2) n", [CHAVE, P1])).rows[0].n;
+  await assert.rejects(db.query("select public.pregacao_publicar($1, $2, $3, $4, $5::int[])", [CHAVE, P1, nome, URL_OK(nome), [-3]]), /PREGACAO_EMENDAS/);
+  await db.query("select public.pregacao_publicar($1, $2, $3, $4, $5::int[])", [CHAVE, P1, nome, URL_OK(nome), [1420]]);
+  const p = (await db.query("select p.emendas, e.description, e.youtube_url from public.pregacoes p join public.podcasts e on e.id = p.episodio where p.video_id = $1", [P1])).rows[0];
+  assert.deepEqual(p.emendas, [1420]);
+  assert.match(p.description, /caiu durante a pregação: este áudio junta as 2 partes/);
+  assert.match(p.description, /em 3 partes:/);
+  assert.equal(p.youtube_url, `https://www.youtube.com/watch?v=${P1}&t=3600s`);
+
+  // pregação comum, chamada como o rodar.mjs de antes (sem p_emendas)
+  const C = id11("0");
+  await db.query("insert into public.pregacoes (video_id, titulo, culto_em, inicio, status) values ($1, 'Culto', now(), 60, 'fila')", [C]);
+  const n2 = (await db.query("select public.pregacao_vale($1, $2) n", [CHAVE, C])).rows[0].n;
+  await db.query("select public.pregacao_publicar(p_key => $1, p_video => $2, p_arquivo => $3, p_audio_url => $4)", [CHAVE, C, n2, URL_OK(n2)]);
+  const c = (await db.query("select p.status, p.emendas, e.description from public.pregacoes p join public.podcasts e on e.id = p.episodio where p.video_id = $1", [C])).rows[0];
+  assert.equal(c.status, "pronta");
+  assert.deepEqual(c.emendas, []);
+  assert.match(c.description, /Culto completo no YouTube: https:\/\/www\.youtube\.com\/watch\?v=0{11}$/, "igual a antes");
+});
