@@ -867,9 +867,12 @@ podcast". São três partes:
 1. **Programa no computador** (`scripts/pregacao/rodar.mjs`). O Agendador de Tarefas do Windows roda
    ele de hora em hora, sem abrir janela. A cada rodada ele:
    - lê as últimas lives do canal com o yt-dlp;
-   - para cada live nova que terminou há mais de 1 hora (e começou nos últimos 8 dias: com o
-     computador desligado uns dias, nenhuma live se perde), pede ao
-     site para o Gemini achar a pregação (no máximo 2 por rodada, para poupar a cota);
+   - grava o horário de cada live e junta as partes do mesmo culto (veja "Culto em várias partes",
+     abaixo);
+   - para cada culto novo que terminou há mais de 2 horas, sem live no ar ou em processamento no
+     canal (e começou nos últimos 8 dias: com o computador desligado uns dias, nenhuma live se
+     perde), pede ao site para o Gemini achar a pregação (no máximo 2 por rodada, para poupar a
+     cota);
    - para cada pregação na fila: baixa só o áudio da live (cerca de 5 s; se o YouTube recusar o
      download, tenta 3 vezes com 30 s de intervalo) e trata o áudio com o ffmpeg em 3 passos:
      1. corta a pregação, em mono, com o volume igualado (`loudnorm`, depois de volta a 44,1 kHz) e
@@ -955,8 +958,8 @@ alta.
 - **403:** a recusa volta em ~0,2 s, sem assistir nada. O código tenta uma vez em cada modelo e só
   mostra o erro se todos recusarem.
 - **Live que acabou agora:** enquanto o YouTube processa a gravação (`live_status` = `post_live`), o
-  Google pode recusar o vídeo. O programa só analisa live já processada (`was_live`), 1 hora depois do
-  fim; no painel, espere algumas horas antes de "Achar a pregação".
+  Google pode recusar o vídeo. O programa só analisa live já processada (`was_live`), 2 horas depois do
+  fim do culto; no painel, espere algumas horas antes de "Achar a pregação".
 - **Live presa em processamento** (a de 26/11/2026 continuou `post_live` por mais de 14 h, e o Gemini
   recusou nos 3 modelos): quando o "Achar a pregação" falha, o painel mostra os campos **vazios**. A
   equipe anota no YouTube onde a pregação começa e termina, preenche e toca em "Gerar o áudio"; o
@@ -972,7 +975,9 @@ alta.
 - **Computador novo:** `node scripts/pregacao/nova-chave.mjs --trocar` mostra o `update` para rodar
   no Supabase. A chave antiga deixa de valer.
 - **Registro:** `%USERPROFILE%\.pregacao-podcast\registro.log`.
-- **Teste sem publicar:** `node scripts/pregacao/rodar.mjs --simular`.
+- **Teste sem publicar:** `node scripts/pregacao/rodar.mjs --simular` (não chama o Gemini, não
+  publica e não grava nada no banco). Com `--simular --exemplo`, mostra o plano de um culto em 3
+  partes com lives de exemplo, sem internet e sem a chave.
 - **Desinstalar:** `Unregister-ScheduledTask -TaskName "Pregacao no podcast"`.
 - O yt-dlp se atualiza sozinho uma vez por dia, porque o YouTube muda sempre.
 
@@ -992,6 +997,34 @@ alta.
   liberam para visitantes **só** arquivos que estão no lixo (`pregacao_apagavel`).
 - Para mudar o prazo: `"diasNoPodcast": 120` no `config.json` (mínimo 30, travado no banco).
 - Neste computador não fica áudio: a pasta `tmp` é esvaziada a cada rodada.
+
+### Culto em várias partes
+
+Quando a internet cai no meio do culto, a mídia abre outra live e o culto fica dividido em 2 ou mais
+vídeos. O site mostra um card só, com os botões Parte 1 · Parte 2 (`agruparPartes` em
+`js/compartilhado.js`), e o painel → Vídeos permite juntar, separar e trocar a ordem das partes.
+
+**Quem junta** (`scripts/pregacao/cultos.mjs`, `agruparLives`): a live que começou **até 60 min depois
+do fim da anterior**, no mesmo dia (horário de São Paulo), é a parte seguinte do mesmo culto (no máximo
+9 partes). Duas lives no ar ao mesmo tempo não juntam. Os 60 min mudam no painel → Igreja & redes,
+"Juntar lives do mesmo culto (minutos)" (10 a 240). A cada rodada o programa:
+- lê no YouTube o horário de até 10 lives que ainda não têm (`inicio_em` e `duracao` na tabela
+  `videos`);
+- manda os horários e os grupos ao banco (`pregacao_lives`, migração
+  `20261221120000_culto_em_partes.sql`). O banco **não mexe** no que a equipe juntou ou separou no
+  painel (`culto_manual`), não separa nada sozinho e ignora live que ainda não foi importada do
+  YouTube (a rodada seguinte tenta de novo);
+- espera o culto **fechar**: 2 horas depois do fim da última parte, e nenhuma live no ar ou em
+  processamento no canal (`cultoFechou`). Só então manda o culto ao Gemini.
+
+Por enquanto o Gemini procura a pregação em cada parte separada. Quando a pregação passa de uma parte
+para a outra, a equipe confere no painel.
+
+**Cultos antigos:** os 6 cultos divididos até 13/12/2026 (14 lives) foram juntados pela migração
+`20261221140000_cultos_antigos_em_partes.sql`. Para conferir se falta algum:
+`node scripts/pregacao/rodar.mjs --agrupar-antigos --simular` (lê o horário de cada vídeo do site no
+YouTube, ~5 s por vídeo, e só mostra os cultos novos em partes). Sem `--simular`, grava os horários e
+junta pelo mesmo caminho do banco (o que a equipe mexeu no painel fica como está).
 
 ## Resumo semanal e alertas por e-mail
 
