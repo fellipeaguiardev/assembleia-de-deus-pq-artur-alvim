@@ -3,6 +3,8 @@
 -- ------------------------------------------------------------
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada. Precisa ter rodado antes 20261209120000_pregacao_rascunho.sql.
+-- ⚠️ Depois de 20261221130000_pregacao_trechos.sql: se rodar este de novo, rode
+--    aquele de novo em seguida (este recria a versão antiga de pregacao_publicar).
 --
 -- Corrige pregacao_arquivar_antigas (o programa do PC chama uma vez por dia):
 --  1. Episódio que a equipe numerou (episode_number diferente de 0) para
@@ -142,8 +144,8 @@ grant execute on function public.pregacao_arquivar_antigas(text, int) to anon, a
 select 'coluna no_podcast_desde' as item,
        exists(select 1 from information_schema.columns where table_schema = 'public' and table_name = 'pregacoes' and column_name = 'no_podcast_desde')::text as valor
 union all
-select 'publicar grava a data', (select prosrc like '%no_podcast_desde = now()%' from pg_proc where proname = 'pregacao_publicar')::text
+select 'publicar grava a data', (select bool_or(prosrc like '%no_podcast_desde = now()%') from pg_proc where proname = 'pregacao_publicar')::text
 union all
-select 'endereço só do Storage', (select prosrc like '%supabase\\.co/storage/v1/object/public/images/%' from pg_proc where proname = 'pregacao_publicar')::text
+select 'endereço só do Storage', (select bool_or(prosrc like '%supabase\\.co/storage/v1/object/public/images/%') from pg_proc where proname = 'pregacao_publicar')::text
 union all
 select 'pula episódio numerado', (select prosrc like '%v_mantidas%' from pg_proc where proname = 'pregacao_arquivar_antigas')::text;
