@@ -1,12 +1,15 @@
 # Checagem automática a cada push (e em pull requests):
 #  1. checar: sintaxe do JS, arquivos citados pelo site, rotas, migrations,
 #     hash das bibliotecas em vendor/ e procura de segredos (scripts/verificar.mjs, sem dependências).
+#  1b. unidade: node --test (tests/unidade: funções de api/, SQL das migrations
+#     num Postgres de teste em memória, PIX, ações do HTML), sem rede.
 #  2. fumaca: smoke test no navegador (Playwright, tests/fumaca.spec.mjs),
 #     só depois da checagem: abre as páginas principais no celular e no
 #     computador, só leitura, com o banco de produção pela internet.
 # No computador:
 #   node scripts/verificar.mjs
-#   npm ci && npx playwright install chromium && npx playwright test
+#   npm ci && node --test
+#   npx playwright install chromium && npx playwright test
 name: Checagem
 
 on:
@@ -34,6 +37,24 @@ jobs:
           node-version: 22
       - name: Sintaxe, arquivos citados e segredos
         run: node scripts/verificar.mjs
+
+  unidade:
+    name: Testes de unidade (node --test)
+    needs: checar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dependências (o banco de teste dos testes de SQL)
+        run: npm ci
+      - name: Funções do servidor, SQL e regras (tests/unidade)
+        run: node --test
 
   fumaca:
     name: Smoke test (Playwright)
