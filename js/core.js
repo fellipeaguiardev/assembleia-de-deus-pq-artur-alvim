@@ -34,6 +34,7 @@ const defaultData = {
     facebookUrl: "https://facebook.com/Adparquealvim",
     mapsUrl: "https://maps.app.goo.gl/DFs4ZSPeF1dMwKzz6",
     liveChannelId: "",
+    liveJuntarMin: 60, // live que começa até N min depois do fim da anterior é a próxima parte do culto
     privacyEmail: "",
   },
   hero: {
@@ -736,6 +737,8 @@ const mapVideo = (v) => ({
   youtubeUrl: v.youtube_url || v.youtubeUrl || "",
   youtube_id: v.youtube_id || ytId(v.youtube_url || v.youtubeUrl) || null,
   source: v.source || "manual",
+  culto: v.culto || null, // lives do mesmo culto (a transmissão caiu): agruparPartes
+  parte: v.parte || null,
 });
 const mapService = (s) => ({ id: s.id, day: s.day || "", items: s.items || [] });
 // Segunda → Domingo; o que não é dia da semana (ex.: "Novo dia") vai para o fim.
@@ -940,7 +943,7 @@ async function openAdminRoute() {
    recebe tudo, inclusive rascunhos, em loadAdminOnlyData. */
 const LIST_QUERIES = {
   videos: {
-    cols: "id,title,youtube_url,youtube_id,category,date,description,source,created_at",
+    cols: "id,title,youtube_url,youtube_id,category,date,description,source,created_at,culto,parte",
     first: 12, // a "Última transmissão" e a próxima live agendada
     map: (rows) => rows.map(mapVideo),
     query: (q) => q.eq("hidden", false).order("date", { ascending: false }).order("created_at", { ascending: false }),

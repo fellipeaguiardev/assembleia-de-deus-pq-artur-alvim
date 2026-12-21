@@ -41,7 +41,7 @@ import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
 import { statusDoCanal } from "./_lib/aovivo.mjs";
 import { versiculoDaPalavra } from "./_lib/paginas.mjs";
 
-const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at";
+const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at,culto,parte";
 const NEWS = "id,title,slug,summary,content,cover_image,published_at,author,featured,published,created_at,source_id,source_url,source_name,dismissed,expires_at";
 const PODCASTS = "id,title,description,episode_number,cover_url,audio_url,spotify_url,youtube_url,published_at,status,created_at";
 // Lição da semana da página inicial (ebdLoadCurrent em js/ebd.js)

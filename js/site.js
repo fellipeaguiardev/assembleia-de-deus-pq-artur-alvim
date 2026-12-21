@@ -709,7 +709,9 @@ function announcementsHTML() {
 }
 
 function latestVideoHTML() {
-  const v = data.videos.find((x) => !videoAgendado(x));
+  const g = SITE_SHARED.agruparPartes(data.videos).find((x) => !videoAgendado(x.rep));
+  const v = g?.rep;
+  const partes = g ? partesTexto(g.partes.length) : "";
   const prox = proximaTransmissao();
   if (!v && !prox) return "";
   return `
@@ -722,7 +724,7 @@ function latestVideoHTML() {
           ${ytThumbImg(v.youtubeUrl)}<span class="play-btn">${icon("play", 26)}</span>
         </button>
         <div class="info">
-          <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDate(v.date) : ""}</span>
+          <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDate(v.date) : ""}${partes ? " · " + partes : ""}</span>
           <h3>${esc(v.title)}</h3>
           ${v.description ? `<p class="video-desc clamp-3">${esc(v.description)}</p>` : ""}
           <button class="btn btn-accent btn-sm" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)">${icon("play", 14)} Assistir</button>
@@ -1162,10 +1164,15 @@ function videosPageHTML() {
 }
 
 const videoWords = () => normalizeText(videoQuery).split(/\s+/).filter(Boolean);
+// Um item por culto: as lives do mesmo culto (a transmissão caiu) viram um card só,
+// com a categoria da Parte 1; a busca acha palavras de qualquer parte.
 const filteredVideos = () => {
   const words = videoWords();
-  return data.videos.filter((v) => (activeVideoFilter === "Todos" || v.category === activeVideoFilter) && videoMatches(v, words));
+  return SITE_SHARED.agruparPartes(data.videos).filter(
+    (g) => (activeVideoFilter === "Todos" || g.rep.category === activeVideoFilter) && g.partes.some((v) => videoMatches(v, words)),
+  );
 };
+const partesTexto = (n) => (n > 1 ? `${n} partes` : "");
 
 function videoCountText() {
   if (!data.videos.length) return "";
@@ -1235,11 +1242,15 @@ function videosShowMore() {
   grid.children[from]?.focus({ preventScroll: true });
 }
 
-function videoCardHTML(v, i) {
+// g: um item de agruparPartes ({ rep, partes }) ou um vídeo solto.
+function videoCardHTML(item, i) {
+  const g = item?.partes ? item : { rep: item, partes: [item] };
+  const v = g.rep;
   const agendada = videoAgendado(v);
+  const partes = partesTexto(g.partes.length);
   return `
-    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, `${String(v.title || "").trim()}, ${agendada ? "transmissão agendada" : "assistir"}`)}>
-      <div class="thumb">${ytThumbImg(v.youtubeUrl, { lista: true, cedo: i < 2 })}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}</div>
+    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, `${String(v.title || "").trim()}${partes ? `, em ${partes}` : ""}, ${agendada ? "transmissão agendada" : "assistir"}`)}>
+      <div class="thumb">${ytThumbImg(v.youtubeUrl, { lista: true, cedo: i < 2 })}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}${partes ? `<span class="partes-tag">${icon("youtube", 13)} ${partes}</span>` : ""}</div>
       <span class="card-kicker">${esc(v.category)}</span>
       <h3>${esc(v.title)}</h3>
       <span class="date">${agendada ? "Começa " + esc(quandoComeca(v)) : fmtDateLong(v.date)}</span>
@@ -1862,6 +1873,7 @@ function closeModal({ instant = false } = {}) {
   const root = document.getElementById("modalRoot");
   const backdrop = root.querySelector("[data-modal]");
   if (!backdrop) return;
+  pararPartes();
   const finish = () => {
     root.innerHTML = "";
     document.body.classList.remove("modal-open");
@@ -1920,6 +1932,8 @@ function openVideoModal(id) {
   const v = data.videos.find((x) => String(x.id) === String(id));
   if (!v) return;
   if (videoAgendado(v)) return openScheduledModal(v);
+  const partes = v.culto ? SITE_SHARED.agruparPartes(data.videos.filter((x) => x.culto === v.culto))[0].partes : [v];
+  if (partes.length > 1) return openPartesModal(partes, partes.indexOf(v));
   const vid = ytId(v.youtubeUrl);
   openModal(
     `
@@ -1934,6 +1948,149 @@ function openVideoModal(id) {
     { className: "modal-media", label: v.title },
   );
 }
+
+/* ---------- Culto em várias partes (a transmissão caiu e voltou) ----------
+   Botões Parte 1 · Parte 2. Quando uma parte termina, aparece "A Parte 2 começa
+   em 5 s" (com Cancelar). O site sabe que acabou pelas mensagens do próprio player
+   (iframe com enablejsapi=1: o site manda "listening" e o player avisa a troca de
+   estado), sem carregar o script youtube.com/iframe_api, que a CSP não libera.
+   Se as mensagens não vierem, o botão "Assistir a Parte 2" está sempre lá. */
+const YT_ORIGENS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
+const PARTE_SEGUE_S = 5;
+let videoPartes = null; // { partes, i, escuta, conta, ouviu }
+
+function parteFrameHTML(v) {
+  const vid = ytId(v.youtubeUrl);
+  if (!vid) return "";
+  const src = `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${ytLegendas()}`;
+  return embedGate("youtube", src, v.title, { allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture", openUrl: v.youtubeUrl });
+}
+
+function partesBotoesHTML() {
+  const { partes, i } = videoPartes;
+  return partes
+    .map((p, k) => `<button type="button" class="filter-chip ${k === i ? "active" : ""}" aria-pressed="${k === i}" data-id="${esc(p.id)}" data-onclick="videoParte(this.dataset.id)">Parte ${k + 1}</button>`)
+    .join("");
+}
+
+function proximaParteHTML() {
+  const { partes, i, conta } = videoPartes;
+  if (i >= partes.length - 1) return "";
+  if (conta != null)
+    return `<p class="partes-segue" role="status">A Parte ${i + 2} começa em <strong id="parteConta">${conta}</strong> s.</p>
+      <div class="partes-acoes">
+        <button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir agora</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-onclick="videoCancelarSeguir()">Cancelar</button>
+      </div>`;
+  return `<div class="partes-acoes"><button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir a Parte ${i + 2}</button></div>`;
+}
+
+function openPartesModal(partes, i = 0) {
+  pararPartes();
+  videoPartes = { partes, i: Math.max(0, i), escuta: null, conta: null, ouviu: false };
+  const v = partes[0];
+  openModal(
+    `
+    <div class="modal-video-frame" id="parteFrame">${parteFrameHTML(partes[videoPartes.i])}</div>
+    <div class="modal-pad">
+      <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDateLong(v.date) : ""}</span>
+      <h3>${esc(v.title)}</h3>
+      <p class="partes-aviso">A transmissão caiu e voltou: este culto ficou em ${partes.length} partes.</p>
+      <div class="filter-row partes-botoes" id="parteBotoes" role="group" aria-label="Partes do culto">${partesBotoesHTML()}</div>
+      <div id="parteProxima" aria-live="polite">${proximaParteHTML()}</div>
+      ${v.description ? `<p class="video-desc">${esc(v.description)}</p>` : ""}
+    </div>`,
+    { className: "modal-media", label: `${v.title}, em ${partes.length} partes` },
+  );
+  escutarParte();
+}
+
+function videoParte(id) {
+  if (!videoPartes) return;
+  const k = videoPartes.partes.findIndex((p) => String(p.id) === String(id));
+  if (k < 0) return;
+  pararPartes(true);
+  videoPartes.i = k;
+  videoPartes.conta = null;
+  videoPartes.ouviu = false;
+  const frame = document.getElementById("parteFrame");
+  if (!frame) return;
+  frame.innerHTML = parteFrameHTML(videoPartes.partes[k]);
+  document.getElementById("parteBotoes").innerHTML = partesBotoesHTML();
+  document.getElementById("parteProxima").innerHTML = proximaParteHTML();
+  document.querySelector(`#parteBotoes [data-id="${CSS.escape(String(id))}"]`)?.focus({ preventScroll: true });
+  escutarParte();
+}
+
+function videoProximaParte() {
+  if (!videoPartes || videoPartes.i >= videoPartes.partes.length - 1) return;
+  videoParte(videoPartes.partes[videoPartes.i + 1].id);
+}
+
+function videoCancelarSeguir() {
+  if (!videoPartes) return;
+  clearInterval(videoPartes.contaTimer);
+  videoPartes.conta = null;
+  const el = document.getElementById("parteProxima");
+  if (el) el.innerHTML = proximaParteHTML();
+  el?.querySelector("button")?.focus({ preventScroll: true });
+}
+
+// A parte que está tocando acabou: conta 5 s e segue para a próxima.
+function videoParteTerminou() {
+  if (!videoPartes || videoPartes.conta != null || videoPartes.i >= videoPartes.partes.length - 1) return;
+  videoPartes.conta = PARTE_SEGUE_S;
+  const el = document.getElementById("parteProxima");
+  if (el) el.innerHTML = proximaParteHTML();
+  videoPartes.contaTimer = setInterval(() => {
+    if (!videoPartes || !document.getElementById("parteFrame")) return pararPartes();
+    videoPartes.conta -= 1;
+    if (videoPartes.conta <= 0) return videoProximaParte();
+    const n = document.getElementById("parteConta");
+    if (n) n.textContent = videoPartes.conta;
+  }, 1000);
+}
+
+// Pede ao player que avise as mudanças de estado. O iframe pode demorar a existir
+// (aviso de cookies do YouTube): tenta a cada 1 s até o player responder.
+function escutarParte() {
+  if (!videoPartes) return;
+  let tentativas = 0;
+  videoPartes.escuta = setInterval(() => {
+    const iframe = document.querySelector("#parteFrame iframe");
+    if (!document.getElementById("parteFrame") || !videoPartes) return pararPartes();
+    if (videoPartes.ouviu || ++tentativas > 600) return clearInterval(videoPartes.escuta);
+    if (!iframe?.contentWindow) return;
+    const alvo = YT_ORIGENS.find((o) => iframe.src.startsWith(o + "/"));
+    try {
+      iframe.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), alvo);
+      iframe.contentWindow.postMessage(JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"], id: 1, channel: "widget" }), alvo);
+    } catch {}
+  }, 1000);
+}
+
+function pararPartes(manter = false) {
+  if (!videoPartes) return;
+  clearInterval(videoPartes.escuta);
+  clearInterval(videoPartes.contaTimer);
+  if (!manter) videoPartes = null;
+}
+
+window.addEventListener("message", (e) => {
+  if (!videoPartes || !YT_ORIGENS.includes(e.origin)) return;
+  const iframe = document.querySelector("#parteFrame iframe");
+  if (!iframe || e.source !== iframe.contentWindow) return;
+  let msg = null;
+  try {
+    msg = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+  } catch {
+    return;
+  }
+  if (!msg || typeof msg !== "object") return;
+  videoPartes.ouviu = true;
+  // 0 = terminou (YT.PlayerState.ENDED)
+  if ((msg.event === "onStateChange" && msg.info === 0) || (msg.event === "infoDelivery" && msg.info?.playerState === 0)) videoParteTerminou();
+});
 
 // Transmissão que ainda não começou: aviso de quando começa no lugar do player
 // (que só mostraria "off-line") e o atalho para o lembrete do YouTube.

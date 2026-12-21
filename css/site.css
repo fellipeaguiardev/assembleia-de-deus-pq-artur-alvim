@@ -3164,6 +3164,40 @@ a.creed-ref {
   left: 10px;
   top: 10px;
 }
+/* Culto em várias partes: selo "2 partes" no card e botões Parte 1 · Parte 2 na janela */
+.partes-tag {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 16, 32, 0.85);
+  color: #fff;
+  font-size: calc(12px * var(--fs));
+  font-weight: 600;
+  pointer-events: none;
+}
+.partes-aviso {
+  margin: 6px 0 10px;
+  color: var(--c-text-soft);
+  font-size: calc(14px * var(--fs));
+}
+.partes-botoes {
+  margin: 0 0 10px;
+}
+.partes-segue {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.partes-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
 .scheduled-frame {
   position: relative;
   display: flex;
