@@ -1,3 +1,8 @@
 @supabase/supabase-js 2.117.3  (dist/umd/supabase.js)
 qrcode-generator 2.0.4  (dist/qrcode.js)
 Baixados de cdn.jsdelivr.net em 2026-10-09. Hospedados aqui para não depender de CDN externa (segurança/CSP).
+
+sha256 (conferido em 2026-12-20 contra o jsDelivr; o scripts/verificar.mjs e o GitHub
+recusam qualquer mudança nos arquivos sem atualizar esta lista — AUD-122):
+sha256 d6a5c4414a5d4ce646d9c1de223aa7067d3ff664c15394ffeb7fcffc763354a3  supabase.js
+sha256 79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c  qrcode.js

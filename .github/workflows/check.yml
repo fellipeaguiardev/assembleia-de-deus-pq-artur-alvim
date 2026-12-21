@@ -1,6 +1,6 @@
 # Checagem automática a cada push (e em pull requests):
-#  1. checar: sintaxe do JS, arquivos citados pelo site, rotas, migrations e
-#     procura de segredos (scripts/verificar.mjs, sem dependências).
+#  1. checar: sintaxe do JS, arquivos citados pelo site, rotas, migrations,
+#     hash das bibliotecas em vendor/ e procura de segredos (scripts/verificar.mjs, sem dependências).
 #  2. fumaca: smoke test no navegador (Playwright, tests/fumaca.spec.mjs),
 #     só depois da checagem: abre as páginas principais no celular e no
 #     computador, só leitura, com o banco de produção pela internet.
@@ -15,6 +15,11 @@ on:
 
 permissions:
   contents: read
+
+# Dois pushes seguidos no mesmo ramo: a checagem antiga é cancelada (só a última importa).
+concurrency:
+  group: checagem-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checar:

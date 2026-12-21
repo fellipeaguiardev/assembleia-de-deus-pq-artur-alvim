@@ -13,6 +13,7 @@
 //     do roteador (pageHTML em js/site.js) são as mesmas.
 //  2d. Funções: no máximo 12 em api/ (limite do plano grátis da Vercel por
 //     publicação; acima disso a Vercel recusa a publicação inteira).
+//  2f. vendor/: o sha256 de cada arquivo bate com vendor/VERSIONS.txt.
 //  2e. Colunas: as listas públicas (notícias, podcasts, vídeos) pedem ao banco
 //     todas as colunas que o site usa (js/core.js e api/dados.mjs).
 //  2c. Migrations: supabase/migrations/ só com nomes que o CLI do Supabase
@@ -26,6 +27,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
@@ -149,6 +151,19 @@ function funcoes(pasta) {
 const listaFuncoes = funcoes("api");
 if (listaFuncoes.length > MAX_FUNCOES) falhar("funções", `${listaFuncoes.length} funções em api/ (o plano grátis da Vercel aceita ${MAX_FUNCOES}): junte alguma em outra`);
 console.log(`Funções: ${listaFuncoes.length} de ${MAX_FUNCOES} (plano grátis da Vercel).`);
+
+// ---------- 2f) vendor/: cada arquivo com o sha256 anotado em vendor/VERSIONS.txt ----------
+// As bibliotecas de terceiros (supabase-js, qrcode) ficam no repositório. Uma troca
+// (por engano ou de propósito) só passa se a lista de hashes também mudar (AUD-122).
+const hashesVendor = new Map([...ler("vendor/VERSIONS.txt").matchAll(/^sha256 ([0-9a-f]{64})\s+(\S+)$/gm)].map((m) => [m[2], m[1]]));
+for (const arq of readdirSync(join(RAIZ, "vendor")).filter((a) => a !== "VERSIONS.txt")) {
+  const esperado = hashesVendor.get(arq);
+  const real = createHash("sha256").update(readFileSync(join(RAIZ, "vendor", arq))).digest("hex");
+  if (!esperado) falhar("vendor", `vendor/${arq} sem sha256 em vendor/VERSIONS.txt`);
+  else if (esperado !== real) falhar("vendor", `vendor/${arq} mudou (sha256 ${real.slice(0, 12)}…, esperado ${esperado.slice(0, 12)}…)`);
+}
+for (const arq of hashesVendor.keys()) if (!existsSync(join(RAIZ, "vendor", arq))) falhar("vendor", `vendor/VERSIONS.txt cita ${arq}, que não existe`);
+console.log(`vendor/: ${hashesVendor.size} arquivo(s) com sha256 conferido.`);
 
 // ---------- 2e) Colunas das listas públicas ----------
 // O site não pede "select=*": cada lista diz as colunas (js/core.js LIST_QUERIES e
