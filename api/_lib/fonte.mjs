@@ -17,6 +17,7 @@
 // ============================================================
 
 import { SITE_URL } from "./site.mjs";
+import "../../js/compartilhado.js";
 
 export const SOURCE_HOST = "https://escola-ebd.com.br";
 const UA = `AD-Belem-Pq-Artur-Alvim-EBD/1.0 (+${SITE_URL})`;
@@ -77,7 +78,7 @@ const linesOf = (h) =>
     .split("\n")
     .map((l) => l.replace(/\s+/g, " ").trim())
     .filter(Boolean);
-const plain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+const plain = (s) => globalThis.SITE_SHARED.semAcento(s).toUpperCase(); // js/compartilhado.js
 const limit = (s, n) => (s.length > n ? s.slice(0, n).trim() : s);
 
 // Só caracteres de referência bíblica ("Js 1.8; 2Tm 3.16", "Mt 4.4,7,10").
@@ -221,7 +222,7 @@ export function firstSunday(year, quarter) {
   d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
   return d.toISOString().slice(0, 10);
 }
-export const spToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+export const spToday = globalThis.SITE_SHARED.spToday; // hoje em Brasília (js/compartilhado.js)
 
 // Trimestre atual e, perto da virada (até 21 dias antes), também o próximo.
 export function quartersToSync(today = spToday()) {

@@ -19,12 +19,13 @@ import { createHash } from "node:crypto";
 import { rpc, firstSunday, spToday, MAGAZINES } from "./fonte.mjs";
 import { PREGACAO_MIN_MINUTOS } from "./pregacao.mjs";
 import { SITE_URL, REMETENTE } from "./site.mjs";
+import "../../js/compartilhado.js";
 
 const IGREJA = "AD Belém - Parque Artur Alvim";
 const C = { navy: "#032154", primary: "#003399", bg: "#f2f4f9", text: "#1c2333", soft: "#5b6478", line: "#e3e7ef", ok: "#1f7a46", warn: "#b54708", bad: "#b42318", tint: "#eef2fb" };
 const DIA_MS = 864e5;
 
-export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const esc = globalThis.SITE_SHARED.esc; // js/compartilhado.js (AUD-112)
 const lista = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
 
 // Quem recebe: RESUMO_PARA, ou quem libera o painel, ou a secretaria.

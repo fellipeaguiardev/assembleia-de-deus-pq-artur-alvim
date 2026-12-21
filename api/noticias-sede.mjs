@@ -14,19 +14,13 @@
 // Variáveis na Vercel: NEWS_SYNC_TOKEN e CRON_SECRET.
 // No banco: supabase/migrations/20261019120000_noticias_sede.sql.
 // ============================================================
-import { origemDeFora } from "./_lib/site.mjs";
-import { timingSafeEqual } from "node:crypto";
+import { origemDeFora, sameSecret } from "./_lib/site.mjs";
 import { rpc } from "./_lib/fonte.mjs";
 import { lerNoticiasSede, ultimaDaSede } from "./_lib/noticias-sede.mjs";
 import { registrarRotina } from "./_lib/rotina.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
-const sameSecret = (a, b) => {
-  const x = Buffer.from(String(a || ""));
-  const y = Buffer.from(String(b || ""));
-  return x.length > 0 && x.length === y.length && timingSafeEqual(x, y);
-};
 
 // Sem notícia nos últimos 30 dias: normal se a sede só não publicou. Se a mais recente
 // tiver mais de SEDE_PARADA_DIAS (ou a API não devolver nenhuma), anota falha (AUD-85).

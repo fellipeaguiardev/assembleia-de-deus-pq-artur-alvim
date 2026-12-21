@@ -87,7 +87,7 @@ const libReader = (id) => libAdmin.readers.find((r) => r.id === id);
 const libOpenLoan = (bookId) => libAdmin.loans.find((l) => l.book_id === bookId && !l.returned_on);
 const libReaderOpen = (readerId) => libAdmin.loans.filter((l) => l.reader_id === readerId && !l.returned_on);
 const libQueue = (bookId) => libAdmin.requests.filter((x) => x.book_id === bookId && LIB_OPEN.includes(x.status)).sort((a, b) => a.created_at.localeCompare(b.created_at));
-const libDigits = (p) => String(p || "").replace(/\D/g, "");
+const libDigits = onlyDigits;
 const libDays = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const libLate = (loan, on = spToday()) => Math.max(0, libDays(loan.due_on, loan.returned_on || on));
 const libNum = (k, def) => Math.max(0, Number(data.library?.[k]) || def);

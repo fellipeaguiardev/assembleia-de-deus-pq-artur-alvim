@@ -1650,34 +1650,7 @@ function convidarAmigo() {
 /* ============================================================
    DOAÇÕES
    ============================================================ */
-function pixPayload(key, name, city) {
-  const cleanKey = (key || "").replace(/[^0-9A-Za-z@.+\-]/g, "");
-  const clean = (v, max, fallback) =>
-    (v || fallback)
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^A-Za-z0-9 ]/g, "")
-      .slice(0, max)
-      .toUpperCase();
-  const field = (id, v) => id + String(v.length).padStart(2, "0") + v;
-  const merchant = field("00", "BR.GOV.BCB.PIX") + field("01", cleanKey);
-  const body =
-    field("00", "01") +
-    field("26", merchant) +
-    field("52", "0000") +
-    field("53", "986") +
-    field("58", "BR") +
-    field("59", clean(name, 25, "IGREJA")) +
-    field("60", clean(city, 15, "SAO PAULO")) +
-    field("62", field("05", "***"));
-  const raw = body + "6304";
-  let crc = 0xffff;
-  for (let i = 0; i < raw.length; i++) {
-    crc ^= raw.charCodeAt(i) << 8;
-    for (let j = 0; j < 8; j++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff;
-  }
-  return raw + crc.toString(16).toUpperCase().padStart(4, "0");
-}
+// PIX "copia e cola": SITE_SHARED.pixPayload (js/compartilhado.js, com teste em tests/unidade).
 
 // Só aparecem no site as finalidades ativas com chave PIX válida.
 function donationTypeData() {
@@ -1732,7 +1705,7 @@ function pixQrDataUrl(payload) {
 
 function donationCardHTML(t) {
   const pix = parsePixKey(t.pix_key);
-  const payload = pix ? pixPayload(pix.key, t.pix_name, t.pix_city) : "";
+  const payload = pix ? SITE_SHARED.pixPayload(pix.key, t.pix_name, t.pix_city) : "";
   const qr = safeUrl(t.qr_code_url) || pixQrDataUrl(payload);
   return `
   <div class="donation-card">

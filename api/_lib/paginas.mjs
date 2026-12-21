@@ -28,7 +28,7 @@ const S = globalThis.SITE_SHARED;
 const RAIZ = new URL("../../", import.meta.url);
 const TEMPO_BANCO_MS = 1500;
 
-export const escAttr = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const escAttr = S.esc; // js/compartilhado.js (AUD-112)
 const limpa = (s) =>
   String(s ?? "")
     .replace(/[[\]]/g, "")
@@ -39,12 +39,7 @@ export const truncate = (s, n) => {
   const t = limpa(s);
   return t.length > n ? t.slice(0, n).trimEnd() + "…" : t;
 };
-const semAcento = (s) =>
-  String(s || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
+const semAcento = (s) => S.semAcento(s).toLowerCase().trim();
 
 // ---------- Bíblia (arquivos do próprio site) ----------
 let indice = null;

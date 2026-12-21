@@ -61,12 +61,6 @@ export function segundos(hms) {
   if (s > 59 || (p.length === 3 && m > 59)) return null; // "82:10" (sem hora) vale: 82 minutos
   return h * 3600 + m * 60 + s;
 }
-export const hms = (seg) => {
-  const h = Math.floor(seg / 3600);
-  const m = Math.floor((seg % 3600) / 60);
-  const s = Math.floor(seg % 60);
-  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-};
 
 export function limparPregacao(o) {
   const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);

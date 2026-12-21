@@ -150,7 +150,7 @@ const defaultData = {
    Chave de teste ("44444", "aaaa"…) não aparece no site: o visitante tentaria
    contribuir para uma chave que não existe. Formatos aceitos pelo Banco Central:
    CPF, CNPJ, e-mail, celular e chave aleatória. */
-const onlyDigits = (s) => String(s ?? "").replace(/\D/g, "");
+const onlyDigits = SITE_SHARED.soDigitos;
 
 function validCPF(v) {
   const d = onlyDigits(v);
@@ -220,11 +220,10 @@ let storageReady = false;
 /* ============================================================
    HELPERS — escape e URLs seguras
    ============================================================ */
-const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 // Escapa texto para HTML e atributos. Use sempre que o valor vier do banco.
 function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+  return SITE_SHARED.esc(s); // a mesma das funções do servidor (js/compartilhado.js)
 }
 
 // Aceita apenas links http(s), mailto, tel e âncoras internas.
@@ -296,11 +295,7 @@ function slugify(v) {
 }
 
 function normalizeText(v) {
-  return String(v ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
+  return SITE_SHARED.semAcento(v).toLowerCase().trim();
 }
 
 function truncate(s, n) {

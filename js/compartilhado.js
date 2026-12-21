@@ -19,6 +19,11 @@
      SPEC_OK                versículos no formato do site ("16", "16-18,20")
      IMAGEM_VERSAO          versão do desenho das imagens de versículo
                             (api/imagem.mjs): suba quando o desenho mudar
+     esc(s)                 escapa texto para HTML e atributos (& < > " ')
+     semAcento(s)           tira os acentos (não muda maiúsculas)
+     soDigitos(s)           só os números ("(11) 9…" → "119…")
+     pixPayload(chave, nome, cidade)  PIX "copia e cola" (BR Code) com o CRC
+     crc16(txt)             CRC16-CCITT do PIX (4 letras/números)
    Sem dependências e sem DOM: roda igual no navegador e no Node.
    ============================================================ */
 (function (g) {
@@ -123,6 +128,44 @@
 
   const IMAGEM_VERSAO = "1";
 
+  // ---------- Texto (uma cópia só para o site e as funções, AUD-112) ----------
+  const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+  const semAcento = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const soDigitos = (s) => String(s ?? "").replace(/\D/g, "");
+
+  // ---------- PIX "copia e cola" (BR Code do Banco Central) ----------
+  // Campos ID + tamanho (2 dígitos) + valor; no fim, "6304" + CRC16-CCITT (0x1021, início 0xFFFF).
+  function crc16(txt) {
+    let crc = 0xffff;
+    for (let i = 0; i < txt.length; i++) {
+      crc ^= txt.charCodeAt(i) << 8;
+      for (let j = 0; j < 8; j++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff;
+    }
+    return crc.toString(16).toUpperCase().padStart(4, "0");
+  }
+  function pixPayload(key, name, city) {
+    const cleanKey = (key || "").replace(/[^0-9A-Za-z@.+\-]/g, "");
+    const clean = (v, max, fallback) =>
+      semAcento(v || fallback)
+        .replace(/[^A-Za-z0-9 ]/g, "")
+        .slice(0, max)
+        .toUpperCase();
+    const field = (id, v) => id + String(v.length).padStart(2, "0") + v;
+    const merchant = field("00", "BR.GOV.BCB.PIX") + field("01", cleanKey);
+    const body =
+      field("00", "01") +
+      field("26", merchant) +
+      field("52", "0000") +
+      field("53", "986") +
+      field("58", "BR") +
+      field("59", clean(name, 25, "IGREJA")) +
+      field("60", clean(city, 15, "SAO PAULO")) +
+      field("62", field("05", "***"));
+    const raw = body + "6304";
+    return raw + crc16(raw);
+  }
+
   // Data da política de privacidade (/privacidade): aparece no topo da página e no e-mail
   // de cada pedido de oração, como registro do consentimento (AUD-123).
   const PRIVACY_UPDATED = "2026-12-18";
@@ -130,5 +173,6 @@
   g.SITE_SHARED = Object.freeze({
     SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
     chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED,
+    esc, semAcento, soDigitos, crc16, pixPayload,
   });
 })(typeof globalThis !== "undefined" ? globalThis : this);

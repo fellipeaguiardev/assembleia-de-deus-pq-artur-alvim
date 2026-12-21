@@ -6,10 +6,11 @@ import { createHash } from "node:crypto";
 export { rpc } from "./fonte.mjs";
 import { LOGO_CID, LOGO_URL, LOGO_ATTACHMENT } from "./pedido-oracao.mjs";
 import { SITE_URL } from "./site.mjs";
+import "../../js/compartilhado.js";
 export { SITE_URL };
 export const sha256 = (t) => createHash("sha256").update(String(t), "utf8").digest("hex");
 const C = { navy: "#032154", primary: "#003399", bg: "#f2f4f9", text: "#1c2333", soft: "#5b6478", line: "#e3e7ef", ok: "#1f7a46", bad: "#b42318" };
-export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const esc = globalThis.SITE_SHARED.esc; // js/compartilhado.js (AUD-112)
 
 export function when(iso) {
   const d = iso ? new Date(iso) : new Date();

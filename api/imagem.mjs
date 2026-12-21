@@ -114,7 +114,7 @@ function comLogo(el, logo) {
   return { ...el, props: { ...el.props, children: Array.isArray(filhos) ? filhos.map((c) => comLogo(c, logo)) : comLogo(filhos, logo) } };
 }
 
-const hojeEmSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const hojeEmSP = () => globalThis.SITE_SHARED.spToday(); // js/compartilhado.js
 const diaPorExtenso = (iso) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
 const naoAchei = () => new Response("Versículo não encontrado.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300" } });
 

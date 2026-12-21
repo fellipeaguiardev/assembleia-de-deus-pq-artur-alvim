@@ -69,8 +69,7 @@ const TOPICS = {
 // Assuntos aceitos pelo formulário (os mesmos de js/extras.js → PRAYER_TYPES).
 export const FORM_TYPES = [...Object.keys(TOPICS).filter((k) => k !== "default"), "Outro assunto"];
 
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const esc = globalThis.SITE_SHARED.esc; // js/compartilhado.js (AUD-112)
 
 // Campos de uma linha (nome, contato, assunto): sem quebra de linha nem caractere de
 // controle — o nome vai no assunto do e-mail (AUD-62). Na mensagem, ficam as quebras de linha.

@@ -16,17 +16,14 @@
 // São Paulo); só entram notícias dos últimos DIAS_RECENTES dias.
 // ============================================================
 import { SITE_URL } from "./site.mjs";
+import "../../js/compartilhado.js";
 
 export const SEDE_HOST = "https://ad.org.br";
 export const SEDE_NOME = "AD Belém – Sede";
 export const DIAS_RECENTES = 30;
 const UA = `AD-Belem-Pq-Artur-Alvim-Noticias/1.0 (+${SITE_URL})`;
 
-const semAcento = (s) =>
-  String(s || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+const semAcento = (s) => globalThis.SITE_SHARED.semAcento(s).toLowerCase(); // js/compartilhado.js
 
 // Número fora do Unicode (&#99999999;) vira nada, em vez de derrubar a leitura (AUD-66).
 const doCodigo = (c) => (c > 0 && c < 0x110000 ? String.fromCodePoint(c) : "");

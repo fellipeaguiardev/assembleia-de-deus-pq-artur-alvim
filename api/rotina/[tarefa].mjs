@@ -32,10 +32,9 @@
 // e, opcional, RESUMO_PARA (quem recebe; sem ela, ADMIN_APROVADORES ou NOTIFY_TO).
 // No banco: supabase/migrations/20261111120000_rotina_resumo_alertas.sql.
 // ============================================================
-import { timingSafeEqual } from "node:crypto";
 import { syncQuarter, readSyncConfig, quartersToSync, rpc, SUPABASE_URL, SUPABASE_KEY } from "../_lib/fonte.mjs";
 import { canalDoVideo, CANAL_VALIDO } from "../_lib/aovivo.mjs";
-import { origemDeFora } from "../_lib/site.mjs";
+import { origemDeFora, sameSecret } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
 import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, avaliarEbd, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
 
@@ -80,11 +79,6 @@ async function videoDeFora(video) {
 }
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-const sameSecret = (a, b) => {
-  const x = Buffer.from(String(a || ""));
-  const y = Buffer.from(String(b || ""));
-  return x.length > 0 && x.length === y.length && timingSafeEqual(x, y);
-};
 const tarefaDe = (request) => (new URL(request.url).pathname.match(/\/api\/rotina\/([a-z]+)\/?$/) || [])[1] || "";
 
 /* ---------- EBD ---------- */
