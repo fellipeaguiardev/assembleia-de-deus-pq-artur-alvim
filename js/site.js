@@ -38,14 +38,27 @@ const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 
 // Atributos para tornar um elemento não-botão clicável por mouse e teclado.
 function pressable(fn, id, label) {
-  return `role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(label)}" onclick="${fn}(this.dataset.id)" onkeydown="pressKey(event, ${fn})"`;
+  return `role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(label)}" data-onclick="${fn}(this.dataset.id)" data-onkeydown="pressKey(event, ${fn}, this)"`;
 }
 
-function pressKey(e, fn) {
+function pressKey(e, fn, el = e.currentTarget) {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
-    fn(e.currentTarget.dataset.id);
+    fn(el.dataset.id);
   }
+}
+
+// "Pular para o conteúdo": foca o <main> sem mudar o endereço (#main).
+function pularParaConteudo(e) {
+  e.preventDefault();
+  const m = document.getElementById("main");
+  m.focus();
+  m.scrollIntoView();
+}
+
+// Toque no fundo escuro (fora da caixa) fecha a janela ou a foto.
+function fecharNoFundo(e, el, fechar) {
+  if (e.target === el) fechar();
 }
 
 /* ============================================================
@@ -75,7 +88,10 @@ function migrateRenamedRoute() {
   history.replaceState(history.state, "", routePath([ROUTE_RENAMES[base], ...rest].join("/")) + location.search);
   return true;
 }
-const routeParam = (route) => route.split("/").slice(1).join("/");
+// "function" (e não const): as ações do HTML ("Tentar de novo") a chamam pelo nome (js/acoes.js).
+function routeParam(route) {
+  return route.split("/").slice(1).join("/");
+}
 
 // Converte links antigos (/#eventos, /#noticias/slug, /#admin) para o formato novo.
 // Só na raiz: numa página como /cultos#algo, o # é âncora da própria página.
@@ -306,7 +322,7 @@ function voltarHTML(route) {
   return `
   <nav class="voltar-bar" aria-label="Voltar">
     <div class="container voltar-inner">
-      <button type="button" class="voltar-btn" onclick="voltarPagina()">${icon("arrowBack", 18)} Voltar</button>
+      <button type="button" class="voltar-btn" data-onclick="voltarPagina()">${icon("arrowBack", 18)} Voltar</button>
     </div>
   </nav>`;
 }
@@ -378,7 +394,7 @@ function painelSemRedeHTML() {
     "lock",
     "O painel precisa de internet",
     "Conecte-se e toque em “Tentar de novo”. O resto do site continua funcionando sem internet.",
-    `<button class="btn btn-primary btn-sm" type="button" onclick="openAdminRoute()">Tentar de novo</button> <a class="btn btn-ghost btn-sm" href="/">Ir para o início</a>`,
+    `<button class="btn btn-primary btn-sm" type="button" data-onclick="openAdminRoute()">Tentar de novo</button> <a class="btn btn-ghost btn-sm" href="/">Ir para o início</a>`,
   )}</div></section>`;
 }
 
@@ -414,14 +430,14 @@ function headerHTML(route) {
   const base = routeBase(route);
   const moreActive = NAV_MORE.some(([r]) => r === base);
   return `
-  <a class="skip-link" href="#main" onclick="event.preventDefault(); const m = document.getElementById('main'); m.focus(); m.scrollIntoView();">Pular para o conteúdo</a>
+  <a class="skip-link" href="#main" data-onclick="pularParaConteudo(event)">Pular para o conteúdo</a>
   <header class="site-header">
     <div class="header-inner">
       <a href="/" class="brand" title="Ir para a página inicial">${brandHTML()}<span class="sr-only">, página inicial</span></a>
       <nav class="main-nav" aria-label="Principal">
         ${NAV_PRIMARY.map(([r, l]) => navLink(r, l, "nav-link", base)).join("")}
         <div class="nav-more">
-          <button type="button" class="nav-link nav-more-btn${moreActive ? " active" : ""}" aria-expanded="false" aria-controls="navMoreMenu" onclick="toggleNavMore()">Mais ${icon("down", 14)}</button>
+          <button type="button" class="nav-link nav-more-btn${moreActive ? " active" : ""}" aria-expanded="false" aria-controls="navMoreMenu" data-onclick="toggleNavMore()">Mais ${icon("down", 14)}</button>
           <div class="nav-more-menu" id="navMoreMenu">
             ${NAV_MORE.map(([r, l]) => navLink(r, l, "nav-more-link", base)).join("")}
           </div>
@@ -430,15 +446,15 @@ function headerHTML(route) {
       <div class="header-cta">
         <a class="btn btn-ghost btn-sm hide-md" href="${href(c.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a>
         ${liveButtonHTML()}
-        <button class="a11y-btn" type="button" onclick="openA11yPanel()" aria-label="Acessibilidade: tamanho da letra, contraste e Libras" title="Acessibilidade">${icon("acessibilidade", 22)}</button>
-        <button class="hamburger" type="button" onclick="toggleMobileMenu(true)" aria-label="Abrir menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span><span></span></button>
+        <button class="a11y-btn" type="button" data-onclick="openA11yPanel()" aria-label="Acessibilidade: tamanho da letra, contraste e Libras" title="Acessibilidade">${icon("acessibilidade", 22)}</button>
+        <button class="hamburger" type="button" data-onclick="toggleMobileMenu(true)" aria-label="Abrir menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
     </div>
   </header>
   <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
     <div class="mobile-menu-top">
       <span class="brand">${brandHTML()}</span>
-      <button class="icon-btn icon-btn-lg" type="button" onclick="toggleMobileMenu(false)" aria-label="Fechar menu">${icon("x", 20)}</button>
+      <button class="icon-btn icon-btn-lg" type="button" data-onclick="toggleMobileMenu(false)" aria-label="Fechar menu">${icon("x", 20)}</button>
     </div>
     <nav aria-label="Menu" class="mobile-groups">
       ${NAV_GROUPS.map(
@@ -448,7 +464,7 @@ function headerHTML(route) {
     </nav>
     <div class="mobile-menu-foot">
       <a class="btn btn-ghost" href="/oracao">${icon("heart", 16)} Pedido de oração</a>
-      <button class="btn btn-ghost install-btn" type="button" onclick="installApp()">${icon("arrow", 16)} Instalar o app</button>
+      <button class="btn btn-ghost install-btn" type="button" data-onclick="installApp()">${icon("arrow", 16)} Instalar o app</button>
       <a class="btn btn-primary" href="${href(c.mapsUrl)}" target="_blank" rel="noopener">${icon("pin", 16)} Como chegar</a>
     </div>
   </div>`;
@@ -523,9 +539,9 @@ function footerHTML() {
       <span>© ${new Date().getFullYear()} ${esc(c.name)}</span>
       <nav class="footer-legal" aria-label="Privacidade">
         <a href="/privacidade">Política de privacidade</a>
-        <button type="button" onclick="openCookiePreferences()">Preferências de cookies</button>
-        <button type="button" onclick="openA11yPanel()">Acessibilidade</button>
-        <button type="button" class="install-btn" onclick="installApp()">Instalar o app</button>
+        <button type="button" data-onclick="openCookiePreferences()">Preferências de cookies</button>
+        <button type="button" data-onclick="openA11yPanel()">Acessibilidade</button>
+        <button type="button" class="install-btn" data-onclick="installApp()">Instalar o app</button>
       </nav>
     </div>
   </footer>`;
@@ -662,10 +678,10 @@ function nextHighlightHTML() {
           <a class="btn btn-primary btn-sm" href="${href(maps)}" target="_blank" rel="noopener">${icon("pin", 15)} Como chegar</a>
           ${
             isEvent
-              ? `<button class="btn btn-ghost btn-sm" type="button" data-id="${esc(n.ev.id)}" onclick="openEventModal(this.dataset.id)">Ver detalhes</button>`
+              ? `<button class="btn btn-ghost btn-sm" type="button" data-id="${esc(n.ev.id)}" data-onclick="openEventModal(this.dataset.id)">Ver detalhes</button>`
               : `<a class="btn btn-ghost btn-sm" href="/cultos">Ver programação</a>`
           }
-          <button class="btn btn-ghost btn-sm" type="button" onclick="addHighlightToCalendar()">${icon("calendar", 15)} ${isEvent ? "Adicionar à agenda" : n.monthly ? "Lembrar todo mês" : "Lembrar toda semana"}</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-onclick="addHighlightToCalendar()">${icon("calendar", 15)} ${isEvent ? "Adicionar à agenda" : n.monthly ? "Lembrar todo mês" : "Lembrar toda semana"}</button>
         </div>
       </div>
     </article>
@@ -702,14 +718,14 @@ function latestVideoHTML() {
       ${sectionHead("Fique por dentro", "Última transmissão", `<a class="btn btn-ghost btn-sm" href="/videos">Ver todos os vídeos</a>`)}
       ${prox ? proximaTransmissaoHTML(prox) : ""}
       ${v ? `<article class="latest-video" data-reveal>
-        <button class="thumb" type="button" data-id="${esc(v.id)}" onclick="openVideoModal(this.dataset.id)" aria-label="${esc(String(v.title || "").trim())}, assistir">
+        <button class="thumb" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)" aria-label="${esc(String(v.title || "").trim())}, assistir">
           ${ytThumbImg(v.youtubeUrl)}<span class="play-btn">${icon("play", 26)}</span>
         </button>
         <div class="info">
           <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDate(v.date) : ""}</span>
           <h3>${esc(v.title)}</h3>
           ${v.description ? `<p class="video-desc clamp-3">${esc(v.description)}</p>` : ""}
-          <button class="btn btn-accent btn-sm" type="button" data-id="${esc(v.id)}" onclick="openVideoModal(this.dataset.id)">${icon("play", 14)} Assistir</button>
+          <button class="btn btn-accent btn-sm" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)">${icon("play", 14)} Assistir</button>
         </div>
       </article>` : ""}
     </div>
@@ -726,8 +742,8 @@ function carouselHTML(id, slides) {
 
 function carouselArrows(id, label) {
   return `
-        <button class="carousel-arrow" type="button" onclick="moveCarousel('${id}',-1)" aria-label="${label} anterior" data-dir="-1" data-for="${id}">${icon("left", 20)}</button>
-        <button class="carousel-arrow" type="button" onclick="moveCarousel('${id}',1)" aria-label="Próximo: ${label}" data-dir="1" data-for="${id}">${icon("right", 20)}</button>`;
+        <button class="carousel-arrow" type="button" data-onclick="moveCarousel('${id}',-1)" aria-label="${label} anterior" data-dir="-1" data-for="${id}">${icon("left", 20)}</button>
+        <button class="carousel-arrow" type="button" data-onclick="moveCarousel('${id}',1)" aria-label="Próximo: ${label}" data-dir="1" data-for="${id}">${icon("right", 20)}</button>`;
 }
 
 function moveCarousel(id, dir) {
@@ -972,7 +988,7 @@ function schedulePageHTML() {
                 const when = l.monthly ? l.note : l.note ? `semanal, ${l.note}` : "toda semana";
                 return `<div class="schedule-item ${isNext ? "is-next" : ""} ${l.monthly ? "is-monthly" : ""}">
                   <span>${esc(l.name)}${isNext ? ' <em class="next-tag">Próximo</em>' : ""}${[l.note, l.extra].filter(Boolean).map((t) => `<small class="schedule-note">${esc(capitalize(t))}</small>`).join("")}</span>
-                  <span class="time">${esc(l.time)}${canCal ? `<button class="cal-btn" type="button" onclick="addServiceToCalendar(${di},${ii},${l.monthly ? "true" : "false"})" aria-label="Lembrar (${esc(when)}): ${esc(l.name)}" title="Adicionar à agenda (${esc(when)})">${icon("calendar", 15)}</button>` : ""}</span>
+                  <span class="time">${esc(l.time)}${canCal ? `<button class="cal-btn" type="button" data-onclick="addServiceToCalendar(${di},${ii},${l.monthly ? "true" : "false"})" aria-label="Lembrar (${esc(when)}): ${esc(l.name)}" title="Adicionar à agenda (${esc(when)})">${icon("calendar", 15)}</button>` : ""}</span>
                 </div>`;
               })
               .join("")}
@@ -1007,7 +1023,7 @@ function eventsPageHTML() {
 
 function filterChipsHTML(cats, active, fn) {
   return `<div class="filter-row" role="group" aria-label="Filtrar por categoria" data-reveal>
-    ${cats.map((c) => `<button type="button" class="filter-chip ${c === active ? "active" : ""}" aria-pressed="${c === active}" data-filter="${esc(c)}" onclick="${fn}(this.dataset.filter)">${esc(c)}</button>`).join("")}
+    ${cats.map((c) => `<button type="button" class="filter-chip ${c === active ? "active" : ""}" aria-pressed="${c === active}" data-filter="${esc(c)}" data-onclick="${fn}(this.dataset.filter)">${esc(c)}</button>`).join("")}
   </div>`;
 }
 
@@ -1101,7 +1117,7 @@ function proximaTransmissao() {
 
 function proximaTransmissaoHTML(v) {
   return `
-      <button class="live-next" type="button" data-id="${esc(v.id)}" onclick="openVideoModal(this.dataset.id)" data-reveal>
+      <button class="live-next" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)" data-reveal>
         <span class="live-next-icon">${icon("live", 20)}</span>
         <span class="live-next-text">
           <strong>Próxima transmissão ao vivo</strong>
@@ -1129,10 +1145,10 @@ function videosPageHTML() {
     <div class="container">
       ${
         data.videos.length
-          ? `<form class="video-search" role="search" onsubmit="event.preventDefault(); this.querySelector('input').blur()" data-reveal>
+          ? `<form class="video-search" role="search" data-onsubmit="event.preventDefault(); this.querySelector('input').blur()" data-reveal>
         ${icon("search", 18)}
         <label class="sr-only" for="videoSearch">Buscar vídeos</label>
-        <input id="videoSearch" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Buscar por título, tema ou pregador…" value="${esc(videoQuery)}" oninput="onVideoSearch(this.value)">
+        <input id="videoSearch" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Buscar por título, tema ou pregador…" value="${esc(videoQuery)}" data-oninput="onVideoSearch(this.value)">
       </form>`
           : ""
       }
@@ -1194,7 +1210,7 @@ function videosListHTML() {
       "search",
       "Nenhum vídeo encontrado",
       videoQuery.trim() ? `Nada com “${videoQuery.trim()}”${activeVideoFilter !== "Todos" ? ` em ${activeVideoFilter}` : ""}. Tente outra palavra.` : "Não há vídeos nesta categoria.",
-      videoQuery.trim() ? `<button class="btn btn-primary btn-sm" type="button" onclick="clearVideoSearch()">Limpar busca</button>` : "",
+      videoQuery.trim() ? `<button class="btn btn-primary btn-sm" type="button" data-onclick="clearVideoSearch()">Limpar busca</button>` : "",
     );
   }
   return `<div class="video-grid" data-stagger>${list.slice(0, videosShown).map(videoCardHTML).join("")}</div>
@@ -1203,7 +1219,7 @@ function videosListHTML() {
 
 function videosMoreHTML(list = filteredVideos()) {
   const more = list.length - videosShown;
-  return more > 0 ? `<button class="btn btn-ghost podcast-more" type="button" onclick="videosShowMore()">Mostrar mais vídeos <small>(${more})</small></button>` : "";
+  return more > 0 ? `<button class="btn btn-ghost podcast-more" type="button" data-onclick="videosShowMore()">Mostrar mais vídeos <small>(${more})</small></button>` : "";
 }
 
 // Acrescenta os próximos cartões (sem redesenhar os que já estão na tela) e leva o
@@ -1310,7 +1326,7 @@ function newsDetailPageHTML(slug) {
       }
       <div class="news-detail-foot">
         ${listenButtonHTML()}
-        <button class="btn btn-ghost btn-sm" type="button" onclick="shareLink(document.title)">${icon("share", 15)} Compartilhar</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-onclick="shareLink(document.title)">${icon("share", 15)} Compartilhar</button>
       </div>
     </div>
   </article>`;
@@ -1539,7 +1555,7 @@ function firstVisitPageHTML() {
       "Seja bem-vindo",
       "Sua primeira visita",
       fv.intro || "Que bom que você quer nos conhecer! Aqui estão as informações para planejar a sua visita.",
-      `<div class="page-hero-actions"><button type="button" class="btn btn-accent" onclick="convidarAmigo()">${icon("share", 16)} Convidar um amigo</button></div>`,
+      `<div class="page-hero-actions"><button type="button" class="btn btn-accent" data-onclick="convidarAmigo()">${icon("share", 16)} Convidar um amigo</button></div>`,
     ) +
     `
   <section class="block">
@@ -1730,11 +1746,11 @@ function donationCardHTML(t) {
       <label>Chave PIX</label>
       <div class="copy-field">
         <span>${esc(pix ? String(t.pix_key).trim() : "Não cadastrada")}</span>
-        <button type="button" class="copy-btn" data-value="${esc(pix?.key)}" onclick="copyDonationValue(this, this.dataset.value)" ${pix ? "" : "disabled"}>
+        <button type="button" class="copy-btn" data-value="${esc(pix?.key)}" data-onclick="copyDonationValue(this, this.dataset.value)" ${pix ? "" : "disabled"}>
           <span class="copy-label">${icon("copy", 14)} Copiar</span><span class="copy-done">${icon("check", 14)} Copiado</span>
         </button>
       </div>
-      ${payload ? `<button type="button" class="link-btn" data-value="${esc(payload)}" onclick="copyDonationValue(null, this.dataset.value, 'Código PIX copia e cola copiado!')">${icon("copy", 13)} Copiar código “PIX copia e cola”</button>` : ""}
+      ${payload ? `<button type="button" class="link-btn" data-value="${esc(payload)}" data-onclick="copyDonationValue(null, this.dataset.value, 'Código PIX copia e cola copiado!')">${icon("copy", 13)} Copiar código “PIX copia e cola”</button>` : ""}
       ${t.pix_name ? `<div class="pix-meta"><strong>Recebedor</strong><span>${esc(t.pix_name)}</span></div>` : ""}
       ${validCNPJ(t.cnpj) ? `<div class="pix-meta"><strong>CNPJ</strong><span>${esc(formatCNPJ(t.cnpj))}</span></div>` : ""}
     </div>
@@ -1854,9 +1870,9 @@ function openModal(inner, { className = "", label = "" } = {}) {
   lastFocus = document.activeElement;
   const root = document.getElementById("modalRoot");
   root.innerHTML = `
-    <div class="modal-backdrop" data-modal onclick="if(event.target===this)closeModal()">
+    <div class="modal-backdrop" data-modal data-onclick="fecharNoFundo(event, this, closeModal)">
       <div class="modal ${className}" role="dialog" aria-modal="true" aria-label="${esc(label)}">
-        <button class="modal-close" type="button" onclick="closeModal()" aria-label="Fechar">${icon("x", 20)}</button>
+        <button class="modal-close" type="button" data-onclick="closeModal()" aria-label="Fechar">${icon("x", 20)}</button>
         ${inner}
       </div>
     </div>`;
@@ -1983,7 +1999,7 @@ const canalAoVivo = () => {
 function liveButtonHTML() {
   const vivo = AO_VIVO.aoVivo;
   const rotulo = vivo ? `Ao vivo agora${AO_VIVO.titulo ? ": " + AO_VIVO.titulo : ""}. Assistir` : "Assistir ao vivo";
-  return `<button class="btn btn-accent btn-sm btn-live${vivo ? " is-live" : ""}" type="button" data-live-btn onclick="openLive()" aria-label="${esc(rotulo)}">${vivo ? '<i class="aovivo-dot" aria-hidden="true"></i>' : icon("live", 16)}<span>Ao vivo</span></button>`;
+  return `<button class="btn btn-accent btn-sm btn-live${vivo ? " is-live" : ""}" type="button" data-live-btn data-onclick="openLive()" aria-label="${esc(rotulo)}">${vivo ? '<i class="aovivo-dot" aria-hidden="true"></i>' : icon("live", 16)}<span>Ao vivo</span></button>`;
 }
 
 async function conferirAoVivo() {
@@ -2065,7 +2081,7 @@ function openEventModal(id) {
       <div class="modal-actions">
         ${ev.mapsUrl ? `<a class="btn btn-primary btn-sm" href="${href(ev.mapsUrl)}" target="_blank" rel="noopener">${icon("pin", 15)} Ver no mapa</a>` : ""}
         ${ev.link ? `<a class="btn btn-accent btn-sm" href="${href(ev.link)}" target="_blank" rel="noopener">Inscrever-se ${icon("external", 14)}</a>` : ""}
-        <button class="btn btn-ghost btn-sm" type="button" data-id="${esc(ev.id)}" onclick="addEventToCalendar(this.dataset.id)">${icon("calendar", 15)} Adicionar à agenda</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-id="${esc(ev.id)}" data-onclick="addEventToCalendar(this.dataset.id)">${icon("calendar", 15)} Adicionar à agenda</button>
         <a class="btn btn-ghost btn-sm" href="${esc(googleCalendarUrl(eventCalendarInfo(ev)))}" target="_blank" rel="noopener">Google Agenda ${icon("external", 13)}</a>
       </div>
     </div>`,
@@ -2124,7 +2140,7 @@ async function loadMinistryGallery(ministryId) {
           ${list
             .map(
               (p, i) =>
-                `<button class="ministry-photo" type="button" onclick="openPhotoLightbox(${i})" aria-label="Ampliar foto ${i + 1}"><img src="${esc(safeUrl(p.image_url || p.url))}" alt="${esc(p.caption || "Foto do departamento")}" loading="lazy" onload="this.classList.add('loaded')">${p.caption ? `<span>${esc(p.caption)}</span>` : ""}</button>`,
+                `<button class="ministry-photo" type="button" data-onclick="openPhotoLightbox(${i})" aria-label="Ampliar foto ${i + 1}"><img src="${esc(safeUrl(p.image_url || p.url))}" alt="${esc(p.caption || "Foto do departamento")}" loading="lazy" data-onload="this.classList.add('loaded')">${p.caption ? `<span>${esc(p.caption)}</span>` : ""}</button>`,
             )
             .join("")}
         </div>
@@ -2143,11 +2159,11 @@ function openPhotoLightbox(index) {
   document.body.insertAdjacentHTML(
     "beforeend",
     `
-    <div class="photo-lightbox" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Foto ampliada" onclick="if(event.target===this)closePhotoLightbox()">
-      <button class="lightbox-close" type="button" onclick="closePhotoLightbox()" aria-label="Fechar">${icon("x", 22)}</button>
-      ${photos.length > 1 ? `<button class="lightbox-nav left" type="button" onclick="changeLightboxPhoto(-1)" aria-label="Foto anterior">${icon("left", 24)}</button>` : ""}
+    <div class="photo-lightbox" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Foto ampliada" data-onclick="fecharNoFundo(event, this, closePhotoLightbox)">
+      <button class="lightbox-close" type="button" data-onclick="closePhotoLightbox()" aria-label="Fechar">${icon("x", 22)}</button>
+      ${photos.length > 1 ? `<button class="lightbox-nav left" type="button" data-onclick="changeLightboxPhoto(-1)" aria-label="Foto anterior">${icon("left", 24)}</button>` : ""}
       <figure><img id="lightboxImage" src="${esc(safeUrl(p.image_url || p.url))}" alt="${esc(p.caption || "")}"><figcaption id="lightboxCaption">${esc(p.caption || "")}</figcaption></figure>
-      ${photos.length > 1 ? `<button class="lightbox-nav right" type="button" onclick="changeLightboxPhoto(1)" aria-label="Próxima foto">${icon("right", 24)}</button>` : ""}
+      ${photos.length > 1 ? `<button class="lightbox-nav right" type="button" data-onclick="changeLightboxPhoto(1)" aria-label="Próxima foto">${icon("right", 24)}</button>` : ""}
     </div>`,
   );
   window.currentLightboxIndex = index;

@@ -119,7 +119,7 @@ function a11ySwitch(campo, titulo, texto, ligado) {
       <div class="pref-row">
         <div><strong id="${id}-t">${titulo}</strong><span id="${id}-d">${texto}</span></div>
         <label class="pref-switch"><input type="checkbox" id="${id}" ${ligado ? "checked" : ""} aria-labelledby="${id}-t" aria-describedby="${id}-d"
-          onchange="a11yMudar('${campo}', this.checked)"><span></span></label>
+          data-onchange="a11yMudar('${campo}', this.checked)"><span></span></label>
       </div>`;
 }
 
@@ -139,7 +139,7 @@ function openA11yPanel() {
           ${A11Y_TEXTO.map(
             (f, i) => `
           <label class="a11y-size">
-            <input type="radio" name="a11yTexto" value="${i}" ${p.texto === i ? "checked" : ""} onchange="a11yMudar('texto', ${i})">
+            <input type="radio" name="a11yTexto" value="${i}" ${p.texto === i ? "checked" : ""} data-onchange="a11yMudar('texto', ${i})">
             <span class="a11y-size-a" aria-hidden="true" style="font-size:${Math.round(20 * f)}px">A</span>
             <span class="a11y-size-nome">${A11Y_TEXTO_NOMES[i]}</span>
           </label>`,
@@ -153,7 +153,7 @@ function openA11yPanel() {
           ${A11Y_TEMAS.map(
             ([valor, nome, dica]) => `
           <label class="a11y-size">
-            <input type="radio" name="a11yTema" value="${valor}" ${(p.tema || "auto") === valor ? "checked" : ""} onchange="a11yMudar('tema', '${valor}')">
+            <input type="radio" name="a11yTema" value="${valor}" ${(p.tema || "auto") === valor ? "checked" : ""} data-onchange="a11yMudar('tema', '${valor}')">
             <span class="a11y-tema-amostra is-${valor}" aria-hidden="true"></span>
             <span class="a11y-size-nome">${nome}<small>${dica}</small></span>
           </label>`,
@@ -172,8 +172,8 @@ function openA11yPanel() {
       </ul>
 
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="a11yRestaurar()">Voltar ao padrão</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="closeModal()">Pronto</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-onclick="a11yRestaurar()">Voltar ao padrão</button>
+        <button type="button" class="btn btn-primary btn-sm" data-onclick="closeModal()">Pronto</button>
       </div>
     </div>`,
     { label: "Acessibilidade", className: "a11y-modal" },

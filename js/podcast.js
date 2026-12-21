@@ -27,15 +27,15 @@ function epPlayButton(p, size = "md") {
   if (!safeUrl(p.audio_url)) return "";
   const playing = player.id === String(p.id) && !player.audio.paused;
   return `<button class="ep-play ep-play-${size} ${playing ? "is-playing" : ""}" type="button" data-ep-play="${esc(p.id)}"
-      onclick="event.stopPropagation(); togglePlayEpisode(this.dataset.epPlay)" aria-label="${playing ? "Pausar" : "Ouvir"} ${esc(p.title)}">
+      data-onclick="event.stopPropagation(); togglePlayEpisode(this.dataset.epPlay)" aria-label="${playing ? "Pausar" : "Ouvir"} ${esc(p.title)}">
       <span class="i-play">${icon("play", size === "lg" ? 24 : 18)}</span><span class="i-pause">${icon("pause", size === "lg" ? 22 : 16)}</span>
     </button>`;
 }
 
 function epPlatformLinks(p) {
   return [
-    safeUrl(p.spotify_url) && `<a class="ep-platform" href="${href(p.spotify_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Ouvir no Spotify">${icon("spotify", 18)}</a>`,
-    safeUrl(p.youtube_url) && `<a class="ep-platform" href="${href(p.youtube_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Assistir no YouTube">${icon("youtube", 18)}</a>`,
+    safeUrl(p.spotify_url) && `<a class="ep-platform" href="${href(p.spotify_url)}" target="_blank" rel="noopener" data-onclick="event.stopPropagation()" aria-label="Ouvir no Spotify">${icon("spotify", 18)}</a>`,
+    safeUrl(p.youtube_url) && `<a class="ep-platform" href="${href(p.youtube_url)}" target="_blank" rel="noopener" data-onclick="event.stopPropagation()" aria-label="Assistir no YouTube">${icon("youtube", 18)}</a>`,
   ]
     .filter(Boolean)
     .join("");
@@ -44,11 +44,11 @@ function epPlatformLinks(p) {
 /* Linha de episódio (lista estilo app de podcast) */
 function episodeRowHTML(p) {
   return `
-  <article class="ep-row" data-id="${esc(p.id)}" onclick="openPodcastModal(this.dataset.id)">
+  <article class="ep-row" data-id="${esc(p.id)}" data-onclick="openPodcastModal(this.dataset.id)">
     <div class="ep-cover" style="${coverStyle(p, 160)}">${safeUrl(p.cover_url) ? "" : icon("mic", 22)}</div>
     <div class="ep-info">
       <span class="card-kicker">${esc(epLabel(p))}${p.published_at ? " · " + epDate(p) : ""}</span>
-      <h3><button type="button" class="ep-title-btn" onclick="event.stopPropagation(); openPodcastModal(this.closest('.ep-row').dataset.id)">${esc(p.title)}</button></h3>
+      <h3><button type="button" class="ep-title-btn" data-onclick="event.stopPropagation(); openPodcastModal(this.closest('.ep-row').dataset.id)">${esc(p.title)}</button></h3>
       <p class="clamp-2">${esc(p.description)}</p>
     </div>
     <div class="ep-actions">
@@ -73,10 +73,10 @@ function featuredEpisodeHTML(p, eyebrow) {
       <div class="podcast-actions">
         ${
           hasAudio
-            ? `<button class="btn btn-accent" type="button" data-ep-play="${esc(p.id)}" onclick="togglePlayEpisode(this.dataset.epPlay)">${icon("play", 16)} Ouvir agora</button>`
-            : `<button class="btn btn-accent" type="button" data-id="${esc(p.id)}" onclick="openPodcastModal(this.dataset.id)">${icon("headphones", 16)} Ouvir episódio</button>`
+            ? `<button class="btn btn-accent" type="button" data-ep-play="${esc(p.id)}" data-onclick="togglePlayEpisode(this.dataset.epPlay)">${icon("play", 16)} Ouvir agora</button>`
+            : `<button class="btn btn-accent" type="button" data-id="${esc(p.id)}" data-onclick="openPodcastModal(this.dataset.id)">${icon("headphones", 16)} Ouvir episódio</button>`
         }
-        ${hasAudio ? `<button class="btn btn-outline-light" type="button" data-id="${esc(p.id)}" onclick="openPodcastModal(this.dataset.id)">Detalhes</button>` : ""}
+        ${hasAudio ? `<button class="btn btn-outline-light" type="button" data-id="${esc(p.id)}" data-onclick="openPodcastModal(this.dataset.id)">Detalhes</button>` : ""}
         <span class="podcast-platforms">${epPlatformLinks(p)}</span>
       </div>
     </div>
@@ -126,7 +126,7 @@ function podcastListHTML() {
   return {
     rows,
     count: q && list.length ? `${list.length} ${list.length === 1 ? "episódio encontrado" : "episódios encontrados"}` : "",
-    more: more > 0 ? `<button class="btn btn-ghost podcast-more" type="button" onclick="podcastShowMore()">Mostrar mais episódios <small>(${more})</small></button>` : "",
+    more: more > 0 ? `<button class="btn btn-ghost podcast-more" type="button" data-onclick="podcastShowMore()">Mostrar mais episódios <small>(${more})</small></button>` : "",
   };
 }
 
@@ -172,10 +172,10 @@ function podcastPageHTML() {
               ? `${sectionHead("Biblioteca", `Todos os episódios (${items.length})`, follow)}
               ${
                 items.length > PODCAST_PAGE_SIZE
-                  ? `<form class="bible-search podcast-search" role="search" onsubmit="event.preventDefault();this.querySelector('input').blur()">
+                  ? `<form class="bible-search podcast-search" role="search" data-onsubmit="event.preventDefault();this.querySelector('input').blur()">
                       ${icon("search", 18)}
                       <label class="sr-only" for="podcastQuery">Buscar episódio</label>
-                      <input id="podcastQuery" type="search" autocomplete="off" enterkeyhint="search" placeholder="Título, pregador ou assunto" value="${esc(podcastUI.q)}" oninput="podcastSearch(this.value)">
+                      <input id="podcastQuery" type="search" autocomplete="off" enterkeyhint="search" placeholder="Título, pregador ou assunto" value="${esc(podcastUI.q)}" data-oninput="podcastSearch(this.value)">
                     </form>`
                   : ""
               }
@@ -225,7 +225,7 @@ function openPodcastModal(id) {
         <div class="episode-meta">
           <span class="eyebrow">${esc(epLabel(p))}${p.published_at ? " · " + epDate(p) : ""}</span>
           <h3>${esc(p.title)}</h3>
-          <button class="link-btn" type="button" data-id="${esc(p.id)}" onclick="shareEpisode(this.dataset.id)">${icon("share", 14)} Compartilhar</button>
+          <button class="link-btn" type="button" data-id="${esc(p.id)}" data-onclick="shareEpisode(this.dataset.id)">${icon("share", 14)} Compartilhar</button>
         </div>
       </div>
       ${
@@ -235,7 +235,7 @@ function openPodcastModal(id) {
                 ? `<div class="segmented" role="tablist" aria-label="Onde ouvir">${sources
                     .map(
                       (s, i) =>
-                        `<button type="button" role="tab" aria-selected="${i === 0}" class="${i === 0 ? "active" : ""}" data-source="${s.id}" data-id="${esc(p.id)}" onclick="switchEpisodeSource(this)">${icon(s.icon, 15)} ${s.label}</button>`,
+                        `<button type="button" role="tab" aria-selected="${i === 0}" class="${i === 0 ? "active" : ""}" data-source="${s.id}" data-id="${esc(p.id)}" data-onclick="switchEpisodeSource(this)">${icon(s.icon, 15)} ${s.label}</button>`,
                     )
                     .join("")}</div>`
                 : ""
@@ -287,6 +287,14 @@ function lerVelocidade() {
 }
 const velocidadeTexto = (s) => String(s).replace(".", ",") + "x";
 
+// Botões do player (o "player" é const: as ações do HTML não o alcançam pelo nome).
+function playerAbrirEpisodio() {
+  openPodcastModal(player.id);
+}
+function playerTocarPausar() {
+  togglePlayEpisode(player.id);
+}
+
 const player = {
   audio: new Audio(),
   id: null,
@@ -328,25 +336,25 @@ function ensurePlayer() {
   el.innerHTML = `
     <div class="player-progress-top"><span></span></div>
     <div class="player-inner">
-      <button class="player-cover" type="button" onclick="openPodcastModal(player.id)" aria-label="Abrir episódio"></button>
+      <button class="player-cover" type="button" data-onclick="playerAbrirEpisodio()" aria-label="Abrir episódio"></button>
       <div class="player-meta">
         <span class="player-ep"></span>
         <strong class="player-title"></strong>
       </div>
       <div class="player-controls">
-        <button class="player-btn" type="button" onclick="seekBy(-15)" aria-label="Voltar 15 segundos">${icon("back15", 20)}<i>15</i></button>
-        <button class="player-btn player-main" type="button" onclick="togglePlayEpisode(player.id)" aria-label="Tocar">
+        <button class="player-btn" type="button" data-onclick="seekBy(-15)" aria-label="Voltar 15 segundos">${icon("back15", 20)}<i>15</i></button>
+        <button class="player-btn player-main" type="button" data-onclick="playerTocarPausar()" aria-label="Tocar">
           <span class="i-play">${icon("play", 20)}</span><span class="i-pause">${icon("pause", 18)}</span>
         </button>
-        <button class="player-btn" type="button" onclick="seekBy(15)" aria-label="Avançar 15 segundos">${icon("fwd15", 20)}<i>15</i></button>
+        <button class="player-btn" type="button" data-onclick="seekBy(15)" aria-label="Avançar 15 segundos">${icon("fwd15", 20)}<i>15</i></button>
       </div>
       <div class="player-timeline">
         <span class="player-time t-cur">0:00</span>
         <input class="player-range" type="range" min="0" max="1000" value="0" step="10" aria-label="Posição do episódio" aria-valuetext="0 segundos">
         <span class="player-time t-dur">0:00</span>
       </div>
-      <button class="player-speed" type="button" onclick="cycleSpeed()" aria-label="Velocidade: ${velocidadeTexto(player.speeds[player.speedIndex])}. Toque para mudar" title="Velocidade (1x, 1,25x, 1,5x, 2x)">${velocidadeTexto(player.speeds[player.speedIndex])}</button>
-      <button class="player-btn player-close" type="button" onclick="closePlayer()" aria-label="Fechar player">${icon("x", 18)}</button>
+      <button class="player-speed" type="button" data-onclick="cycleSpeed()" aria-label="Velocidade: ${velocidadeTexto(player.speeds[player.speedIndex])}. Toque para mudar" title="Velocidade (1x, 1,25x, 1,5x, 2x)">${velocidadeTexto(player.speeds[player.speedIndex])}</button>
+      <button class="player-btn player-close" type="button" data-onclick="closePlayer()" aria-label="Fechar player">${icon("x", 18)}</button>
     </div>`;
   document.body.appendChild(el);
   player.el = el;

@@ -17,7 +17,7 @@ function prayerFormHTML(selectedType = "", level = 3) {
   const h = level === 2 ? "h2" : "h3";
   return `
   <div class="prayer-card" data-reveal>
-    <form class="prayer-form" name="contato" data-shown="${Date.now()}" onsubmit="submitPrayer(event)" novalidate>
+    <form class="prayer-form" name="contato" data-shown="${Date.now()}" data-onsubmit="submitPrayer(event)" novalidate>
       <p class="hp" aria-hidden="true"><label>Não preencha: <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
       <div class="pf-row">
         <label class="pf-field"><span>Seu nome <em>(opcional)</em></span><input name="nome" type="text" maxlength="80" autocomplete="name"></label>
@@ -37,7 +37,7 @@ function prayerFormHTML(selectedType = "", level = 3) {
       <span class="prayer-done-icon">${icon("check", 26)}</span>
       <${h} class="prayer-done-title focus-target" tabindex="-1">Recebemos sua mensagem</${h}>
       <p>Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.</p>
-      <button class="btn btn-ghost btn-sm" type="button" onclick="resetPrayer(this)">Enviar outra mensagem</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-onclick="resetPrayer(this)">Enviar outra mensagem</button>
     </div>
   </div>`;
 }
@@ -411,7 +411,7 @@ if (movedNotice)
           <h3>O site da igreja mudou de endereço</h3>
           <p class="install-lead">Agora é <strong>${esc(location.host)}</strong>. Os links antigos continuam trazendo você para cá.</p>
           <p class="install-lead">Se você tinha o app da igreja instalado no celular, apague o ícone antigo e instale de novo por aqui, para receber as atualizações.</p>
-          <div class="lib-form-actions"><button class="btn btn-primary" type="button" onclick="closeModal({ instant: true });installApp()">Instalar o app</button><button class="btn btn-ghost" type="button" onclick="closeModal()">Entendi</button></div>
+          <div class="lib-form-actions"><button class="btn btn-primary" type="button" data-onclick="closeModal({ instant: true });installApp()">Instalar o app</button><button class="btn btn-ghost" type="button" data-onclick="closeModal()">Entendi</button></div>
         </div>`,
         { label: "Endereço novo" },
       ),
@@ -448,7 +448,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
           <span class="eyebrow">App da igreja</span>
           <h3>Instalar o app</h3>
           <p class="install-lead">Pronto, agora pelo Chrome. Toque em “Instalar” e confirme.</p>
-          <button class="btn btn-primary" type="button" onclick="closeModal({ instant: true });installApp()">Instalar</button>
+          <button class="btn btn-primary" type="button" data-onclick="closeModal({ instant: true });installApp()">Instalar</button>
         </div>`,
         { label: "Instalar o app" },
       ),
@@ -475,7 +475,7 @@ function installHintHTML() {
   return `<div class="install-hint">
     <span class="install-hint-icon" aria-hidden="true"><img src="/assets/img/icon-192.png" alt="" width="40" height="40"></span>
     <div><strong>Tenha a Palavra Diária na tela inicial</strong><span>Instale o app da igreja: abre rápido e mostra o que você já leu mesmo sem internet.</span></div>
-    <button class="btn btn-primary btn-sm" type="button" onclick="installApp()">Instalar</button>
+    <button class="btn btn-primary btn-sm" type="button" data-onclick="installApp()">Instalar</button>
   </div>`;
 }
 
@@ -552,8 +552,8 @@ function showAppUpdate() {
   bar.className = "app-update";
   bar.setAttribute("role", "status");
   bar.innerHTML = `<span>${icon("check", 16)} ${isStandalone() ? "Nova versão do app disponível." : "Nova versão do site disponível."}</span>
-    <button class="btn btn-sm" type="button" onclick="applyAppUpdate()">Atualizar</button>
-    <button class="app-update-x" type="button" onclick="this.parentNode.remove()" aria-label="Depois">${icon("x", 16)}</button>`;
+    <button class="btn btn-sm" type="button" data-onclick="applyAppUpdate()">Atualizar</button>
+    <button class="app-update-x" type="button" data-onclick="this.parentNode.remove()" aria-label="Depois">${icon("x", 16)}</button>`;
   document.body.appendChild(bar);
   requestAnimationFrame(() => bar.classList.add("show"));
 }

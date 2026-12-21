@@ -59,8 +59,8 @@ function embedGate(kind, src, title, { allow = "", openUrl = "", compact = false
         <span class="embed-gate-icon">${icon(kind === "maps" ? "pin" : kind, 22)}</span>
         <p>Este conteúdo é do <strong>${p.name}</strong>, que pode usar cookies próprios.</p>
         <div class="embed-gate-actions">
-          <button type="button" class="btn btn-primary btn-sm" onclick="loadEmbedGate(this.closest('.embed-gate'))">Carregar ${p.name}</button>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="saveConsent(true)">Sempre permitir</button>
+          <button type="button" class="btn btn-primary btn-sm" data-onclick="loadEmbedGate(this.closest('.embed-gate'))">Carregar ${p.name}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-onclick="saveConsent(true)">Sempre permitir</button>
         </div>
         ${openUrl ? `<a class="link-btn" href="${href(openUrl)}" target="_blank" rel="noopener">Abrir no ${p.name} ${icon("external", 13)}</a>` : ""}
       </div>
@@ -100,10 +100,10 @@ function renderCookieBanner() {
       permissão. <a href="/privacidade">Saiba mais</a>.</p>
     </div>
     <div class="cookie-actions">
-      <button type="button" class="btn btn-ghost btn-sm" onclick="openCookiePreferences()">Personalizar</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-onclick="openCookiePreferences()">Personalizar</button>
       <!-- As duas escolhas com o mesmo destaque, como pede o guia de cookies da ANPD (AUD-123) -->
-      <button type="button" class="btn btn-primary btn-sm" onclick="saveConsent(false)">Só essenciais</button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="saveConsent(true)">Aceitar todos</button>
+      <button type="button" class="btn btn-primary btn-sm" data-onclick="saveConsent(false)">Só essenciais</button>
+      <button type="button" class="btn btn-primary btn-sm" data-onclick="saveConsent(true)">Aceitar todos</button>
     </div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("show")));
@@ -133,7 +133,7 @@ function openCookiePreferences() {
       </div>
       <div class="modal-actions">
         <a class="btn btn-ghost btn-sm" href="/privacidade">Política de privacidade</a>
-        <button type="button" class="btn btn-primary btn-sm" onclick="saveConsent(document.getElementById('prefEmbeds').checked); closeModal()">Salvar preferências</button>
+        <button type="button" class="btn btn-primary btn-sm" data-onclick="saveConsent(document.getElementById('prefEmbeds').checked); closeModal()">Salvar preferências</button>
       </div>
     </div>`,
     { label: "Preferências de cookies" },
@@ -243,7 +243,7 @@ function privacyPageHTML() {
         <div role="row"><span role="cell">VLibras (@vlibras-widget)</span><span role="cell">Tradutor de Libras do Governo Federal. Só carrega se você ligar “Tradutor de Libras” no painel Acessibilidade</span><span role="cell">Terceiros</span></div>
       </div>
       <p>Os itens essenciais ficam apenas no seu navegador e não identificam você. Você pode mudar sua escolha sobre conteúdos de
-      terceiros a qualquer momento: <button type="button" class="link-btn" onclick="openCookiePreferences()">abrir preferências de cookies</button>.</p>
+      terceiros a qualquer momento: <button type="button" class="link-btn" data-onclick="openCookiePreferences()">abrir preferências de cookies</button>.</p>
 
       <h2>5. Com quem compartilhamos</h2>
       <p>Usamos serviços de terceiros para o site funcionar: <strong>Supabase</strong> (banco de dados e arquivos, inclusive o áudio das pregações, servidores em São Paulo),

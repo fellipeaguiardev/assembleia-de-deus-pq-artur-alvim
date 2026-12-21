@@ -375,8 +375,12 @@ function ytThumbImg(url, { lista = false, cedo = false } = {}) {
     ? ` srcset="${esc(src)} 320w, ${esc(ytThumb(url))} 480w" sizes="(max-width: 600px) 92vw, (max-width: 900px) 46vw, 380px"`
     : "";
   return src
-    ? `<img class="thumb-img" src="${esc(src)}"${set} alt="" ${cedo ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onload="if(this.naturalWidth<=120)this.remove()" onerror="this.remove()">`
+    ? `<img class="thumb-img" src="${esc(src)}"${set} alt="" ${cedo ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" data-onload="thumbPequenaSome(this)" data-onerror="this.remove()">`
     : "";
+}
+// Miniatura "não encontrada" do YouTube (120 px de largura): some e fica o fundo.
+function thumbPequenaSome(img) {
+  if (img.naturalWidth <= 120) img.remove();
 }
 
 function spotifyEmbed(url) {

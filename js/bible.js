@@ -62,7 +62,7 @@ function openBibleVersions(fromSelection = false) {
         ${list
           .map(
             ([id, abbr, name]) =>
-              `<a class="bible-version" href="${esc(otherVersionUrl(id, book, chapter, spec))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('${id}')"><b>${abbr}</b><span>${esc(name)}${id === last ? "<small>Última que você usou</small>" : ""}</span>${icon("external", 15)}</a>`,
+              `<a class="bible-version" href="${esc(otherVersionUrl(id, book, chapter, spec))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('${id}')"><b>${abbr}</b><span>${esc(name)}${id === last ? "<small>Última que você usou</small>" : ""}</span>${icon("external", 15)}</a>`,
           )
           .join("")}
       </div>
@@ -280,7 +280,7 @@ async function initBibleView(param) {
       "book",
       "Não foi possível abrir a Bíblia agora",
       navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet. Os capítulos que você já leu continuam disponíveis.",
-      `<button class="btn btn-primary btn-sm" type="button" onclick="initBibleView(routeParam(currentRoute()))">Tentar de novo</button>`,
+      `<button class="btn btn-primary btn-sm" type="button" data-onclick="initBibleView(routeParam(currentRoute()))">Tentar de novo</button>`,
     )}</div>`;
   }
 }
@@ -295,16 +295,16 @@ function bibleCreditHTML(comTitulos = false) {
     comTitulos
       ? `<p class="bible-credit">Os subtítulos não fazem parte do texto bíblico: servem para guiar a leitura e foram traduzidos da
     <a href="https://berean.bible/" target="_blank" rel="noopener">Berean Standard Bible</a> (domínio público).
-    <button class="bible-tit-toggle" type="button" onclick="bibleToggleTitles()">${biblePrefs().titulos === false ? "Mostrar subtítulos" : "Esconder subtítulos"}</button></p>`
+    <button class="bible-tit-toggle" type="button" data-onclick="bibleToggleTitles()">${biblePrefs().titulos === false ? "Mostrar subtítulos" : "Esconder subtítulos"}</button></p>`
       : ""
   }`;
 }
 
 function bibleSearchHTML() {
-  return `<form class="bible-search" role="search" onsubmit="bibleSearch(event)">
+  return `<form class="bible-search" role="search" data-onsubmit="bibleSearch(event)">
     ${icon("search", 18)}
     <label class="sr-only" for="bibleSearchInput">Buscar livro ou referência</label>
-    <input id="bibleSearchInput" type="search" autocomplete="off" placeholder="Livro ou referência — ex.: João 3:16, Sl 23" oninput="filterBibleBooks(this.value)">
+    <input id="bibleSearchInput" type="search" autocomplete="off" placeholder="Livro ou referência — ex.: João 3:16, Sl 23" data-oninput="filterBibleBooks(this.value)">
     <button class="btn btn-primary btn-sm" type="submit">Abrir</button>
   </form>
   <p class="bible-search-error" id="bibleSearchError" role="alert" hidden></p>`;
@@ -477,9 +477,9 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
             ${prev ? `<a class="icon-btn" href="/biblia/${prev.book.slug}/${prev.chapter}" aria-label="Capítulo anterior">${icon("left", 18)}</a>` : ""}
             ${next ? `<a class="icon-btn" href="/biblia/${next.book.slug}/${next.chapter}" aria-label="Próximo capítulo">${icon("right", 18)}</a>` : ""}
             ${listenButtonHTML("icon")}
-            <button class="icon-btn bible-size-btn" type="button" onclick="bibleFont(-1)" aria-label="Diminuir a letra">A<small>−</small></button>
-            <button class="icon-btn bible-size-btn" type="button" onclick="bibleFont(1)" aria-label="Aumentar a letra">A<small>+</small></button>
-            <button class="icon-btn" type="button" onclick="bibleTheme()" aria-label="Alternar tema escuro" aria-pressed="${prefs.theme === "escuro"}">${icon(prefs.theme === "escuro" ? "sun" : "moon", 17)}</button>
+            <button class="icon-btn bible-size-btn" type="button" data-onclick="bibleFont(-1)" aria-label="Diminuir a letra">A<small>−</small></button>
+            <button class="icon-btn bible-size-btn" type="button" data-onclick="bibleFont(1)" aria-label="Aumentar a letra">A<small>+</small></button>
+            <button class="icon-btn" type="button" data-onclick="bibleTheme()" aria-label="Alternar tema escuro" aria-pressed="${prefs.theme === "escuro"}">${icon(prefs.theme === "escuro" ? "sun" : "moon", 17)}</button>
           </div>
         </div>
       </div>
@@ -488,10 +488,10 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
         ${versoFaltando ? `<p class="bible-aviso" role="status">${icon("book", 16)} <span>Versículo não encontrado: ${esc(book.name)} ${chapter} vai do versículo 1 ao ${verses.length}. Veja o capítulo inteiro abaixo.</span></p>` : ""}
         <div class="bible-ver-row">
           <span class="bible-ver-current">Versão: <strong>Bíblia Livre</strong></span>
-          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
-          <button class="bible-ver-btn" type="button" onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARA · NVI · NTLH</small></button>
+          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
+          <button class="bible-ver-btn" type="button" data-onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARA · NVI · NTLH</small></button>
         </div>
-        <p class="bible-verses" onclick="toggleVerse(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleVerse(event)}">
+        <p class="bible-verses" data-onclick="toggleVerse(event)" data-onkeydown="toggleVerseTecla(event)">
           ${verses
             .map((t, i) => {
               if (t == null) return "";
@@ -507,12 +507,12 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
       <div class="bible-selection" id="bibleSelection" role="region" aria-label="Versículos selecionados">
         <span class="bible-sel-label" id="bibleSelLabel"></span>
         <div class="bible-sel-actions">
-          <button type="button" onclick="bibleSelectionAction('copy')" aria-label="Copiar" aria-keyshortcuts="Alt+C">${icon("copy", 16)}<span>Copiar</span></button>
-          <button type="button" onclick="bibleSelectionAction('share')" aria-label="Compartilhar">${icon("share", 16)}<span>Compartilhar</span></button>
-          <button type="button" onclick="bibleSelectionAction('link')" aria-label="Copiar link">${icon("link", 16)}<span>Link</span></button>
-          ${IS_LOCALHOST ? "" : `<button type="button" onclick="bibleSelectionAction('image')" aria-label="Imagem para status">${icon("image", 16)}<span>Imagem</span></button>`}
-          <button type="button" onclick="openBibleVersions(true)" aria-label="Versões: ler em outra versão">${icon("book", 16)}<span>Versões</span></button>
-          <button type="button" onclick="clearVerseSelection()" aria-label="Limpar seleção">${icon("x", 16)}</button>
+          <button type="button" data-onclick="bibleSelectionAction('copy')" aria-label="Copiar" aria-keyshortcuts="Alt+C">${icon("copy", 16)}<span>Copiar</span></button>
+          <button type="button" data-onclick="bibleSelectionAction('share')" aria-label="Compartilhar">${icon("share", 16)}<span>Compartilhar</span></button>
+          <button type="button" data-onclick="bibleSelectionAction('link')" aria-label="Copiar link">${icon("link", 16)}<span>Link</span></button>
+          ${IS_LOCALHOST ? "" : `<button type="button" data-onclick="bibleSelectionAction('image')" aria-label="Imagem para status">${icon("image", 16)}<span>Imagem</span></button>`}
+          <button type="button" data-onclick="openBibleVersions(true)" aria-label="Versões: ler em outra versão">${icon("book", 16)}<span>Versões</span></button>
+          <button type="button" data-onclick="clearVerseSelection()" aria-label="Limpar seleção">${icon("x", 16)}</button>
         </div>
       </div>
     </div>`;
@@ -537,6 +537,13 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
    (e volta ao versículo); Esc limpa a seleção. O leitor de tela ouve o que
    foi selecionado e o atalho, porque a barra fica no fim da ordem do Tab. */
 let bibleUltimoVerso = null; // versículo marcado por último: o foco volta para ele
+
+// Enter ou espaço num versículo (teclado) marca como o toque.
+function toggleVerseTecla(e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  e.preventDefault();
+  toggleVerse(e);
+}
 
 function toggleVerse(e) {
   const v = e.target.closest(".v");
@@ -658,7 +665,7 @@ function bibleTheme() {
   const reader = document.querySelector(".bible-reader");
   if (!reader) return;
   reader.dataset.theme = p.theme;
-  const btn = reader.querySelector('[onclick="bibleTheme()"]');
+  const btn = reader.querySelector('[data-onclick="bibleTheme()"]');
   btn.setAttribute("aria-pressed", String(p.theme === "escuro"));
   btn.innerHTML = icon(p.theme === "escuro" ? "sun" : "moon", 17);
 }
@@ -818,8 +825,8 @@ async function initPalavraView(param) {
           </blockquote>
           <div class="palavra-actions">
             ${listenButtonHTML()}
-            <button class="btn btn-ghost btn-sm" type="button" onclick="sharePalavra()">${icon("share", 15)} Compartilhar</button>
-            ${IS_LOCALHOST ? "" : `<button class="btn btn-ghost btn-sm" type="button" onclick="abrirImagemVersiculo('palavra=${iso}', ${esc(JSON.stringify(refLabel(p.ref)))})">${icon("image", 15)} Imagem</button>`}
+            <button class="btn btn-ghost btn-sm" type="button" data-onclick="sharePalavra()">${icon("share", 15)} Compartilhar</button>
+            ${IS_LOCALHOST ? "" : `<button class="btn btn-ghost btn-sm" type="button" data-onclick="abrirImagemVersiculo('palavra=${iso}', ${esc(JSON.stringify(refLabel(p.ref)))})">${icon("image", 15)} Imagem</button>`}
             <a class="btn btn-ghost btn-sm" href="/biblia/${p.ref.book.slug}/${p.ref.chapter}">${icon("book", 15)} Ler o capítulo</a>
           </div>
         </div>
@@ -842,7 +849,7 @@ async function initPalavraView(param) {
     listenContentReady();
   } catch (e) {
     console.error("Palavra Diária:", e);
-    root.innerHTML = `<div class="container">${emptyState("book", "Não foi possível abrir a Palavra agora", navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet.", `<button class="btn btn-primary btn-sm" type="button" onclick="initPalavraView(routeParam(currentRoute()))">Tentar de novo</button>`)}</div>`;
+    root.innerHTML = `<div class="container">${emptyState("book", "Não foi possível abrir a Palavra agora", navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet.", `<button class="btn btn-primary btn-sm" type="button" data-onclick="initPalavraView(routeParam(currentRoute()))">Tentar de novo</button>`)}</div>`;
   }
 }
 
@@ -862,10 +869,10 @@ function abrirImagemVersiculo(query, referencia) {
     `<div class="modal-pad versiculo-imagem">
       <span class="eyebrow">${icon("image", 14)} Imagem para status e stories</span>
       <h3>${esc(referencia)}</h3>
-      <img src="${url}" alt="Imagem com o texto de ${esc(referencia)}" width="1080" height="1920" decoding="async" onerror="this.closest('.versiculo-imagem').classList.add('falhou')">
+      <img src="${url}" alt="Imagem com o texto de ${esc(referencia)}" width="1080" height="1920" decoding="async" data-onerror="this.closest('.versiculo-imagem').classList.add('falhou')">
       <p class="versiculo-imagem-erro">Não foi possível gerar a imagem agora. Tente de novo em instantes.</p>
       <div class="modal-actions">
-        ${podeCompartilhar ? `<button class="btn btn-primary btn-sm" type="button" id="imgVersoShare" onclick="compartilharImagemVersiculo()" disabled>${icon("share", 15)} Compartilhar</button>` : ""}
+        ${podeCompartilhar ? `<button class="btn btn-primary btn-sm" type="button" id="imgVersoShare" data-onclick="compartilharImagemVersiculo()" disabled>${icon("share", 15)} Compartilhar</button>` : ""}
         <a class="btn ${podeCompartilhar ? "btn-ghost" : "btn-primary"} btn-sm" href="${url}" download="${esc(nome)}">${icon("down", 15)} Baixar</a>
       </div>
     </div>`,

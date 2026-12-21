@@ -78,7 +78,7 @@ function libCoverHTML(b, size = "") {
   const img = !url ? "" : t1 === t2 ? `<img src="${esc(t1)}"` : `<img src="${esc(t2)}" srcset="${esc(t1)} ${small}w, ${esc(t2)} ${big}w" sizes="${sizes}"`;
   return `<span class="lib-cover ${size}" style="--lib-c:${libColor(b.category)}" aria-hidden="true">
     <span class="lib-cover-art"><small>${esc(b.category || "Livro")}</small><b>${esc(truncate(b.title, 70))}</b><i>${esc(truncate(b.author || "", 40))}</i></span>
-    ${img ? `${img} alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ""}
+    ${img ? `${img} alt="" loading="lazy" decoding="async" data-onerror="this.remove()">` : ""}
   </span>`;
 }
 
@@ -121,7 +121,7 @@ async function initBibliotecaView(param) {
       "book",
       "Não foi possível abrir a biblioteca agora",
       navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet.",
-      `<button class="btn btn-primary btn-sm" type="button" onclick="initBibliotecaView(routeParam(currentRoute()))">Tentar de novo</button>`,
+      `<button class="btn btn-primary btn-sm" type="button" data-onclick="initBibliotecaView(routeParam(currentRoute()))">Tentar de novo</button>`,
     )}</div>`;
     initReveal(root);
   }
@@ -178,17 +178,17 @@ function renderLibCatalog(root) {
   root.innerHTML =
     libHeroHTML(`
       <div class="lib-stats"><span><b>${books.length}</b> livros</span><span><b>${free}</b> disponíveis agora</span></div>
-      <form class="bible-search" role="search" onsubmit="event.preventDefault();this.querySelector('input').blur()">
+      <form class="bible-search" role="search" data-onsubmit="event.preventDefault();this.querySelector('input').blur()">
         ${icon("search", 18)}
         <label class="sr-only" for="libQuery">Buscar por título ou autor</label>
-        <input id="libQuery" type="search" autocomplete="off" enterkeyhint="search" placeholder="Título ou autor" value="${esc(u.q)}" oninput="libSetFilter('q', this.value)">
+        <input id="libQuery" type="search" autocomplete="off" enterkeyhint="search" placeholder="Título ou autor" value="${esc(u.q)}" data-oninput="libSetFilter('q', this.value)">
       </form>`) +
     `<div class="container lib-body">
       <div class="lib-filters" role="group" aria-label="Filtrar por categoria">
-        <button type="button" class="lib-chip${!u.cat ? " active" : ""}" data-cat="" onclick="libSetFilter('cat', '')">Todas <small>${books.length}</small></button>
-        ${cats.map((c) => `<button type="button" class="lib-chip${u.cat === c ? " active" : ""}" data-cat="${esc(c)}" onclick="libSetFilter('cat', this.dataset.cat)" style="--lib-c:${libColor(c)}">${esc(c)} <small>${count(c)}</small></button>`).join("")}
+        <button type="button" class="lib-chip${!u.cat ? " active" : ""}" data-cat="" data-onclick="libSetFilter('cat', '')">Todas <small>${books.length}</small></button>
+        ${cats.map((c) => `<button type="button" class="lib-chip${u.cat === c ? " active" : ""}" data-cat="${esc(c)}" data-onclick="libSetFilter('cat', this.dataset.cat)" style="--lib-c:${libColor(c)}">${esc(c)} <small>${count(c)}</small></button>`).join("")}
       </div>
-      <label class="lib-only-free"><input type="checkbox" ${u.free ? "checked" : ""} onchange="libSetFilter('free', this.checked)"> Só os disponíveis agora</label>
+      <label class="lib-only-free"><input type="checkbox" ${u.free ? "checked" : ""} data-onchange="libSetFilter('free', this.checked)"> Só os disponíveis agora</label>
       <p class="lib-count" id="libCount" aria-live="polite"></p>
       <div class="lib-grid" id="libGrid"></div>
       ${libRulesHTML()}
@@ -217,7 +217,7 @@ function libRenderGrid() {
   const filtering = u.q.trim() || u.cat || u.free;
   document.getElementById("libCount").textContent = filtering ? (list.length ? `${list.length} ${list.length === 1 ? "livro" : "livros"}` : "") : "";
   if (!list.length) {
-    grid.innerHTML = `<p class="lib-empty">Nenhum livro${u.q.trim() ? ` com “${esc(u.q.trim())}”` : ""}${u.cat ? ` em ${esc(u.cat)}` : ""}${u.free ? " disponível agora" : ""}. ${filtering ? `<button type="button" class="link-btn" onclick="libClearFilters()">Limpar a busca</button>` : ""}</p>`;
+    grid.innerHTML = `<p class="lib-empty">Nenhum livro${u.q.trim() ? ` com “${esc(u.q.trim())}”` : ""}${u.cat ? ` em ${esc(u.cat)}` : ""}${u.free ? " disponível agora" : ""}. ${filtering ? `<button type="button" class="link-btn" data-onclick="libClearFilters()">Limpar a busca</button>` : ""}</p>`;
     return;
   }
   const mine = libMine();
@@ -275,8 +275,8 @@ async function renderLibBook(root, id, alive) {
               : ""
           }
           <div class="lib-actions">
-            <button class="btn btn-primary" type="button" id="libWantBtn" onclick="libOpenRequest()">${icon("book", 16)} ${wantsQueue ? "Entrar na fila de espera" : "Quero este livro"}</button>
-            <button class="btn btn-ghost" type="button" onclick="libShare()">${icon("share", 16)} Compartilhar</button>
+            <button class="btn btn-primary" type="button" id="libWantBtn" data-onclick="libOpenRequest()">${icon("book", 16)} ${wantsQueue ? "Entrar na fila de espera" : "Quero este livro"}</button>
+            <button class="btn btn-ghost" type="button" data-onclick="libShare()">${icon("share", 16)} Compartilhar</button>
           </div>
           <div class="lib-request" id="libRequest" hidden>${libRequestFormHTML(b, wantsQueue)}</div>
           ${b.synopsis ? `<section class="lib-synopsis"><h2>Sinopse</h2><p class="pre-line">${esc(b.synopsis)}</p></section>` : ""}
@@ -329,7 +329,7 @@ function libForgetContact(btn) {
 
 function libRequestFormHTML(b, wantsQueue) {
   const saved = libSavedContact() || {};
-  return `<form class="lib-form" onsubmit="libSubmitRequest(event, '${esc(b.id)}')" novalidate>
+  return `<form class="lib-form" data-onsubmit="libSubmitRequest(event, '${esc(b.id)}')" novalidate>
     <h2>${wantsQueue ? "Entrar na fila de espera" : "Pedir este livro"}</h2>
     <p class="lib-form-lead">${
       wantsQueue
@@ -344,7 +344,7 @@ function libRequestFormHTML(b, wantsQueue) {
     <label class="lib-hp" aria-hidden="true">Não preencha<input name="site" type="text" tabindex="-1" autocomplete="off"></label>
     <label class="lib-consent"><input name="consent" type="checkbox" required> Concordo que a equipe da biblioteca use meu nome e WhatsApp só para combinar este empréstimo. <a href="/privacidade">Privacidade</a></label>
     <label class="lib-consent"><input name="lembrar" type="checkbox"${saved.name ? " checked" : ""}> Lembrar meu nome e WhatsApp neste aparelho (por ${LIB_CONTACT_DIAS} dias)</label>
-    ${saved.name ? `<button type="button" class="link-btn lib-forget" onclick="libForgetContact(this)">Esquecer meus dados neste aparelho</button>` : ""}
+    ${saved.name ? `<button type="button" class="link-btn lib-forget" data-onclick="libForgetContact(this)">Esquecer meus dados neste aparelho</button>` : ""}
     <p class="lib-form-note">Menor de 12 anos: peça junto com um responsável.</p>
     <p class="lib-form-error" id="libFormError" role="alert" hidden></p>
     <button class="btn btn-primary" type="submit" id="libSendBtn">${wantsQueue ? "Entrar na fila" : "Enviar pedido"}</button>

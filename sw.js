@@ -52,6 +52,7 @@ const SHELL = [
   "/js/intro.js",
   "/js/config.js",
   "/js/compartilhado.js",
+  "/js/acoes.js",
   "/js/core.js",
   "/js/site.js",
   "/js/podcast.js",

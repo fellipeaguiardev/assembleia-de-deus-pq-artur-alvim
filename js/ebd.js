@@ -245,7 +245,7 @@ async function initEbdView(param) {
       "book",
       "Não foi possível abrir a EBD agora",
       navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet. As lições que você já abriu continuam disponíveis.",
-      `<button class="btn btn-primary btn-sm" type="button" onclick="initEbdView(routeParam(currentRoute()))">Tentar de novo</button>`,
+      `<button class="btn btn-primary btn-sm" type="button" data-onclick="initEbdView(routeParam(currentRoute()))">Tentar de novo</button>`,
       "h1",
     )}</div>`;
   }
@@ -317,7 +317,7 @@ function ebdAvisoIndisponivel(ds) {
       <span class="eyebrow">${icon("calendar", 14)} Lição ${n}${ds.data ? ` · ${esc(fmtDateFull(ds.data))}` : ""}</span>
       <h3>${esc(ds.titulo || `Lição ${n}`)}</h3>
       <p>O conteúdo desta lição <strong>ainda não está disponível</strong>. Ele aparece aqui sozinho assim que for publicado, normalmente perto do dia da lição.</p>
-      <div class="modal-actions"><button class="btn btn-primary btn-sm" type="button" onclick="closeModal()">Entendi</button></div>
+      <div class="modal-actions"><button class="btn btn-primary btn-sm" type="button" data-onclick="closeModal()">Entendi</button></div>
     </div>`,
     { label: `Lição ${n}: ainda não disponível` },
   );
@@ -336,7 +336,7 @@ function ebdNavLink(q, l, lado) {
   const data = ebdStudyInfo(l.lesson_date || ebdLessonDate(q, l.number)).date;
   const texto = `<span><small>Lição ${l.number} · ainda não disponível</small>${esc(titulo)}</span>`;
   const relogio = icon("clock", 18);
-  return `<button type="button" class="bible-nav-link ${lado} is-soon" data-n="${l.number}" data-titulo="${esc(titulo)}" data-data="${esc(data)}" onclick="ebdAvisoIndisponivel(this.dataset)" aria-label="Lição ${l.number}: ${esc(titulo)}, ainda não disponível">${lado === "prev" ? relogio + texto : texto + relogio}</button>`;
+  return `<button type="button" class="bible-nav-link ${lado} is-soon" data-n="${l.number}" data-titulo="${esc(titulo)}" data-data="${esc(data)}" data-onclick="ebdAvisoIndisponivel(this.dataset)" aria-label="Lição ${l.number}: ${esc(titulo)}, ainda não disponível">${lado === "prev" ? relogio + texto : texto + relogio}</button>`;
 }
 
 function renderEbdNotFound(root, title, text, back = "/ebd") {
@@ -380,7 +380,7 @@ function ebdLessonListHTML(q, lessons) {
       ${pronta ? icon("right", 16) : icon("clock", 16)}`;
     return pronta
       ? `<li><a class="ebd-row${destaque}" href="${ebdLessonPath(q, n)}">${inner}</a></li>`
-      : `<li><button type="button" class="ebd-row is-soon${destaque}" data-n="${n}" data-titulo="${esc(titulo)}" data-data="${esc(s.date)}" onclick="ebdAvisoIndisponivel(this.dataset)" aria-label="Lição ${n}: ${esc(titulo)} — ainda não disponível">${inner}</button></li>`;
+      : `<li><button type="button" class="ebd-row is-soon${destaque}" data-n="${n}" data-titulo="${esc(titulo)}" data-data="${esc(s.date)}" data-onclick="ebdAvisoIndisponivel(this.dataset)" aria-label="Lição ${n}: ${esc(titulo)} — ainda não disponível">${inner}</button></li>`;
   }).join("")}</ol>`;
 }
 
@@ -543,7 +543,7 @@ async function renderEbdLesson(root, q, n, alive) {
           ${study.moved ? `<p class="ebd-moved">${icon("calendar", 16)} <span>${esc(ebdMovedText(study))}</span></p>` : ""}
           <div class="ebd-actions">
             ${listenButtonHTML()}
-            <button class="btn btn-ghost btn-sm" type="button" onclick="ebdShare()">${icon("share", 15)} Compartilhar</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-onclick="ebdShare()">${icon("share", 15)} Compartilhar</button>
             ${source ? `<a class="btn btn-primary btn-sm btn-wrap" href="${esc(source)}" target="_blank" rel="noopener" title="Abre ${esc(ebdHost(source))}">Ler a lição completa${completaNoEscola ? " (aluno e professor)" : ""} ${icon("external", 14)}</a>` : ""}
           </div>
           ${completaNoEscola ? `<p class="ebd-completa">O texto completo da revista (introdução, tópicos, plano de aula e subsídios para o professor) abre no site Escola EBD. Aqui ficam o texto áureo, a leitura em classe e a leitura diária da Bíblia.</p>` : ""}
@@ -599,7 +599,7 @@ async function renderEbdLesson(root, q, n, alive) {
               ? `<section class="ebd-card ebd-questions">
             <div class="ebd-card-head">
               <h2 class="ebd-label" data-listen>Perguntas para aprofundar</h2>
-              <button class="link-btn" type="button" onclick="ebdCopyQuestions()">${icon("copy", 13)} Copiar perguntas</button>
+              <button class="link-btn" type="button" data-onclick="ebdCopyQuestions()">${icon("copy", 13)} Copiar perguntas</button>
             </div>
             <ol>
               ${questions
@@ -626,7 +626,7 @@ async function renderEbdLesson(root, q, n, alive) {
                   const refs = parseRefList(raw);
                   const label = refs.length ? refListLabel(refs) : raw;
                   return `<li>
-                  <label class="ebd-check"><input type="checkbox" ${done[i] ? "checked" : ""} onchange="ebdDailyToggle('${esc(lesson.id)}', ${i}, this.checked)"><span>${EBD_DAYS[i]}</span></label>
+                  <label class="ebd-check"><input type="checkbox" ${done[i] ? "checked" : ""} data-onchange="ebdDailyToggle('${esc(lesson.id)}', ${i}, this.checked)"><span>${EBD_DAYS[i]}</span></label>
                   ${refs.length ? `<a href="${refPath(refs[0])}">${esc(label)}</a>` : `<span>${esc(label)}</span>`}
                 </li>`;
                 })

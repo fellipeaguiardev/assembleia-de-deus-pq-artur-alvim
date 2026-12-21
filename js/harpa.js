@@ -109,7 +109,7 @@ async function initHarpaView(param) {
       "music",
       "Não foi possível abrir a Harpa agora",
       navigator.onLine ? "Tente novamente em instantes." : "Você está sem internet.",
-      `<button class="btn btn-primary btn-sm" type="button" onclick="initHarpaView(routeParam(currentRoute()))">Tentar de novo</button>`,
+      `<button class="btn btn-primary btn-sm" type="button" data-onclick="initHarpaView(routeParam(currentRoute()))">Tentar de novo</button>`,
     )}</div>`;
     initReveal(root);
   }
@@ -131,10 +131,10 @@ function renderHarpaIndex(root, d) {
         <span class="eyebrow">${icon("music", 15)} Hinário das Assembleias de Deus</span>
         <h1>Harpa Cristã</h1>
         <p class="lead">Os ${d.hinos.length} hinos da Harpa Cristã. Procure pelo número ou pelo nome e ouça.</p>
-        <form class="bible-search" role="search" onsubmit="harpaSubmit(event)">
+        <form class="bible-search" role="search" data-onsubmit="harpaSubmit(event)">
           ${icon("search", 18)}
           <label class="sr-only" for="harpaQuery">Número ou nome do hino</label>
-          <input id="harpaQuery" type="search" autocomplete="off" enterkeyhint="go" placeholder="Número ou nome do hino" oninput="harpaFilter(this.value)">
+          <input id="harpaQuery" type="search" autocomplete="off" enterkeyhint="go" placeholder="Número ou nome do hino" data-oninput="harpaFilter(this.value)">
           <button class="btn btn-primary btn-sm" type="submit">Abrir</button>
         </form>
       </div>
@@ -210,8 +210,8 @@ function renderHarpaHymn(root, d, n) {
       <div class="harpa-actions">
         <a class="btn btn-primary" href="${esc(harpaListenUrl(n, t))}" target="_blank" rel="noopener">${icon("play", 16)} Ouvir no YouTube ${icon("external", 14)}</a>
         <a class="btn btn-ghost" href="${esc(harpaLyricsUrl(n))}" target="_blank" rel="noopener">${icon("book", 16)} Ver a letra ${icon("external", 14)}</a>
-        <button class="btn btn-ghost" type="button" id="harpaFavBtn" aria-pressed="${fav}" onclick="harpaToggleFav(${n})">${icon("heart", 16)} <span>${fav ? "Nos meus hinos" : "Guardar nos meus hinos"}</span></button>
-        <button class="btn btn-ghost" type="button" onclick="harpaShare(${n})">${icon("share", 16)} Compartilhar</button>
+        <button class="btn btn-ghost" type="button" id="harpaFavBtn" aria-pressed="${fav}" data-onclick="harpaToggleFav(${n})">${icon("heart", 16)} <span>${fav ? "Nos meus hinos" : "Guardar nos meus hinos"}</span></button>
+        <button class="btn btn-ghost" type="button" data-onclick="harpaShare(${n})">${icon("share", 16)} Compartilhar</button>
       </div>
       <p class="harpa-note">“Ouvir” abre uma busca no YouTube pelo hino. “Ver a letra” abre o site ${HARPA_LYRICS_SITE}, que não tem ligação com a igreja.</p>
       <nav class="harpa-nav" aria-label="Outros hinos">${nav(n - 1, "prev")}${nav(n + 1, "next")}</nav>

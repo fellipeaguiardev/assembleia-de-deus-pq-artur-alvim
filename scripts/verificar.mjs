@@ -14,6 +14,8 @@
 //  2d. Funções: no máximo 12 em api/ (limite do plano grátis da Vercel por
 //     publicação; acima disso a Vercel recusa a publicação inteira).
 //  2f. vendor/: o sha256 de cada arquivo bate com vendor/VERSIONS.txt.
+//  2g. Ações: o site público sem onclick="…" inline; cada data-on… é entendido
+//     por js/acoes.js e só chama funções declaradas (AUD-10).
 //  2e. Colunas: as listas públicas (notícias, podcasts, vídeos) pedem ao banco
 //     todas as colunas que o site usa (js/core.js e api/dados.mjs).
 //  2c. Migrations: supabase/migrations/ só com nomes que o CLI do Supabase
@@ -164,6 +166,70 @@ for (const arq of readdirSync(join(RAIZ, "vendor")).filter((a) => a !== "VERSION
 }
 for (const arq of hashesVendor.keys()) if (!existsSync(join(RAIZ, "vendor", arq))) falhar("vendor", `vendor/VERSIONS.txt cita ${arq}, que não existe`);
 console.log(`vendor/: ${hashesVendor.size} arquivo(s) com sha256 conferido.`);
+
+// ---------- 2g) Ações sem código inline (AUD-10) ----------
+// O site público (os js/*.js que o index.html carrega) não usa onclick="…": usa
+// data-onclick="…", lido por js/acoes.js. Cada ação precisa ser entendida pelo
+// analisador e só chamar funções declaradas com "function" nos js/*.js.
+await import(new URL("../js/acoes.js", import.meta.url));
+const ACOES = globalThis.ACOES;
+// Valor do atributo no código-fonte, pulando os ${…} (que podem ter aspas dentro).
+function atributosAcao(txt) {
+  const out = [];
+  const re = /\bdata-on([a-z]+)="/g;
+  let m;
+  while ((m = re.exec(txt))) {
+    let i = re.lastIndex;
+    let v = "";
+    while (i < txt.length && txt[i] !== '"') {
+      if (txt[i] === "$" && txt[i + 1] === "{") {
+        let nivel = 0;
+        let j = i + 1;
+        for (; j < txt.length; j++) {
+          if (txt[j] === "{") nivel++;
+          else if (txt[j] === "}" && --nivel === 0) break;
+        }
+        v += "\u0000"; // marca de "valor montado na hora"
+        i = j + 1;
+      } else v += txt[i++];
+    }
+    out.push({ evento: m[1], valor: v });
+    re.lastIndex = i + 1;
+  }
+  return out;
+}
+const scriptsPublicos = [...ler("index.html").matchAll(/<script[^>]*\ssrc="\/(js\/[^"?]+\.js)/g)].map((m) => m[1]);
+const declaradas = new Set(listar("js", (a) => a.endsWith(".js")).flatMap((a) => [...ler(a).matchAll(/^(?:async\s+)?function\s+([\w$]+)\s*\(/gm)].map((m) => m[1])));
+let totalAcoes = 0;
+for (const arq of ["index.html", ...scriptsPublicos]) {
+  const txt = ler(arq);
+  for (const m of txt.matchAll(/\son(click|change|input|submit|load|error|keydown|keyup|focus|blur|mouse\w+|touch\w+|pointer\w+)="/g))
+    falhar("ações", `${arq}: on${m[1]}="…" (código inline); use data-on${m[1]}="…" (js/acoes.js)`);
+  for (const { evento, valor } of atributosAcao(txt)) {
+    totalAcoes++;
+    if (!ACOES.EVENTOS.includes(evento)) falhar("ações", `${arq}: data-on${evento} não é ouvido por js/acoes.js`);
+    // Dentro de aspas, o pedaço montado na hora é texto; fora, um nome (ex.: ${fn}).
+    const exemplo = valor.replace(/('[^']*'|"[^"]*")|\u0000/g, (q, aspas) => aspas || "X");
+    let lista;
+    try {
+      lista = ACOES.analisar(exemplo.replace(/\u0000/g, "x"));
+    } catch (e) {
+      falhar("ações", `${arq}: data-on${evento}="${valor.replace(/\u0000/g, "${…}")}": ${e.message}`);
+      continue;
+    }
+    const nomes = [];
+    const andar = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (n.k === "nome") nomes.push(n.v);
+      Object.values(n).forEach((v) => (Array.isArray(v) ? v.forEach((x) => (Array.isArray(x) ? x.forEach(andar) : andar(x))) : andar(v)));
+    };
+    lista.forEach(andar);
+    for (const nome of nomes)
+      if (!["this", "event", "document", "X"].includes(nome) && !declaradas.has(nome))
+        falhar("ações", `${arq}: data-on${evento} chama "${nome}", que não é uma function declarada em js/*.js`);
+  }
+}
+console.log(`Ações: ${totalAcoes} data-on… no site público, todas entendidas por js/acoes.js.`);
 
 // ---------- 2e) Colunas das listas públicas ----------
 // O site não pede "select=*": cada lista diz as colunas (js/core.js LIST_QUERIES e

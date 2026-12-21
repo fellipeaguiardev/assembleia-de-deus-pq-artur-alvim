@@ -48,8 +48,8 @@ function saveListenPrefs(patch) {
 function listenButtonHTML(kind = "btn") {
   if (!LISTEN_OK) return "";
   return kind === "icon"
-    ? `<button class="icon-btn listen-trigger" type="button" onclick="listenToggle()" aria-label="Ouvir em voz alta">${icon("headphones", 17)}</button>`
-    : `<button class="btn btn-ghost btn-sm listen-trigger" type="button" onclick="listenToggle()">${icon("headphones", 15)} Ouvir</button>`;
+    ? `<button class="icon-btn listen-trigger" type="button" data-onclick="listenToggle()" aria-label="Ouvir em voz alta">${icon("headphones", 17)}</button>`
+    : `<button class="btn btn-ghost btn-sm listen-trigger" type="button" data-onclick="listenToggle()">${icon("headphones", 15)} Ouvir</button>`;
 }
 
 /* ---------- Texto ---------- */
@@ -415,9 +415,9 @@ function listenEnsureBar() {
   el.innerHTML = `
     <div class="listen-progress"><span></span></div>
     <div class="listen-settings" hidden>
-      <label class="listen-field">Voz <select onchange="listenSetVoice(this.value)" aria-label="Voz da leitura"></select></label>
-      <label class="check"><input type="checkbox" onchange="listenSetFollow(this.checked)"> Acompanhar o texto na tela</label>
-      <button class="link-btn" type="button" onclick="listenRestart()">Recomeçar do início</button>
+      <label class="listen-field">Voz <select data-onchange="listenSetVoice(this.value)" aria-label="Voz da leitura"></select></label>
+      <label class="check"><input type="checkbox" data-onchange="listenSetFollow(this.checked)"> Acompanhar o texto na tela</label>
+      <button class="link-btn" type="button" data-onclick="listenRestart()">Recomeçar do início</button>
       <p class="listen-note">A voz é a do seu aparelho e funciona sem internet. Em alguns celulares a leitura pausa quando a tela bloqueia.</p>
     </div>
     <div class="listen-inner">
@@ -427,15 +427,15 @@ function listenEnsureBar() {
         <strong class="listen-title"></strong>
       </div>
       <div class="listen-controls">
-        <button class="player-btn" type="button" onclick="listenStep(-1)" aria-label="Trecho anterior">${icon("skipPrev", 18)}</button>
-        <button class="player-btn player-main listen-main" type="button" onclick="listenToggle()" aria-label="Pausar">
+        <button class="player-btn" type="button" data-onclick="listenStep(-1)" aria-label="Trecho anterior">${icon("skipPrev", 18)}</button>
+        <button class="player-btn player-main listen-main" type="button" data-onclick="listenToggle()" aria-label="Pausar">
           <span class="i-play">${icon("play", 20)}</span><span class="i-pause">${icon("pause", 18)}</span>
         </button>
-        <button class="player-btn" type="button" onclick="listenStep(1)" aria-label="Próximo trecho">${icon("skipNext", 18)}</button>
+        <button class="player-btn" type="button" data-onclick="listenStep(1)" aria-label="Próximo trecho">${icon("skipNext", 18)}</button>
       </div>
-      <button class="listen-rate" type="button" onclick="listenCycleRate()" aria-label="Velocidade da leitura">1x</button>
-      <button class="player-btn listen-gear" type="button" onclick="listenToggleSettings()" aria-label="Opções da leitura" aria-expanded="false">${icon("sliders", 18)}</button>
-      <button class="player-btn" type="button" onclick="listenStop()" aria-label="Fechar o modo ouvir">${icon("x", 18)}</button>
+      <button class="listen-rate" type="button" data-onclick="listenCycleRate()" aria-label="Velocidade da leitura">1x</button>
+      <button class="player-btn listen-gear" type="button" data-onclick="listenToggleSettings()" aria-label="Opções da leitura" aria-expanded="false">${icon("sliders", 18)}</button>
+      <button class="player-btn" type="button" data-onclick="listenStop()" aria-label="Fechar o modo ouvir">${icon("x", 18)}</button>
     </div>`;
   document.body.appendChild(el);
   listen.bar = el;
