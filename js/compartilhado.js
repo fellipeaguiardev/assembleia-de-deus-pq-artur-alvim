@@ -24,6 +24,9 @@
      soDigitos(s)           só os números ("(11) 9…" → "119…")
      pixPayload(chave, nome, cidade)  PIX "copia e cola" (BR Code) com o CRC
      crc16(txt)             CRC16-CCITT do PIX (4 letras/números)
+     agruparPartes(videos)  lives do mesmo culto juntas: [{ rep, partes }] na
+                            ordem da lista (rep = a Parte 1; vídeo sozinho =
+                            uma parte só)
    Sem dependências e sem DOM: roda igual no navegador e no Node.
    ============================================================ */
 (function (g) {
@@ -166,6 +169,34 @@
     return raw + crc16(raw);
   }
 
+  // Culto em várias partes (a live caiu e a mídia abriu outra): as lives com o mesmo
+  // "culto" viram um item só, no lugar da primeira que aparece na lista (a mais nova),
+  // com as partes em ordem. As partes ocultas não vêm na lista: as que sobram são
+  // renumeradas na tela. Vídeo sem culto = item de uma parte só.
+  function agruparPartes(videos) {
+    const itens = [];
+    const porCulto = new Map();
+    for (const v of videos || []) {
+      if (!v) continue;
+      if (!v.culto) {
+        itens.push({ rep: v, partes: [v] });
+        continue;
+      }
+      let g = porCulto.get(v.culto);
+      if (!g) {
+        g = { rep: v, partes: [] };
+        porCulto.set(v.culto, g);
+        itens.push(g);
+      }
+      g.partes.push(v);
+    }
+    for (const g of porCulto.values()) {
+      g.partes.sort((a, b) => (Number(a.parte) || 99) - (Number(b.parte) || 99));
+      g.rep = g.partes[0];
+    }
+    return itens;
+  }
+
   // Data da política de privacidade (/privacidade): aparece no topo da página e no e-mail
   // de cada pedido de oração, como registro do consentimento (AUD-123).
   const PRIVACY_UPDATED = "2026-12-18";
@@ -173,6 +204,6 @@
   g.SITE_SHARED = Object.freeze({
     SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
     chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED,
-    esc, semAcento, soDigitos, crc16, pixPayload,
+    esc, semAcento, soDigitos, crc16, pixPayload, agruparPartes,
   });
 })(typeof globalThis !== "undefined" ? globalThis : this);
