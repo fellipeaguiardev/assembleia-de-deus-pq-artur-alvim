@@ -1017,9 +1017,11 @@ virada, vigília), no máximo 9 partes. Duas lives no ar ao mesmo tempo não jun
 - lê no YouTube o horário de até 10 lives que ainda não têm (`inicio_em` e `duracao` na tabela
   `videos`);
 - manda os horários e os grupos ao banco (`pregacao_lives`, migração
-  `20261221120000_culto_em_partes.sql`). O banco **não mexe** no que a equipe juntou ou separou no
-  painel (`culto_manual`), não separa nada sozinho e ignora live que ainda não foi importada do
-  YouTube (a rodada seguinte tenta de novo);
+  `20261221120000_culto_em_partes.sql` e `20261221170000_pregacao_lives_nunca_separa.sql`). O banco
+  **não mexe** no que a equipe juntou ou separou no painel (`culto_manual`) e ignora live que ainda
+  não foi importada do YouTube (a rodada seguinte tenta de novo). Um grupo só **acrescenta**: as lives
+  dele e as que já estavam nos cultos delas ficam num culto só, em ordem de horário, sem tirar
+  ninguém (se a equipe baixar a janela, o culto que já existia continua igual);
 - espera o culto **fechar**: 2 horas depois do fim da última parte, e nenhuma live no ar ou em
   processamento no canal (`cultoFechou`). Só então manda o culto ao Gemini.
 

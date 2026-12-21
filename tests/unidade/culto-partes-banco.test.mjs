@@ -3,7 +3,8 @@
 //    grupos automáticos do programa da pregação (pregacao_lives);
 //  - 20261221130000_pregacao_trechos.sql: pregação em trechos, emendas e a
 //    descrição do episódio;
-//  - 20261221160000_videos_ordem_parte_oculta.sql: setas de ordem com parte oculta.
+//  - 20261221160000_videos_ordem_parte_oculta.sql: setas de ordem com parte oculta;
+//  - 20261221170000_pregacao_lives_nunca_separa.sql: grupo menor não embaralha nem separa.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -131,6 +132,34 @@ test("pregacao_lives: não mexe no que a equipe juntou/separou, nem em live aind
   await db.query("select public.videos_separar($1)", [b]);
   assert.equal((await lives([], [[id11("w"), id11("x")]])).agrupados, 0, "separado pela equipe fica separado");
   assert.equal((await lives([], [[id11("w"), id11("y")]])).agrupados, 0, "id11('y') não está na tabela");
+});
+
+test("pregacao_lives: grupo menor que o culto não embaralha nem separa (N-05, casos 50 a 52)", async () => {
+  const yt = (c) => id11(c);
+  const h = (c, ini, dur = 1800) => ({ video: yt(c), inicio_em: ini, duracao: dur });
+  const ordem = async (c) =>
+    (await db.query("select v2.youtube_id from public.videos v1 join public.videos v2 on v2.culto = v1.culto where v1.youtube_id = $1 order by v2.parte", [yt(c)])).rows.map((r) => r.youtube_id[0]);
+  // caso 52: culto [F,G,H]; a equipe baixou a janela e chega o grupo [G,H] → a ordem não muda
+  for (const c of "FGH") await video(yt(c));
+  const fgh = [h("F", "2026-12-20T20:00:00Z"), h("G", "2026-12-20T21:10:00Z"), h("H", "2026-12-20T21:45:00Z")];
+  assert.equal((await lives(fgh, [[yt("F"), yt("G"), yt("H")]])).agrupados, 1);
+  assert.deepEqual(await ordem("F"), ["F", "G", "H"]);
+  assert.deepEqual(await lives([], [[yt("G"), yt("H")]]), { gravadas: 0, agrupados: 0 }, "já está assim: não conta");
+  assert.deepEqual(await ordem("F"), ["F", "G", "H"]);
+  // caso 50: grupo [I,J] com J já no culto [J,K] → [I,J,K] (ninguém fica solto)
+  for (const c of "IJK") await video(yt(c));
+  await lives([h("I", "2026-12-13T19:00:00Z"), h("J", "2026-12-13T19:40:00Z"), h("K", "2026-12-13T20:20:00Z")], [[yt("J"), yt("K")]]);
+  assert.deepEqual(await ordem("J"), ["J", "K"]);
+  assert.equal((await lives([], [[yt("I"), yt("J")]])).agrupados, 1);
+  assert.deepEqual(await ordem("K"), ["I", "J", "K"]);
+  // caso 51: grupo [M,N] com M já no culto [L,M] → L continua Parte 1
+  for (const c of "LMN") await video(yt(c));
+  await lives([h("L", "2026-12-06T19:00:00Z"), h("M", "2026-12-06T19:40:00Z"), h("N", "2026-12-06T20:20:00Z")], [[yt("L"), yt("M")]]);
+  assert.equal((await lives([], [[yt("M"), yt("N")]])).agrupados, 1);
+  assert.deepEqual(await ordem("N"), ["L", "M", "N"]);
+  const r = (await db.query("select count(distinct culto) c, bool_or(culto_manual) m from public.videos where youtube_id = any($1)", [[yt("L"), yt("M"), yt("N")]])).rows[0];
+  assert.equal(Number(r.c), 1, "um culto só");
+  assert.equal(r.m, false, "continua automático");
 });
 
 test("pregacao_lives: confere a chave e recusa dados estranhos", async () => {

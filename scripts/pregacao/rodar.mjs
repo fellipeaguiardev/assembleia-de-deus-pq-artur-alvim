@@ -248,10 +248,11 @@ async function horariosECultos(cfg, estado, recentes, janela) {
     ...[...lidos].map(([video, d]) => ({ video, inicioMs: d.inicioMs, fimMs: d.fimMs })),
   ];
   const ids = new Set(recentes.map((e) => e.id));
-  // só o que é novo: grupo que o banco já tem igual (mesmo culto, todas as partes) fica de fora
+  // só o que é novo: grupo cujas lives o banco já tem no mesmo culto (talvez com mais
+  // partes, se a janela diminuiu) fica de fora; o banco nunca separa (N-05)
   const jaJunto = (g) => {
     const c = doBanco.get(g[0])?.culto;
-    return !!c && g.every((v) => doBanco.get(v)?.culto === c) && [...doBanco.values()].filter((l) => l.culto === c).length === g.length;
+    return !!c && g.every((v) => doBanco.get(v)?.culto === c);
   };
   const grupos = agruparLives(comHorario, janela).filter((g) => g.some((v) => ids.has(v)) && !jaJunto(g));
   for (const g of grupos) log(`${SIMULAR ? "[simulação] " : ""}Culto em ${g.length} partes: ${g.join(" + ")}`);
