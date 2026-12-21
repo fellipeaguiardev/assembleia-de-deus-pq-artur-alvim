@@ -13,6 +13,10 @@
      palavraDia(param)      dia pedido em /palavra/AAAA-MM-DD, ou hoje se
                             a data for inválida, antiga ou do futuro
      palavraRefFor(iso)     versículo da Palavra Diária daquele dia
+     livroPorNome(books, s) livro da Bíblia pelo slug, nome, abreviação ou
+                            apelido ("jo", "sl", "1cor"); chaveLivro e
+                            LIVRO_APELIDOS são as peças
+     SPEC_OK                versículos no formato do site ("16", "16-18,20")
      IMAGEM_VERSAO          versão do desenho das imagens de versículo
                             (api/imagem.mjs): suba quando o desenho mudar
    Sem dependências e sem DOM: roda igual no navegador e no Node.
@@ -91,11 +95,40 @@
     return PALAVRA_REFS[((day % PALAVRA_REFS.length) + PALAVRA_REFS.length) % PALAVRA_REFS.length];
   }
 
+  // ---------- Livros da Bíblia pelo nome ----------
+  // O endereço e a busca aceitam slug, nome, abreviação, código e estes apelidos:
+  // o site (js/bible.js) e o servidor (api/_lib/paginas.mjs) entendem igual.
+  // "Jo" é João; Jó só com acento ("jó") ou "job".
+  const chaveLivro = (s) =>
+    String(s ?? "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[\s.]/g, "");
+  const LIVRO_APELIDOS = Object.freeze({
+    salmo: "PSA", sal: "PSA", cantares: "SOL", canticosdoscanticos: "SOL", cantico: "SOL", job: "JOB", atosdosapostolos: "ACT",
+    apoc: "REV", fil: "PHI", filip: "PHI", fl: "PHI", jud: "JUD", rom: "ROM", mr: "MAR", "1pd": "1PE", "2pd": "2PE", ex: "EXO",
+    "1cor": "1CO", "2cor": "2CO", "1tim": "1TI", "2tim": "2TI", jo: "JOH",
+  });
+  // books: a lista de data/bible/blivre/index.json. Devolve o livro ou null.
+  function livroPorNome(books, nome) {
+    if (String(nome ?? "").trim().toLowerCase().replace(/[\s.]/g, "") === "jó") return books.find((b) => b.code === "JOB") || null;
+    const k = chaveLivro(nome);
+    if (!k) return null;
+    const code = LIVRO_APELIDOS[k];
+    return books.find((b) => (code ? b.code === code : [b.slug, b.name, b.abbr, b.code].some((x) => chaveLivro(x) === k))) || null;
+  }
+  // Versículos só no formato que o site gera: "16", "16-18", "16,18-20".
+  const SPEC_OK = /^\d{1,3}(-\d{1,3})?(,\d{1,3}(-\d{1,3})?){0,19}$/;
+
   const IMAGEM_VERSAO = "1";
 
   // Data da política de privacidade (/privacidade): aparece no topo da página e no e-mail
   // de cada pedido de oração, como registro do consentimento (AUD-123).
   const PRIVACY_UPDATED = "2026-12-18";
 
-  g.SITE_SHARED = Object.freeze({ SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor, IMAGEM_VERSAO, PRIVACY_UPDATED });
+  g.SITE_SHARED = Object.freeze({
+    SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
+    chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED,
+  });
 })(typeof globalThis !== "undefined" ? globalThis : this);

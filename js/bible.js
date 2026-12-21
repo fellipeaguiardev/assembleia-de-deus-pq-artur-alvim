@@ -76,12 +76,7 @@ const BIBLE_LAST_KEY = "bible-last";
 const BIBLE_SIZES = [16, 17.5, 19, 21, 23, 26];
 
 const bibleBase = () => BIBLE_TRANSLATIONS[BIBLE.id].base;
-const plainKey = (s) =>
-  String(s ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[\s.]/g, "");
+const plainKey = SITE_SHARED.chaveLivro;
 
 let bibleIndexPromise = null;
 
@@ -100,10 +95,8 @@ function bibleIndex() {
         BIBLE.byCode.set(b.code, b);
         [b.slug, b.name, b.abbr, b.code].forEach((k) => BIBLE.aliases.set(plainKey(k), b));
       });
-      // Apelidos comuns. "Jo" é João; Jó só com acento ("Jó") ou "job".
-      const extra = { salmo: "PSA", sal: "PSA", cantares: "SOL", canticosdoscanticos: "SOL", cantico: "SOL", job: "JOB", atosdosapostolos: "ACT", apoc: "REV", fil: "PHI", filip: "PHI", fl: "PHI", jud: "JUD", rom: "ROM", mr: "MAR", "1pd": "1PE", "2pd": "2PE", ex: "EXO", "1cor": "1CO", "2cor": "2CO", "1tim": "1TI", "2tim": "2TI" };
-      Object.entries(extra).forEach(([k, code]) => BIBLE.aliases.set(k, BIBLE.byCode.get(code)));
-      BIBLE.aliases.set("jo", BIBLE.byCode.get("JOH"));
+      // Apelidos comuns (js/compartilhado.js, os mesmos do servidor). "Jo" é João; Jó só com acento ("Jó") ou "job".
+      Object.entries(SITE_SHARED.LIVRO_APELIDOS).forEach(([k, code]) => BIBLE.aliases.set(k, BIBLE.byCode.get(code)));
       return idx;
     })
     .catch((e) => {
@@ -272,7 +265,8 @@ async function initBibleView(param) {
     if (!book) return renderBibleNotFound(root);
     if (book.slug !== slug) return navigateTo(`/biblia/${book.slug}${chapterStr ? "/" + chapterStr : ""}${verses ? "/" + verses : ""}`, { replace: true });
     if (!chapterStr) return renderBibleBook(root, book);
-    const chapter = Number(chapterStr);
+    // Capítulo só com algarismos: "3.5", "3e1" ou "03x" não abrem o capítulo 3 (AUD-97).
+    const chapter = /^\d{1,3}$/.test(chapterStr) ? Number(chapterStr) : 0;
     if (!chapter || chapter > book.chapters) return renderBibleNotFound(root, book);
     const [data, titulos] = await Promise.all([bibleBook(book.code), bibleTitles(book.code)]);
     if (token !== bibleViewToken) return;
@@ -451,7 +445,10 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
   // versículo → subtítulos que começam nele
   const tituloPorVerso = new Map();
   for (const [, v, t] of titulos) tituloPorVerso.set(v, [...(tituloPorVerso.get(v) || []), t]);
-  const highlight = parseVerseSpec(verseSpec, verses.length);
+  // Versículo que não existe no capítulo (ou escrito fora do formato): mostra o capítulo
+  // com um aviso, e a página não vai para o Google (o servidor responde 404, AUD-97).
+  const highlight = SITE_SHARED.SPEC_OK.test(verseSpec || "") ? parseVerseSpec(verseSpec, verses.length) : new Set();
+  const versoFaltando = !!verseSpec && !highlight.size;
   const prev = neighborChapter(book, chapter, -1);
   const next = neighborChapter(book, chapter, 1);
   const first = [...highlight][0];
@@ -459,6 +456,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
     `${book.name} ${chapter}${first ? ":" + verseSpec : ""}`,
     truncate(verses[(first || 1) - 1] || "", 155),
     `/biblia/${book.slug}/${chapter}${verseSpec ? "/" + verseSpec : ""}`,
+    { noindex: versoFaltando },
   );
   announce(`${book.name} ${chapter} carregado`);
   try {
@@ -487,6 +485,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
       </div>
       <article class="container bible-text" data-listen-root data-listen-title="${esc(book.name)} ${chapter}"${next ? ` data-listen-next="/biblia/${next.book.slug}/${next.chapter}"` : ""}>
         <h1 class="bible-chapter-title" data-listen data-listen-text="${esc(book.name)}, capítulo ${chapter}."><span>${esc(book.name)}</span> ${chapter}</h1>
+        ${versoFaltando ? `<p class="bible-aviso" role="status">${icon("book", 16)} <span>Versículo não encontrado: ${esc(book.name)} ${chapter} vai do versículo 1 ao ${verses.length}. Veja o capítulo inteiro abaixo.</span></p>` : ""}
         <div class="bible-ver-row">
           <span class="bible-ver-current">Versão: <strong>Bíblia Livre</strong></span>
           <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>

@@ -348,6 +348,25 @@
   letter-spacing: -0.03em;
   color: var(--r-text);
 }
+/* Versículo que não existe no capítulo (/biblia/joao/3/99): aviso acima do texto */
+.bible-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -10px 0 22px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--r-line);
+  background: var(--r-hl);
+  color: var(--r-text);
+  font-size: calc(15px * var(--fs));
+  line-height: 1.5;
+}
+.bible-aviso .ic {
+  flex: none;
+  margin-top: 3px;
+  color: var(--r-num);
+}
 .bible-chapter-title span {
   display: block;
   margin-bottom: 4px;
