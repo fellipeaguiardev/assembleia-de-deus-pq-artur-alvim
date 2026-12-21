@@ -172,3 +172,51 @@ test("AUD-08: programa no limite do dia → 429 com \"limite\" (o programa para 
     },
   );
 });
+
+test("N-10: o limite do programa conta vídeos: culto em 3 partes gasta 3; no 3º sem vaga → 429, sem Gemini", async () => {
+  process.env.ROTINA_TOKEN = CHAVE;
+  const { POST } = await import("../../api/rotina/[tarefa].mjs");
+  const usos = [];
+  await comFetch(
+    (u, opts) => {
+      if (u.includes("/rpc/pregacao_chave_ok")) return true;
+      if (u.includes("/rest/v1/settings")) return [{ canal: IGREJA }];
+      if (u.startsWith("https://www.youtube.com/watch")) return new Response("<html>página cortada</html>");
+      if (u.includes("/rpc/rotina_uso_ok")) return usos.push(JSON.parse(opts.body)) < 3;
+      return new Response("inesperado", { status: 500 });
+    },
+    async (chamadas) => {
+      const corpo = { acao: "analisar", video: "aaaaaaaaaaa", videos: ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"] };
+      const r = await POST(new Request("https://x.test/api/rotina/pregacao", { method: "POST", headers: { authorization: "Bearer preg_teste" }, body: JSON.stringify(corpo) }));
+      assert.equal(r.status, 429);
+      assert.equal(usos.length, 3);
+      assert.ok(usos.every((x) => x.p_acao === "gemini-programa" && x.p_por_dia === 20));
+      assert.ok(!chamadas.some((u) => u.includes("generativelanguage")));
+    },
+  );
+});
+
+test("N-10: painel com partes de cultos diferentes → 400, sem gastar o limite nem o Gemini", async () => {
+  process.env.ROTINA_TOKEN = CHAVE;
+  process.env.GEMINI_API_KEY = "teste";
+  const { POST, partesDoMesmoCulto } = await import("../../api/rotina/[tarefa].mjs");
+  const linhas = [{ youtube_id: "aaaaaaaaaaa", culto: "c1" }, { youtube_id: "bbbbbbbbbbb", culto: "c2" }];
+  await comFetch(
+    (u) => {
+      if (u.includes("/rpc/is_site_admin")) return true;
+      if (u.includes("/rest/v1/videos?")) return linhas;
+      return new Response("inesperado", { status: 500 });
+    },
+    async (chamadas) => {
+      const r = await POST(new Request("https://x.test/api/rotina/pregacao", { method: "POST", headers: { authorization: "Bearer jwt-de-teste" }, body: JSON.stringify({ video: "aaaaaaaaaaa", videos: ["aaaaaaaaaaa", "bbbbbbbbbbb"] }) }));
+      assert.equal(r.status, 400);
+      assert.match((await r.json()).error, /mesmo culto/);
+      assert.ok(!chamadas.some((u) => u.includes("rotina_uso_ok") || u.includes("generativelanguage")));
+    },
+  );
+  const falso = (l) => async () => new Response(JSON.stringify(l));
+  assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa"], falso([])), true, "um vídeo só não precisa conferir");
+  assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: "c1" }, { youtube_id: "bbbbbbbbbbb", culto: "c1" }])), true);
+  assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: "c1" }])), false, "parte que não está na tabela");
+  assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: null }, { youtube_id: "bbbbbbbbbbb", culto: null }])), false, "sem culto");
+});

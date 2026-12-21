@@ -46,12 +46,32 @@ const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até
 const FREIOS = {
   resumo: ["botao-resumo", 60, 20],
   alertas: ["botao-alerta", 60, 20],
-  pregacao: ["gemini-painel", 60, 15],
-  analisar: ["gemini-programa", 0, 10],
+  pregacao: ["gemini-painel", 60, 20], // conta vídeos: um culto em 3 partes gasta 3 (N-10)
+  analisar: ["gemini-programa", 0, 20], // idem
   avisar: ["email-programa", 0, 20],
   cronResumo: ["cron-resumo", 6 * 3600, 1], // cron entregue duas vezes: um e-mail só (AUD-120)
 };
-const frear = (nome) => podeUsar(...FREIOS[nome]);
+// vezes: quantos usos o pedido gasta (o Gemini assiste cada parte do culto: N-10).
+// O intervalo vale só para o 1º; os outros contam no limite do dia.
+async function frear(nome, vezes = 1) {
+  const [acao, intervaloS, porDia] = FREIOS[nome];
+  for (let k = 0; k < vezes; k++) if (!(await podeUsar(acao, k ? 0 : intervaloS, porDia))) return false;
+  return true;
+}
+
+// Painel: as partes mandadas juntas precisam ser do mesmo culto na tabela videos
+// (como o painel monta). Sem isso, um pedido levaria até 9 vídeos quaisquer (N-10).
+export async function partesDoMesmoCulto(ids, fetchImpl = fetch) {
+  if (ids.length < 2) return true;
+  const res = await fetchImpl(`${SUPABASE_URL}/rest/v1/videos?select=youtube_id,culto&youtube_id=in.(${ids.join(",")})`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) throw new ErroPregacao(503, "Não deu para conferir as partes do culto agora. Tente de novo.");
+  const linhas = await res.json();
+  const cultos = new Set(ids.map((id) => linhas.find((l) => l.youtube_id === id)?.culto ?? null));
+  return cultos.size === 1 && !cultos.has(null);
+}
 const CEDO = { resumo: "Espere 1 minuto para enviar de novo.", alertas: "Espere 1 minuto para testar de novo.", pregacao: "Espere 1 minuto para pedir de novo (cada pedido gasta a cota do Gemini)." };
 
 // Canal da igreja (painel → Igreja & redes → canal da transmissão), lido como visitante.
@@ -211,7 +231,7 @@ async function pregacaoDoPrograma(request, chave) {
       const partes = partesDoCorpo(corpo, video);
       if (!partes) return json(400, { error: "Partes do culto inválidas." });
       for (const id of partes) if (await videoDeFora(id)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
-      if (!(await frear("analisar"))) return json(429, { error: "O programa chegou ao limite de análises de hoje (10). Tenta de novo amanhã." });
+      if (!(await frear("analisar", partes.length))) return json(429, { error: "O programa chegou ao limite de vídeos analisados hoje (20). Tenta de novo amanhã." });
       const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };
@@ -274,13 +294,15 @@ export async function POST(request) {
   const isAdmin = await rpc("is_site_admin", {}, jwt).catch((e) => (e.status === 401 ? "expirou" : null));
   if (isAdmin === "expirou") return json(401, { error: "Sessão expirada. Entre de novo no painel." });
   if (isAdmin !== true) return json(403, { error: "Sem permissão. Confirme o acesso ao painel pelo e-mail." });
-  if (!(await frear(tarefa))) return json(429, { error: CEDO[tarefa] });
+  if (tarefa !== "pregacao" && !(await frear(tarefa))) return json(429, { error: CEDO[tarefa] });
   if (tarefa === "pregacao") {
     const corpo = await request.json().catch(() => ({}));
     try {
       const video = String(corpo?.video || "");
       const partes = partesDoCorpo(corpo, video);
       if (!partes) return json(400, { error: "Partes do culto inválidas." });
+      if (!(await partesDoMesmoCulto(partes))) return json(400, { error: "As partes não são do mesmo culto. Abra a aba Vídeos de novo." });
+      if (!(await frear(tarefa, partes.length))) return json(429, { error: CEDO[tarefa] });
       const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       return json(200, r);
     } catch (e) {

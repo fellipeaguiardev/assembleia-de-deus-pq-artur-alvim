@@ -378,8 +378,10 @@ export async function acharPregacao({ videoId, videos, chave, modelos, fetchImpl
     }
     console.warn("pregacao: resposta das partes juntas sem trechos", r.modelo);
   } catch (e) {
-    // 403 (vídeo ainda em processamento), cota, chave ou prazo: perguntar de novo não adianta
-    if (!(e instanceof ErroPregacao) || [403, 429, 503, 504].includes(e.status)) throw e;
+    // 403 (vídeo ainda em processamento), resposta ilegível (422: o Gemini já assistiu tudo
+    // e gastou a cota; perguntar parte por parte gastaria de novo, N-10), cota, chave ou
+    // prazo: perguntar de novo não adianta
+    if (!(e instanceof ErroPregacao) || [403, 422, 429, 503, 504].includes(e.status)) throw e;
     erroJuntas = e;
     console.warn(`pregacao: as ${ids.length} partes juntas não deram (${e.status}); uma por vez`);
   }

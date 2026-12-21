@@ -268,3 +268,9 @@ test("salvarPregacao: banco recusou os trechos → grava sem eles, para conferir
   assert.ok(r.avisos.some((a) => /recusou os trechos/.test(a)));
   await assert.rejects(salvarPregacao("preg_x", P[0], dados, {}, async () => { throw new Error("pregacao_salvar: HTTP 401 chave"); }), /401/);
 });
+
+test("acharPregacao: resposta ilegível (422) com as partes juntas não pergunta de novo parte por parte (N-10)", async () => {
+  const { fetchImpl, pedidos } = geminiFalso(() => [200, null]); // "null": não dá para ler
+  await assert.rejects(acharPregacao({ videos: P.slice(0, 3), videoId: P[0], chave: "teste", modelos: ["m1"], fetchImpl }), (e) => e.status === 422);
+  assert.ok(pedidos.every((p) => p.contents[0].parts.filter((x) => x.fileData).length === 3), "nenhum pedido de uma parte só");
+});

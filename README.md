@@ -1031,8 +1031,8 @@ na linha da **Parte 1** (`pregacoes.video_id`) e volta em `trechos` (`[{ video, 
   `ESQUEMA_PARTES` (o Gemini aceita até 10 vídeos por pergunta). Se ele recusar as partes juntas
   (400 ou resposta sem trechos), pergunta **uma parte por vez** e junta aqui (`juntarAnalises`):
   parte do trecho mais longo e junta a parte vizinha quando um trecho vai até o fim da parte (até
-  2 min antes) e o da seguinte começa logo no começo (até 2 min). 403 (vídeo em processamento), 429
-  (cota) e prazo não tentam de novo uma por vez. A cota grátis (8 h de vídeo por dia) conta a soma
+  2 min antes) e o da seguinte começa logo no começo (até 2 min). 403 (vídeo em processamento), 422
+  (resposta ilegível), 429 (cota) e prazo não tentam de novo uma por vez. A cota grátis (8 h de vídeo por dia) conta a soma
   das partes.
 - **Regras** (`juntarTrechos`): parte com **menos de 2 min** de pregação não vira trecho (aviso
   "ficou de fora"; o painel mostra a parte para a equipe adicionar); trechos da mesma parte que se
@@ -1085,7 +1085,8 @@ funções), com as peças em `api/_lib/rotina.mjs`:
 
 **Freios** (`rotina_uso_ok`, migration `20261218220000_rotina_limites.sql`, AUD-08 e AUD-120):
 "Enviar o resumo agora" e "Testar alerta", 1 por minuto (20 por dia); "Achar a pregação", 1 por minuto
-(15 por dia); programa da pregação, até 10 análises e 20 avisos por dia, e só de vídeo do canal da
+(20 vídeos por dia: um culto em 3 partes conta 3; as partes precisam ser do mesmo culto); programa da
+pregação, até 20 vídeos analisados e 20 avisos por dia, e só de vídeo do canal da
 igreja (quando o YouTube mostra outro canal); o resumo do cron sai uma vez por dia, mesmo se o cron
 vier duas vezes. Sem a migration, nada trava (só ficam sem freio). O alerta guarda o hash da lista
 de problemas, não o texto.
