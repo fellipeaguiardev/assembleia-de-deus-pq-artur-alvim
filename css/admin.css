@@ -1187,6 +1187,69 @@ p.gate-note {
   font-weight: 600;
   text-decoration: underline;
 }
+/* Culto em várias partes: um trecho da pregação em cada parte (trechosPregacaoHTML) */
+.preg-trechos {
+  margin: 0 0 12px;
+}
+.preg-trechos > .field-hint {
+  margin: 0 0 8px;
+}
+.preg-trecho {
+  display: grid;
+  grid-template-columns: 28px minmax(110px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr) auto;
+  gap: 8px 12px;
+  align-items: end;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-line-strong);
+}
+.preg-trecho .field {
+  margin: 0;
+}
+.preg-trecho-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.preg-trecho-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  font-size: 13px;
+}
+.preg-trecho-acoes a {
+  font-weight: 600;
+  text-decoration: underline;
+}
+.preg-trechos > .btn {
+  margin-top: 8px;
+}
+@media (max-width: 720px) {
+  .preg-trecho {
+    grid-template-columns: 28px 1fr 1fr;
+  }
+  /* número na 1ª coluna; Parte em cima; Começa e Termina lado a lado; ações embaixo */
+  .preg-trecho .field:nth-of-type(1) {
+    grid-column: 2 / -1;
+  }
+  .preg-trecho .field:nth-of-type(2) {
+    grid-column: 2;
+  }
+  .preg-trecho .field:nth-of-type(3) {
+    grid-column: 3;
+  }
+  .preg-trecho-acoes {
+    grid-column: 2 / -1;
+  }
+}
 .text-warn {
   color: #9a2a1d;
 }

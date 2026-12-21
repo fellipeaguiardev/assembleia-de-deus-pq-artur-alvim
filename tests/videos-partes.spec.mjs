@@ -146,3 +146,92 @@ test("painel: selo 'Parte 1 de 2', juntar/separar/setas chamam as funções do b
     ["videos_ordem", { p_culto: "c1", p_ids: ["p2", "p1"] }],
   ]);
 });
+
+test("painel: pregação em trechos na Parte 1 (+ adicionar parte, Remover, Salvar grava os trechos)", async ({ page }) => {
+  await page.goto("/admin");
+  await page.waitForFunction(() => typeof trechosPregacaoHTML === "function", null, { timeout: 30000 });
+  await page.evaluate((lista) => {
+    data.videos = lista;
+    data.podcasts = [];
+    pregRows = {
+      AAAAAAAAAAA: { video_id: "AAAAAAAAAAA", titulo: "Culto da Família", status: "conferir", inicio: 4200, fim: null, pregador: "", tema: "", texto: "", partes: ["AAAAAAAAAAA", "BBBBBBBBBBB"], trechos: null },
+    };
+    window.gravado = [];
+    supabaseClient.from = (t) => ({ upsert: (linha) => (gravado.push([t, linha]), { select: () => ({ single: async () => ({ data: linha, error: null }) }) }) });
+    window.adminEnsureAccess = async () => true;
+    const caixa = document.createElement("div");
+    caixa.id = "teste-preg";
+    caixa.style.cssText = "position:relative;z-index:99999;background:#fff";
+    document.body.prepend(caixa);
+    window.renderAdmin = () => {
+      caixa.innerHTML = `<div id="cx-p2">${pregacaoHTML(data.videos[0], 0)}</div><div id="cx-p1">${pregacaoHTML(data.videos[1], 1)}</div>`;
+    };
+    renderAdmin();
+  }, VIDEOS);
+
+  // Parte 2: só o aviso; Parte 1: a caixa com um trecho
+  await expect(page.locator("#cx-p2")).toHaveText(/A pregação deste culto fica na Parte 1/);
+  const p1 = page.locator("#cx-p1");
+  await expect(p1.locator(".preg-trecho")).toHaveCount(1);
+  await expect(p1.locator("#preg-tv-1-0")).toHaveValue("AAAAAAAAAAA");
+  await expect(p1.locator("#preg-ti-1-0")).toHaveValue("1:10:00");
+  await expect(p1.locator("#preg-ini-1")).toHaveCount(0); // sem os campos de vídeo sozinho
+
+  // o que foi digitado continua depois de "+ adicionar parte"
+  await p1.locator("#preg-pregador-1").fill("Pr. João");
+  await p1.getByRole("button", { name: "+ adicionar parte" }).dispatchEvent("click");
+  await expect(p1.locator(".preg-trecho")).toHaveCount(2);
+  await expect(p1.locator("#preg-tv-1-1")).toHaveValue("BBBBBBBBBBB"); // a parte seguinte
+  await expect(p1.locator("#preg-ti-1-1")).toHaveValue("0:00:00");
+  await expect(p1.locator("#preg-pregador-1")).toHaveValue("Pr. João");
+  await expect(p1.locator("#preg-ti-1-1")).toBeFocused();
+
+  // terceiro trecho e Remover
+  await p1.getByRole("button", { name: "+ adicionar parte" }).dispatchEvent("click");
+  await expect(p1.locator(".preg-trecho")).toHaveCount(3);
+  await p1.getByRole("button", { name: "Remover o trecho 3" }).dispatchEvent("click");
+  await expect(p1.locator(".preg-trecho")).toHaveCount(2);
+
+  // sobreposição na mesma parte: não grava
+  const erro = await page.evaluate(() => validarTrechos([{ video: "AAAAAAAAAAA", inicio: 100, fim: 500 }, { video: "AAAAAAAAAAA", inicio: 400, fim: 900 }], ["AAAAAAAAAAA", "BBBBBBBBBBB"]));
+  expect(erro).toMatch(/mesma parte e se sobrepõem/);
+
+  await p1.locator("#preg-tf-1-1").fill("0:30:00");
+  await p1.getByRole("button", { name: "Gerar o áudio" }).dispatchEvent("click");
+  await expect.poll(() => page.evaluate(() => gravado.length)).toBe(1);
+  const [tabela, linha] = await page.evaluate(() => gravado[0]);
+  expect(tabela).toBe("pregacoes");
+  expect(linha).toMatchObject({
+    video_id: "AAAAAAAAAAA",
+    inicio: 4200,
+    fim: null,
+    status: "fila",
+    pregador: "Pr. João",
+    partes: ["AAAAAAAAAAA", "BBBBBBBBBBB"],
+    trechos: [
+      { video: "AAAAAAAAAAA", inicio: 4200, fim: null },
+      { video: "BBBBBBBBBBB", inicio: 0, fim: 1800 },
+    ],
+  });
+});
+
+test("painel: um trecho só, na Parte 1, grava como sempre (início e fim, sem trechos)", async ({ page }) => {
+  await page.goto("/admin");
+  await page.waitForFunction(() => typeof trechosPregacaoHTML === "function", null, { timeout: 30000 });
+  const linha = await page.evaluate(async (lista) => {
+    data.videos = lista;
+    data.podcasts = [];
+    pregRows = {};
+    pregacoes.AAAAAAAAAAA = { inicio: 3600, fim: 6000, pregador: "", tema: "", texto_biblico: "", confianca: "alta", avisos: [] };
+    let gravada = null;
+    supabaseClient.from = () => ({ upsert: (l) => ((gravada = l), { select: () => ({ single: async () => ({ data: l, error: null }) }) }) });
+    window.adminEnsureAccess = async () => true;
+    const caixa = document.createElement("div");
+    document.body.prepend(caixa);
+    window.renderAdmin = () => (caixa.innerHTML = pregacaoHTML(data.videos[1], 1));
+    renderAdmin();
+    await salvarPregacao(1);
+    return gravada;
+  }, VIDEOS);
+  expect(linha).toMatchObject({ video_id: "AAAAAAAAAAA", inicio: 3600, fim: 6000, trechos: null, partes: ["AAAAAAAAAAA", "BBBBBBBBBBB"] });
+});

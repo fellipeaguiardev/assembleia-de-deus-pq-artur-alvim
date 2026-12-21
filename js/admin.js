@@ -1287,11 +1287,107 @@ const PREG_SITUACAO = {
   arquivada: ["clock", "", "Saiu do podcast sozinha (culto com mais de 3 meses) e o áudio foi apagado. Para trazer de volta, toque em “Gerar o áudio”."],
 };
 
+/* ---- Pregação em trechos (culto em várias partes; Fase 2) ----
+   A pregação de um culto em partes fica na linha da Parte 1 (pregacoes.video_id)
+   e pode ter um trecho em cada parte (pregacoes.trechos [{video,inicio,fim}]).
+   O áudio junta os trechos na ordem da lista. */
+const pregRascunho = {}; // id da Parte 1 → { trechos: [{ video, ini, fim }] em texto, pregador, texto, tema } ainda não salvos
+
+// Partes do culto (ids, em ordem) para a caixa da pregação desta live; [id] se for sozinha.
+// A caixa em partes só aparece na Parte 1 (ou numa linha que já tem partes salvas).
+function partesDaPregacao(v, row) {
+  const doCulto = partesDoCulto(v).map((x) => x.youtube_id).filter(Boolean);
+  const salvas = Array.isArray(row?.partes) ? row.partes : [];
+  if (doCulto.length > 1 && doCulto[0] === v.youtube_id) return [...new Set([...doCulto, ...salvas])].slice(0, 9);
+  if (salvas.length > 1 && salvas[0] === v.youtube_id) return salvas;
+  return [v.youtube_id];
+}
+
+const trechoChave = (t) => [t.video, t.inicio ?? null, t.fim ?? null].join("|");
+const trechosIguais = (a, b) => (a || []).map(trechoChave).join(";") === (b || []).map(trechoChave).join(";");
+
+// Trechos para mostrar (texto): rascunho > resultado novo do Gemini > salvos > início/fim de sempre.
+function trechosParaMostrar(id, row, novo) {
+  if (pregRascunho[id]?.trechos) return pregRascunho[id].trechos;
+  const val = (s) => (s == null ? "" : hmsDe(s));
+  const lista = novo?.trechos?.length ? novo.trechos : !novo && row?.trechos?.length ? row.trechos : null;
+  if (lista) return lista.map((t) => ({ video: t.video, ini: val(t.inicio), fim: val(t.fim) }));
+  const base = novo || row || {};
+  return [{ video: id, ini: val(base.inicio), fim: val(base.fim) }];
+}
+
+// O que está digitado na caixa (texto) → [{ video, ini, fim }]
+function lerTrechosForm(i) {
+  const out = [];
+  for (let k = 0; document.getElementById(`preg-tv-${i}-${k}`); k++)
+    out.push({ video: document.getElementById(`preg-tv-${i}-${k}`).value, ini: document.getElementById(`preg-ti-${i}-${k}`).value.trim(), fim: document.getElementById(`preg-tf-${i}-${k}`).value.trim() });
+  return out;
+}
+
+function guardarRascunhoPregacao(i, trechos) {
+  const id = data.videos[i]?.youtube_id;
+  if (!id) return;
+  const val = (k) => document.getElementById(`preg-${k}-${i}`)?.value ?? "";
+  pregRascunho[id] = { trechos, pregador: val("pregador"), texto: val("texto"), tema: val("tema") };
+}
+
+function adicionarTrechoPregacao(i) {
+  const v = data.videos[i];
+  if (!v?.youtube_id) return;
+  const partes = partesDaPregacao(v, pregRows?.[v.youtube_id]);
+  const atual = lerTrechosForm(i);
+  if (atual.length >= 9) return showToast("No máximo 9 trechos.", "error");
+  const ultima = partes.indexOf(atual[atual.length - 1]?.video);
+  // o próximo trecho, em geral, é o começo da parte seguinte
+  guardarRascunhoPregacao(i, [...atual, { video: partes[Math.min(ultima + 1, partes.length - 1)] || partes[0], ini: "0:00:00", fim: "" }]);
+  renderAdmin();
+  document.getElementById(`preg-ti-${i}-${atual.length}`)?.focus();
+}
+
+function removerTrechoPregacao(i, k) {
+  const atual = lerTrechosForm(i);
+  if (atual.length <= 1) return;
+  atual.splice(k, 1);
+  guardarRascunhoPregacao(i, atual);
+  renderAdmin();
+  document.getElementById(`preg-ti-${i}-${Math.max(0, k - 1)}`)?.focus();
+}
+
+// Caixa dos trechos (só para culto em partes).
+function trechosPregacaoHTML(i, partes, trechos) {
+  const nome = (video) => `Parte ${partes.indexOf(video) + 1}`;
+  const linhas = trechos
+    .map((t, k) => {
+      const n = k + 1;
+      const opcoes = partes.map((p) => `<option value="${esc(p)}"${p === t.video ? " selected" : ""}>${esc(nome(p))}</option>`).join("");
+      const ini = lerHms(t.ini);
+      const ver = Number.isFinite(ini) ? `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(t.video)}&amp;t=${Math.max(0, ini - 15)}s" target="_blank" rel="noopener">Conferir no YouTube</a>` : "";
+      return `<div class="preg-trecho" role="group" aria-label="Trecho ${n} da pregação">
+          <span class="preg-trecho-n" aria-hidden="true">${n}</span>
+          ${field("Parte", `<select id="preg-tv-${i}-${k}" aria-label="Trecho ${n}: parte do culto">${opcoes}</select>`)}
+          ${field("Começa em", `<input type="text" inputmode="numeric" id="preg-ti-${i}-${k}" aria-label="Trecho ${n}: começa em" value="${esc(t.ini)}" placeholder="0:00:00">`)}
+          ${field("Termina em", `<input type="text" inputmode="numeric" id="preg-tf-${i}-${k}" aria-label="Trecho ${n}: termina em" value="${esc(t.fim)}" placeholder="vazio = fim da parte">`)}
+          <span class="preg-trecho-acoes">${ver}${trechos.length > 1 ? `<button class="btn btn-ghost btn-sm" type="button" onclick="removerTrechoPregacao(${i}, ${k})" aria-label="Remover o trecho ${n}">Remover</button>` : ""}</span>
+        </div>`;
+    })
+    .join("");
+  return `<div class="preg-trechos">
+      <p class="field-hint">Este culto ficou em ${partes.length} partes. Se a transmissão caiu no meio da pregação, use um trecho para cada parte, em ordem: o áudio junta os trechos. Se uma parte repete o fim da anterior, comece o trecho dela depois da repetição.</p>
+      ${linhas}
+      ${trechos.length < 9 ? `<button class="btn btn-ghost btn-sm" type="button" onclick="adicionarTrechoPregacao(${i})">+ adicionar parte</button>` : ""}
+    </div>`;
+}
+
 function pregacaoHTML(v, i) {
   if (!v.youtube_id) return "";
   const id = v.youtube_id;
   const row = pregRows?.[id];
   const r = pregacoes[id];
+  // culto em partes: a pregação fica na Parte 1
+  const doCulto = partesDoCulto(v);
+  if (doCulto.length > 1 && doCulto[0] !== v && !row && !r) return `<p class="admin-note">${icon("headphones", 14)}<span>A pregação deste culto fica na Parte 1.</span></p>`;
+  const partes = partesDaPregacao(v, row);
+  const emPartes = partes.length > 1;
   if (r?.carregando) return `<p class="admin-note" role="status">${icon("clock", 14)}<span>O Gemini está assistindo o culto… pode levar até 5 minutos. Pode continuar usando o painel.</span></p>`;
   // Gemini falhou: os campos aparecem vazios para preencher à mão (o computador gera o
   // áudio do mesmo jeito; só não sabe sozinho onde a pregação começa).
@@ -1300,7 +1396,9 @@ function pregacaoHTML(v, i) {
     : "";
   const novo = r && !r.erro ? r : null; // resultado do Gemini ainda não gravado
   if (!row && !novo && !r?.erro) return "";
-  const d = novo ? { inicio: novo.inicio, fim: novo.fim, pregador: novo.pregador, tema: novo.tema, texto: novo.texto_biblico } : row || {};
+  const d0 = novo ? { inicio: novo.inicio, fim: novo.fim, pregador: novo.pregador, tema: novo.tema, texto: novo.texto_biblico } : row || {};
+  const rasc = pregRascunho[id];
+  const d = rasc ? { ...d0, pregador: rasc.pregador, texto: rasc.texto, tema: rasc.tema } : d0;
   const yt = (seg) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${Math.max(0, seg)}s`;
   let situacao = "";
   // Áudio pronto, mas o episódio ainda em rascunho: a equipe confere e publica.
@@ -1313,7 +1411,7 @@ function pregacaoHTML(v, i) {
       row.status === "erro"
         ? ` Tentativa ${row.tentativas} de 3: ${esc(row.detalhe || "?")}${row.tentativas >= 3 ? " Toque em “Gerar o áudio” para tentar de novo." : " O computador tenta de novo na próxima rodada."}`
         : row.status === "pronta" && ep
-          ? ` <a href="${esc(ep.audio_url)}" target="_blank" rel="noopener">Ouvir</a> · episódio “${esc(ep.title)}”${row.pregador ? "" : " · <strong>falta o pregador</strong>"}`
+          ? ` <a href="${esc(ep.audio_url)}" target="_blank" rel="noopener">Ouvir</a> · episódio “${esc(ep.title)}”${row.emendas?.length ? ` · o áudio junta as partes: ouça a emenda em ${row.emendas.map(hmsDe).join(" e em ")}` : ""}${row.pregador ? "" : " · <strong>falta o pregador</strong>"}`
           : "";
     situacao = `<p class="admin-note ${cls}" role="status">${icon(ic, 14)}<span>${esc(txt)}${extra}</span></p>`;
   }
@@ -1326,20 +1424,39 @@ function pregacaoHTML(v, i) {
   return `<div class="pregacao-box">
       <h4>${icon("headphones", 16)} Pregação no podcast (áudio)</h4>
       ${situacao}${erroGemini}${aviso}
+      ${emPartes ? trechosPregacaoHTML(i, partes, trechosParaMostrar(id, row, novo)) : ""}
       <div class="field-row">
-        ${field("Começa em", `<input type="text" inputmode="numeric" id="preg-ini-${i}" value="${esc(val(d.inicio))}" placeholder="1:22:00">`)}
-        ${field("Termina em", `<input type="text" inputmode="numeric" id="preg-fim-${i}" value="${esc(val(d.fim))}" placeholder="vazio = até o fim">`)}
+        ${emPartes ? "" : field("Começa em", `<input type="text" inputmode="numeric" id="preg-ini-${i}" value="${esc(val(d.inicio))}" placeholder="1:22:00">`)}
+        ${emPartes ? "" : field("Termina em", `<input type="text" inputmode="numeric" id="preg-fim-${i}" value="${esc(val(d.fim))}" placeholder="vazio = até o fim">`)}
         ${field("Pregador", `<input type="text" id="preg-pregador-${i}" maxlength="80" value="${esc(d.pregador || "")}" placeholder="Ex.: Pr. João Silva">`)}
         ${field("Texto bíblico", `<input type="text" id="preg-texto-${i}" maxlength="120" value="${esc(d.texto || "")}" placeholder="Ex.: Salmos 133:1-3">`)}
         ${field("Tema (vira o título do episódio)", `<input type="text" id="preg-tema-${i}" maxlength="160" value="${esc(d.tema || "")}">`, true)}
       </div>
-      ${conferir ? `<p class="field-hint pregacao-res">${conferir}</p>` : ""}
+      ${conferir && !emPartes ? `<p class="field-hint pregacao-res">${conferir}</p>` : ""}
       <div class="item-actions">
         ${emRascunho ? `<button class="btn btn-primary btn-sm" type="button" onclick="publicarPregacao(${i})">${icon("check", 14)} Publicar no podcast</button>` : ""}
         <button class="btn ${emRascunho ? "btn-ghost" : "btn-primary"} btn-sm" type="button" onclick="salvarPregacao(${i})">${esc(rotulo)}</button>
         ${row && !["ignorar", "arquivada"].includes(row.status) ? `<button class="btn btn-ghost btn-sm" type="button" onclick="naoPublicarPregacao(${i})">Não publicar</button>` : ""}
       </div>
     </div>`;
+}
+
+// Trechos digitados ([{ video, inicio, fim }] em segundos) → mensagem de erro ou "".
+// Mesmas regras do banco (private.pregacao_trechos_ok).
+function validarTrechos(lista, partes) {
+  if (!lista.length) return "Falta o trecho da pregação.";
+  if (lista.length > 9) return "No máximo 9 trechos.";
+  for (const [k, t] of lista.entries()) {
+    const n = lista.length > 1 ? ` (trecho ${k + 1})` : "";
+    if (!partes.includes(t.video)) return `Escolha a parte do culto${n}.`;
+    if (t.inicio === null) return `Digite onde a pregação começa${n} (ex.: 1:22:00).`;
+    if (Number.isNaN(t.inicio) || Number.isNaN(t.fim)) return `Escreva o horário como no YouTube: 1:22:00${n}.`;
+    if (t.inicio > 99999 || (t.fim !== null && t.fim > 99999)) return `Horário grande demais${n}.`;
+    if (t.fim !== null && t.fim <= t.inicio) return `O fim precisa ser depois do início${n}.`;
+    const ant = lista[k - 1];
+    if (ant && ant.video === t.video && (ant.fim === null || t.inicio < ant.fim)) return `Os trechos ${k} e ${k + 1} são da mesma parte e se sobrepõem.`;
+  }
+  return "";
 }
 
 async function salvarPregacao(i) {
@@ -1349,12 +1466,25 @@ async function salvarPregacao(i) {
   const row = pregRows?.[id];
   const novo = pregacoes[id] && !pregacoes[id].erro && !pregacoes[id].carregando ? pregacoes[id] : null;
   const val = (k) => document.getElementById(`preg-${k}-${i}`)?.value.trim() || "";
-  const inicio = lerHms(val("ini"));
-  const fim = lerHms(val("fim"));
-  if (inicio === null) return showToast("Digite onde a pregação começa (ex.: 1:22:00).", "error");
-  if (Number.isNaN(inicio) || Number.isNaN(fim)) return showToast("Escreva o horário como no YouTube: 1:22:00.", "error");
-  if (fim !== null && fim <= inicio) return showToast("O fim precisa ser depois do início.", "error");
-  const mudouTempo = !row || row.inicio !== inicio || (row.fim ?? null) !== fim;
+  const partes = partesDaPregacao(v, row);
+  let inicio, fim;
+  let trechos = null;
+  if (partes.length > 1) {
+    const lidos = lerTrechosForm(i).map((t) => ({ video: t.video, inicio: lerHms(t.ini), fim: lerHms(t.fim) }));
+    const erro = validarTrechos(lidos, partes);
+    if (erro) return showToast(erro, "error");
+    // um trecho só, na Parte 1: grava como sempre (início e fim), sem trechos
+    if (lidos.length > 1 || lidos[0].video !== id) trechos = lidos;
+    inicio = lidos[0].inicio;
+    fim = lidos.length === 1 ? lidos[0].fim : null;
+  } else {
+    inicio = lerHms(val("ini"));
+    fim = lerHms(val("fim"));
+    if (inicio === null) return showToast("Digite onde a pregação começa (ex.: 1:22:00).", "error");
+    if (Number.isNaN(inicio) || Number.isNaN(fim)) return showToast("Escreva o horário como no YouTube: 1:22:00.", "error");
+    if (fim !== null && fim <= inicio) return showToast("O fim precisa ser depois do início.", "error");
+  }
+  const mudouTempo = !row || row.inicio !== inicio || (row.fim ?? null) !== fim || !trechosIguais(row.trechos, trechos);
   const status = row?.status === "pronta" && !mudouTempo ? "pronta" : "fila";
   const linha = {
     video_id: id,
@@ -1366,6 +1496,7 @@ async function salvarPregacao(i) {
     tema: val("tema"),
     texto: val("texto"),
     status,
+    ...(partes.length > 1 || row?.trechos || row?.partes?.length ? { trechos, partes: partes.length > 1 ? partes : [] } : {}),
     ...(status === "fila" && { tentativas: 0, detalhe: "" }),
     ...(novo && { confianca: novo.confianca || "", como: novo.como_identificou || "" }),
     atualizado_em: new Date().toISOString(),
@@ -1374,6 +1505,7 @@ async function salvarPregacao(i) {
   if (!salvo) return;
   pregRows[id] = salvo === true ? { ...row, ...linha } : salvo;
   delete pregacoes[id];
+  delete pregRascunho[id];
   if (row?.episodio) await supabaseClient.rpc("pregacao_atualizar_episodio", { p_video: id }).then(({ error }) => error && console.error(error));
   if (row?.episodio) {
     const { data: ep } = await db("podcasts").select("*").eq("id", row.episodio).maybeSingle();
@@ -1390,7 +1522,11 @@ async function publicarPregacao(i) {
   const ep = row?.episodio && (data.podcasts || []).find((p) => String(p.id) === String(row.episodio));
   if (!ep) return;
   const campo = (k) => document.getElementById(`preg-${k}-${i}`)?.value.trim();
-  const mudou = [["pregador", row.pregador], ["tema", row.tema], ["texto", row.texto], ["ini", row.inicio == null ? "" : hmsDe(row.inicio)], ["fim", row.fim == null ? "" : hmsDe(row.fim)]].some(([k, antes]) => campo(k) != null && campo(k) !== String(antes || ""));
+  const salvos = row.trechos?.length ? row.trechos : [{ video: row.video_id, inicio: row.inicio, fim: row.fim ?? null }];
+  const naTela = lerTrechosForm(i).map((t) => ({ video: t.video, inicio: lerHms(t.ini), fim: lerHms(t.fim) }));
+  const mudou =
+    [["pregador", row.pregador], ["tema", row.tema], ["texto", row.texto], ["ini", row.inicio == null ? "" : hmsDe(row.inicio)], ["fim", row.fim == null ? "" : hmsDe(row.fim)]].some(([k, antes]) => campo(k) != null && campo(k) !== String(antes || "")) ||
+    (naTela.length > 0 && !trechosIguais(naTela, salvos));
   if (mudou) return showToast("Você mudou algum campo: toque em “Salvar” antes de publicar.", "error");
   if (!row.pregador && !confirm("Ainda falta o nome do pregador. Publicar assim mesmo?")) return;
   if (!(await dbWrite(db("podcasts").update({ status: "Publicado" }).eq("id", ep.id), "Publicado no podcast!", "Não foi possível publicar."))) return;
@@ -1413,10 +1549,14 @@ async function naoPublicarPregacao(i) {
 }
 
 async function acharPregacaoDoVideo(i) {
+  // culto em partes: o Gemini assiste todas as partes, e a pregação fica na Parte 1
+  const p1 = partesDoCulto(data.videos[i])[0];
+  if (p1 && p1 !== data.videos[i] && !pregRows?.[data.videos[i].youtube_id]) i = data.videos.indexOf(p1);
   const v = data.videos[i];
   if (!v?.youtube_id || pregacoes[v.youtube_id]?.carregando) return;
   if (!(await adminEnsureAccess())) return;
   const id = v.youtube_id;
+  const partes = partesDaPregacao(v, pregRows?.[id]);
   pregacoes[id] = { carregando: true };
   renderAdmin();
   showToast("O Gemini está assistindo o culto… pode levar alguns minutos.");
@@ -1425,11 +1565,12 @@ async function acharPregacaoDoVideo(i) {
     const res = await fetch("/api/rotina/pregacao", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
-      body: JSON.stringify({ video: id }),
+      body: JSON.stringify(partes.length > 1 ? { video: id, videos: partes } : { video: id }),
     });
     const body = await res.json().catch(() => ({}));
+    if (res.ok) delete pregRascunho[id];
     pregacoes[id] = res.ok ? body : { erro: body.error || (res.status === 504 ? "Demorou demais (o culto é longo). Tente de novo." : `Não deu para achar a pregação (${res.status}).`) };
-    if (res.ok) showToast(`Pregação encontrada: ${body.inicio != null ? hmsDe(body.inicio) : "?"}. Confira e toque em “Gerar o áudio”.`, "success");
+    if (res.ok) showToast(`Pregação encontrada: ${body.trechos?.length > 1 ? `${body.trechos.length} trechos` : body.inicio != null ? hmsDe(body.inicio) : "?"}. Confira e toque em “Gerar o áudio”.`, "success");
   } catch {
     pregacoes[id] = { erro: "Sem conexão com o site agora." };
   }
