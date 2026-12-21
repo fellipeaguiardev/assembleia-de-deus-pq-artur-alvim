@@ -89,7 +89,7 @@ export function buildAccessEmail({ email, info, token, createdAt }) {
       </td></tr>
     </table>
   </td></tr></table></body></html>`;
-  const text = `Alguém entrou no painel do site da ${"AD Belém - Pq. Artur Alvim"}.\n\nConta: ${email}\nQuando: ${when(createdAt)}\nAparelho: ${info?.aparelho || "-"}\nLocal aproximado: ${local}${info?.ip ? `\nRede (IP): ${info.ip}` : ""}\n\nLiberar acesso: ${page}\nNão fui eu: ${page}&acao=negar\n\nO link vale por 20 minutos. Se não foi você, toque em Não fui eu (a conta fica 6 horas sem poder pedir outro acesso) e troque a senha do painel.`;
+  const text = `Alguém entrou no painel do site da ${globalThis.SITE_SHARED.SITE_NAME}.\n\nConta: ${email}\nQuando: ${when(createdAt)}\nAparelho: ${info?.aparelho || "-"}\nLocal aproximado: ${local}${info?.ip ? `\nRede (IP): ${info.ip}` : ""}\n\nLiberar acesso: ${page}\nNão fui eu: ${page}&acao=negar\n\nO link vale por 20 minutos. Se não foi você, toque em Não fui eu (a conta fica 6 horas sem poder pedir outro acesso) e troque a senha do painel.`;
   const stamp = new Date(createdAt || Date.now()).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
   return { subject: `🔐 Acesso ao painel — confirme · ${stamp}`, html, text, attachments: [LOGO_ATTACHMENT], logoUrl: LOGO_URL };
 }

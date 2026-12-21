@@ -21,7 +21,7 @@ import { PREGACAO_MIN_MINUTOS } from "./pregacao.mjs";
 import { SITE_URL, REMETENTE } from "./site.mjs";
 import "../../js/compartilhado.js";
 
-const IGREJA = "AD Belém - Parque Artur Alvim";
+const IGREJA = globalThis.SITE_SHARED.SITE_NAME; // js/compartilhado.js (AUD-103)
 const C = { navy: "#032154", primary: "#003399", bg: "#f2f4f9", text: "#1c2333", soft: "#5b6478", line: "#e3e7ef", ok: "#1f7a46", warn: "#b54708", bad: "#b42318", tint: "#eef2fb" };
 const DIA_MS = 864e5;
 

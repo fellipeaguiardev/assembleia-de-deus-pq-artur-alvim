@@ -13,7 +13,7 @@ import { SITE_URL, SITE_HOST } from "./site.mjs";
 export const LOGO_CID = "logo-adbelem";
 export const LOGO_URL = `${SITE_URL}/assets/img/logo-email.png`;
 export const LOGO_ATTACHMENT = { path: LOGO_URL, filename: "logo-adbelem.png", content_id: LOGO_CID, content_type: "image/png" };
-const CHURCH = "AD Belém - Pq. Artur Alvim";
+const CHURCH = globalThis.SITE_SHARED.SITE_NAME; // um nome só, o de js/compartilhado.js (AUD-103)
 
 // O mesmo aviso nas versões HTML e texto do e-mail (antes elas se contradiziam).
 // A mensagem não fica no site: existe só no e-mail. Quem apaga é a equipe.

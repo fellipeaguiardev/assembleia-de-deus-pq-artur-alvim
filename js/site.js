@@ -1622,7 +1622,7 @@ function conviteVisitaTexto() {
   const linhas = [
     "Vem comigo conhecer a igreja! 😊",
     "",
-    `⛪ ${c.name || "Assembleia de Deus Belém – Parque Artur Alvim"}`,
+    `⛪ ${c.name || SITE_SHARED.HOME_TITLE.split(" | ")[0]}`,
   ];
   // A troca do mês entra junto: "09:00 Escola Bíblica Dominical (no 3º domingo: Ceia do Senhor)" (AUD-124)
   const comTroca = (d, it) => {
