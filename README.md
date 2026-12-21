@@ -873,17 +873,23 @@ podcast". São três partes:
      canal (e começou nos últimos 8 dias: com o computador desligado uns dias, nenhuma live se
      perde), pede ao site para o Gemini achar a pregação (no máximo 2 por rodada, para poupar a
      cota);
-   - para cada pregação na fila: baixa só o áudio da live (cerca de 5 s; se o YouTube recusar o
-     download, tenta 3 vezes com 30 s de intervalo) e trata o áudio com o ffmpeg em 3 passos:
-     1. corta a pregação, em mono, com o volume igualado (`loudnorm`, depois de volta a 44,1 kHz) e
-        fade, num FLAC temporário;
-     2. **encurta as pausas longas** (`acharPausas`): o `silencedetect` acha o silêncio abaixo de
+   - para cada pregação na fila: baixa só o áudio da live (de cada parte, se a pregação tem trechos
+     em várias partes; cerca de 5 s cada; se o YouTube recusar o download, tenta 3 vezes com 30 s de
+     intervalo) e trata o áudio com o ffmpeg (`scripts/pregacao/audio.mjs`, `montarAudio`):
+     1. corta cada trecho, em mono, 44,1 kHz, num FLAC temporário;
+     2. junta os trechos com **1 s de crossfade** (`acrossfade`; só quando há mais de um) e **só
+        depois** iguala o volume do áudio inteiro (`loudnorm`, depois de volta a 44,1 kHz) e faz o
+        fade de entrada e de saída;
+     3. **encurta as pausas longas** (`acharPausas`): o `silencedetect` acha o silêncio abaixo de
         -40 dB por mais de 1,5 s; de cada pausa ficam 0,5 s antes e 0,5 s depois, e o meio sai
         (`aselect`). Só corta dentro do silêncio, nunca a fala. Na pregação de 22/11 (49 min), 126
         pausas encurtadas deixaram o áudio 2 min 52 s menor, e a maior pausa caiu de 6,8 s para 2 s.
         O `silenceremove` do ffmpeg 8 foi testado e deixava pausas de 6 s. Para desligar:
         `"cortarPausas": false` no `config.json`;
-     3. gera o MP3 de 32 a 64 kbps, para caber nos 50 MB do Storage.
+     4. gera o MP3 de 32 a 64 kbps, pela **duração final** (medida com o `ffprobe`, já sem as
+        pausas), para caber nos 50 MB do Storage.
+
+     Os arquivos de cada trecho saem da pasta `tmp` mesmo se der erro no meio.
 
      Leva cerca de 7 min para 50 min de pregação. Depois envia para `images/pregacoes/` e publica
      o episódio;
@@ -1043,8 +1049,20 @@ na linha da **Parte 1** (`pregacoes.video_id`) e volta em `trechos` (`[{ video, 
   minuto fica cada trecho, com link para cada parte; quando o áudio junta partes, avisa "A
   transmissão caiu durante a pregação" e dá o **minuto da emenda no áudio** (`pregacoes.emendas`,
   gravado pelo programa ao publicar), para a equipe ouvir aquele ponto.
-- **Áudio:** pregação com trechos em mais de uma parte (ou inteira numa parte que não é a 1ª) fica
-  na fila, sem contar como falha, até o programa do computador ganhar o áudio que junta as partes.
+- **Áudio** (`scripts/pregacao/audio.mjs`): baixa cada parte dos trechos, corta cada trecho, junta
+  com 1 s de crossfade, iguala o volume no áudio inteiro, encurta as pausas e faz o MP3 pela duração
+  total. O segundo de cada emenda (meio do crossfade, descontadas as pausas tiradas antes dela) vai
+  para `pregacao_publicar` (`p_emendas`). O episódio aponta o YouTube para a parte e o minuto em que
+  a pregação começa, e a descrição lista as partes com link ("Culto completo no YouTube, em 2
+  partes") e "A transmissão caiu durante a pregação" quando o áudio junta partes
+  (`private.pregacao_campos`). Arquivar, lixo e limpeza não mudam: são pelo episódio e pelo MP3.
+  Ensaio de 21/12/2026 com as duas partes de 22/11 (3 min do fim da Parte 1 + 3 min do começo da
+  Parte 2): 10 s, 2 MB; o silêncio de 1 min 48 s do começo da Parte 2 (tela de espera) saiu junto com
+  as pausas.
+- **Testes:** `tests/unidade/pregacao-partes.test.mjs` (Gemini de mentira),
+  `pregacao-email.test.mjs`, `pregacao-audio.test.mjs` (as contas e o caminho inteiro com tons e
+  silêncio gerados pelo ffmpeg) e `cultos-programa.test.mjs` (a regra de juntar e o
+  `--simular --exemplo`, que também mostra o plano do áudio com a emenda).
 
 **Cultos antigos:** os 6 cultos divididos até 13/12/2026 (14 lives) foram juntados pela migração
 `20261221140000_cultos_antigos_em_partes.sql`. Para conferir se falta algum:
