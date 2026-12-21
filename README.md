@@ -1012,7 +1012,9 @@ vídeos. O site mostra um card só, com os botões Parte 1 · Parte 2 (`agruparP
 
 **Quem junta** (`scripts/pregacao/cultos.mjs`, `agruparLives`): a live que começou **até 60 min depois
 do fim da anterior** é a parte seguinte do mesmo culto, mesmo que já seja o dia seguinte (culto da
-virada, vigília), no máximo 9 partes. Duas lives no ar ao mesmo tempo não juntam. Os 60 min mudam no painel → Igreja & redes,
+virada, vigília), no máximo 9 partes. Duas lives no ar ao mesmo tempo não juntam: a que fica no ar junto
+com a corrente (uma live de teste, uma duplicada) fica sozinha e não quebra o culto; a parte seguinte
+ainda junta. Os 60 min mudam no painel → Igreja & redes,
 "Juntar lives do mesmo culto (minutos)" (10 a 240). A cada rodada o programa:
 - lê no YouTube o horário de até 10 lives que ainda não têm (`inicio_em` e `duracao` na tabela
   `videos`);
@@ -1022,8 +1024,9 @@ virada, vigília), no máximo 9 partes. Duas lives no ar ao mesmo tempo não jun
   não foi importada do YouTube (a rodada seguinte tenta de novo). Um grupo só **acrescenta**: as lives
   dele e as que já estavam nos cultos delas ficam num culto só, em ordem de horário, sem tirar
   ninguém (se a equipe baixar a janela, o culto que já existia continua igual);
-- espera o culto **fechar**: 2 horas depois do fim da última parte, e nenhuma live no ar ou em
-  processamento no canal (`cultoFechou`). Só então manda o culto ao Gemini.
+- espera o culto **fechar**: 2 horas depois do fim da última parte (ou a janela + 15 min, se a janela
+  passar de 105 min), nenhuma live no ar ou em processamento no canal e o horário de todas as partes
+  lido (`cultoFechou`). Só então manda o culto ao Gemini.
 
 **A pregação em trechos** (`api/_lib/pregacao.mjs`): culto em partes, todas novas, vai ao Gemini
 numa análise só (`videos: [parte 1, parte 2, …]` em `POST /api/rotina/pregacao`). A pregação fica

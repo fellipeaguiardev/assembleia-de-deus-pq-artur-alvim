@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, ESPERA_FECHAR_MS } from "../../scripts/pregacao/cultos.mjs";
+import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, esperaFecharMs, ESPERA_FECHAR_MS } from "../../scripts/pregacao/cultos.mjs";
 
 // "2026-12-20 19:30" no horário de São Paulo (UTC-3) → ms
 const sp = (s) => Date.parse(s.replace(" ", "T") + ":00-03:00");
@@ -109,4 +109,34 @@ test("rodar.mjs --simular --exemplo: mostra o plano do culto em 3 partes sem int
   } finally {
     fs.rmSync(casa, { recursive: true, force: true });
   }
+});
+
+test("live sobreposta (de teste, duplicada) fica sozinha e não quebra a corrente (N-20)", () => {
+  // A 19:00–21:00, um teste B 19:30–19:35 no meio, e a Parte 2 (C) às 21:10
+  const l = [live("a", "2026-12-20 19:00", "2026-12-20 21:00"), live("b", "2026-12-20 19:30", "2026-12-20 19:35"), live("c", "2026-12-20 21:10", "2026-12-20 22:00")];
+  assert.deepEqual(ids(agruparLives(l)), [["a", "c"]]);
+  // a ordem de entrada não muda nada, nem com duas lives no mesmo início
+  assert.deepEqual(ids(agruparLives([...l].reverse())), [["a", "c"]]);
+  const mesmoInicio = [live("x", "2026-12-20 19:00", "2026-12-20 21:00"), live("y", "2026-12-20 19:00", "2026-12-20 19:02"), live("z", "2026-12-20 21:10", "2026-12-20 22:00")];
+  assert.deepEqual(ids(agruparLives(mesmoInicio)), ids(agruparLives([...mesmoInicio].reverse())));
+  // duas lives no ar ao mesmo tempo, sozinhas: continuam separadas
+  assert.deepEqual(agruparLives([live("a", "2026-12-20 18:00", "2026-12-20 19:00"), live("b", "2026-12-20 18:30", "2026-12-20 19:30")]), []);
+});
+
+test("janela grande: o culto espera a janela + 15 min antes de ir ao Gemini (N-21)", () => {
+  assert.equal(esperaFecharMs(60), ESPERA_FECHAR_MS, "janela padrão: 2 h");
+  assert.equal(esperaFecharMs(240), 255 * 60e3);
+  const culto = { fimMs: sp("2026-12-20 20:00") };
+  assert.equal(cultoFechou(culto, culto.fimMs + 3 * 3600e3, false, 240), false, "3 h depois: a Parte 2 ainda pode começar");
+  assert.equal(cultoFechou(culto, culto.fimMs + 255 * 60e3, false, 240), true);
+  assert.equal(cultoFechou(culto, culto.fimMs + ESPERA_FECHAR_MS, false, 60), true);
+});
+
+test("parte ainda sem horário: o fim do culto fica desconhecido e ele espera (N-22)", () => {
+  const [c] = cultosDoBanco([
+    { video: "AAAAAAAAAAA", inicio_em: "2026-12-20T20:43:00Z", duracao: 5000, culto: "c1", parte: 1 },
+    { video: "BBBBBBBBBBB", inicio_em: null, duracao: null, culto: "c1", parte: 2 },
+  ]);
+  assert.ok(Number.isNaN(c.fimMs));
+  assert.equal(cultoFechou(c, Date.parse("2026-12-21T12:00:00Z")), false);
 });

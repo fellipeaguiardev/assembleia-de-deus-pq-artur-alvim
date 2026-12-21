@@ -56,7 +56,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "../../api/_lib/fonte.mjs";
-import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, ESPERA_FECHAR_MS } from "./cultos.mjs";
+import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, esperaFecharMs } from "./cultos.mjs";
+const duracaoTexto = (ms) => (ms % 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.round((ms % 3600e3) / 60e3)} min` : `${ms / 3600e3} h`);
 import { montarAudio, trechosDe, filtroJuntar } from "./audio.mjs";
 
 const PASTA = path.join(os.homedir(), ".pregacao-podcast");
@@ -434,8 +435,8 @@ async function rodada() {
     if (!novos.length) continue;
     if (Number.isFinite(c.inicioMs) && Date.now() - c.inicioMs > cfg.dias * 864e5) continue; // antiga: o programa só cuida das lives recentes
     const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes (${c.partes.join(" + ")})` : c.partes[0];
-    if (!cultoFechou(c, Date.now(), noAr)) {
-      log(`Esperando: ${nome}${noAr ? " (há live no ar ou em processamento no canal)" : ` (o culto fecha ${ESPERA_FECHAR_MS / 3600e3} h depois do fim da última parte)`}.`);
+    if (!cultoFechou(c, Date.now(), noAr, janela)) {
+      log(`Esperando: ${nome}${noAr ? " (há live no ar ou em processamento no canal)" : ` (o culto fecha ${duracaoTexto(esperaFecharMs(janela))} depois do fim da última parte)`}.`);
       continue;
     }
     const unidades = c.partes.length > 1 && novos.length === c.partes.length ? [c.partes] : novos.map((id) => [id]);
@@ -535,8 +536,7 @@ async function agruparAntigos() {
     ...novas.map((v) => ({ video: v.video, inicioMs: Date.parse(v.inicio_em), fimMs: Date.parse(v.inicio_em) + v.duracao * 1000 })),
   ];
   const culto = new Map([...sem, ...com].map((v) => [v.youtube_id, v.culto]));
-  const tamanho = (c) => [...culto.values()].filter((x) => x === c).length;
-  const grupos = agruparLives(todas, janela).filter((g) => !(culto.get(g[0]) && g.every((v) => culto.get(v) === culto.get(g[0])) && tamanho(culto.get(g[0])) === g.length));
+  const grupos = agruparLives(todas, janela).filter((g) => !(culto.get(g[0]) && g.every((v) => culto.get(v) === culto.get(g[0])))); // já no mesmo culto (N-05)
   for (const g of grupos) log(`${SIMULAR ? "[simulação] " : ""}Culto em ${g.length} partes: ${g.join(" + ")}`);
   if (SIMULAR) return log(`[simulação] Gravaria ${novas.length} horário(s) e ${grupos.length} culto(s) novo(s) em partes.`);
   let gravadas = 0;
@@ -579,7 +579,7 @@ function simularExemplo() {
   for (const quando of ["2026-12-20T21:30", "2026-12-20T22:54"]) {
     for (const c of cultos) {
       const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes` : c.partes[0];
-      log(`[exemplo] Às ${quando.slice(11)}: ${nome} → ${cultoFechou(c, sp(quando)) ? (c.partes.length > 1 ? "mandaria ao Gemini as partes juntas" : "mandaria ao Gemini") : `espera (fecha às ${hora(c.fimMs + ESPERA_FECHAR_MS)})`}`);
+      log(`[exemplo] Às ${quando.slice(11)}: ${nome} → ${cultoFechou(c, sp(quando)) ? (c.partes.length > 1 ? "mandaria ao Gemini as partes juntas" : "mandaria ao Gemini") : `espera (fecha às ${hora(c.fimMs + esperaFecharMs())})`}`);
     }
   }
 }
