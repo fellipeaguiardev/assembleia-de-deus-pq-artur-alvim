@@ -211,3 +211,30 @@ test("cultos antigos: junta os 6 cultos em ordem, grava o horário, não mexe no
   const depois = (await db.query("select youtube_id, culto, parte, inicio_em, duracao from public.videos order by youtube_id")).rows;
   assert.deepEqual(depois, antes);
 });
+
+/* ---------- Painel: gravar em pregacoes como o admin logado ----------
+   A regra pregacoes_trechos_check chama private.pregacao_trechos_ok em toda gravação;
+   sem EXECUTE para authenticated, o painel não gravava nada (2ª auditoria, R8-01).
+   Os outros testes rodam como dono do banco e não pegavam isso. */
+test("painel (admin logado) grava em pregacoes, com e sem trechos; trecho inválido é recusado", async () => {
+  const [v, w] = [id11("w"), id11("x")];
+  await admin(true);
+  await db.exec("set role authenticated;");
+  try {
+    await db.query("insert into public.pregacoes (video_id, titulo, status, inicio) values ($1, 'Teste', 'fila', 100)", [v]);
+    await db.query("update public.pregacoes set pregador = 'Pr. Teste' where video_id = $1", [v]);
+    await db.query("update public.pregacoes set trechos = $2::jsonb, partes = $3 where video_id = $1", [
+      v,
+      JSON.stringify([
+        { video: v, inicio: 100, fim: null },
+        { video: w, inicio: 0, fim: 600 },
+      ]),
+      [v, w],
+    ]);
+    await assert.rejects(db.query(`update public.pregacoes set trechos = '[{"video":"curto","inicio":1}]'::jsonb where video_id = $1`, [v]), /pregacoes_trechos_check/);
+    const { rows } = await db.query("select pregador, jsonb_array_length(trechos) n from public.pregacoes where video_id = $1", [v]);
+    assert.deepEqual(rows[0], { pregador: "Pr. Teste", n: 2 });
+  } finally {
+    await db.exec("reset role;");
+  }
+});
