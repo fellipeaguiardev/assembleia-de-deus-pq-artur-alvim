@@ -1,0 +1,26 @@
+# Dependabot: uma vez por mês, o GitHub confere se há versão nova (ou correção
+# de segurança) das dependências e abre um pedido de mudança (pull request)
+# com tudo junto. Nada entra sozinho: a Checagem (check.yml) roda no pedido e
+# alguém precisa aceitar. As correções de segurança chegam na hora, sem esperar
+# o mês (se "Dependabot security updates" estiver ligado em Settings →
+# Code security). AUD-79.
+version: 2
+updates:
+  # Imagem dos versículos (satori, resvg, jpeg-js) e ferramentas dos testes.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      dependencias:
+        patterns: ["*"]
+  # Actions dos workflows (fixadas pelo commit, com a versão no comentário).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
