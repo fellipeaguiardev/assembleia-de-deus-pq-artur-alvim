@@ -449,7 +449,8 @@ Correções (`supabase/migrations/20261125120000_seguranca_limites_auditoria.sql
    sem as de teste; fica no `vercel.json`, em `functions` → `api/imagem.mjs`). O `serve` (só testes) foi para a 14.2.8. O `npm audit` dá 0 vulnerabilidades.
 
 **Ficaram para depois (baixo risco):**
-- tirar `'unsafe-inline'` da CSP, o que exige trocar os `onclick` do código por `addEventListener`;
+- tirar `'unsafe-inline'` da CSP: o site público já não usa código inline (veja "Ações sem código inline"
+  abaixo) e tem a política estrita em teste (`Report-Only`); falta o painel (`js/admin*.js`);
 - ~~a chave `LIB_TRIGGER_KEY` vai no link "Atualizar agora" da planilha~~: resolvido em 07/12/2026,
   a planilha da biblioteca foi desligada e o link não existe mais.
 
@@ -562,8 +563,18 @@ O botão **Sair** encerra a liberação da sessão na hora (função `admin_ence
   textos sempre escapados (XSS), links externos com `rel="noopener"`, `safeUrl` recusa
   `javascript:`, `data:` e `//site.com`. O service worker não guarda respostas de funções nem de
   pedidos com login.
-- `'unsafe-inline'` no CSP continua necessário por causa dos `onclick` gerados; a proteção contra
-  XSS é o escape (`esc`) de todo conteúdo dinâmico.
+- **Ações sem código inline (AUD-10, lote 10):** o HTML do site público não usa `onclick="…"`, e sim
+  `data-onclick="…"` (também `data-oninput`, `data-onchange`, `data-onsubmit`, `data-onkeydown`,
+  `data-onload`, `data-onerror`). O `js/acoes.js` lê o texto com um analisador pequeno (não é
+  `eval`): só chamadas separadas por `;`, a funções declaradas com `function`, com `this`, `event`,
+  `document`, textos, números e `{ chave: valor }`. Precisa de `if`, `=` ou `=>`? Crie uma função com
+  nome. O `scripts/verificar.mjs` recusa `onclick="` no site público e confere cada `data-on…`.
+- **CSP:** a política que vale ainda tem `'unsafe-inline'` (o painel, `js/admin*.js`, ainda usa
+  `onclick`). Fora do `/admin` vai junto a `Content-Security-Policy-Report-Only` sem `'unsafe-inline'`,
+  com o hash (`sha256`) de cada `<script>` inline do `index.html`: mudou um desses scripts, rode
+  `node scripts/csp.mjs --mostrar` e troque os hashes no `vercel.json` (o `verificar` e o `publicar`
+  avisam). O teste `tests/csp-estrita.spec.mjs` abre o site com essa política valendo. A proteção
+  principal contra XSS continua sendo o escape (`esc`) de todo conteúdo dinâmico.
 - **Função `sync-youtube`** (Supabase Edge Function): só aceita o agendamento, que manda o header
   `x-cron-secret` igual ao segredo `CRON_SECRET` **do Supabase** (Edge Functions → Secrets; não é o
   mesmo `CRON_SECRET` da Vercel), ou um admin com a entrada liberada — quem responde é o banco,

@@ -158,6 +158,15 @@
       ]
     },
     {
+      "source": "/((?!admin).*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' 'sha256-Z28OiA4WuaxklLrdNbAPL/lVabgrfh5JbiPf13PV17I=' 'sha256-OWXqoVhyOiRRCPj5d8R5s7Jx26ZOzaTYyvoy7/yPRgg=' 'sha256-pwYR95q9zmUp7h3lh4qrProOlO8jt1Ii19EhcaY4Htw=' https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/; style-src 'self' 'unsafe-inline' https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/; font-src 'self' data: https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://rtludbkopxbhiwlwycid.supabase.co wss://rtludbkopxbhiwlwycid.supabase.co https://openlibrary.org https://anchor.fm https://vlibras.gov.br https://*.vlibras.gov.br https://cdn.jsdelivr.net/gh/spbgovbr-vlibras/; frame-src https://vlibras.gov.br https://www.youtube-nocookie.com https://www.youtube.com https://open.spotify.com https://maps.google.com https://www.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {

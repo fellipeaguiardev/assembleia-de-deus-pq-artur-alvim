@@ -230,6 +230,9 @@ for (const arq of ["index.html", ...scriptsPublicos]) {
   }
 }
 console.log(`Ações: ${totalAcoes} data-on… no site público, todas entendidas por js/acoes.js.`);
+// Hash de cada <script> inline do index.html na política sem 'unsafe-inline' (scripts/csp.mjs).
+const { conferirCsp } = await import(new URL("./csp.mjs", import.meta.url));
+for (const p of conferirCsp(RAIZ)) falhar("csp", p);
 
 // ---------- 2e) Colunas das listas públicas ----------
 // O site não pede "select=*": cada lista diz as colunas (js/core.js LIST_QUERIES e

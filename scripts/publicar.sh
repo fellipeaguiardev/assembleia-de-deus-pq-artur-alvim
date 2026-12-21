@@ -75,6 +75,10 @@ else
   echo "Domínio: $PADRAO (SITE_URL não definida)"
 fi
 
+# Os <script> inline do index.html montado (já com o domínio) precisam ter o hash no
+# Content-Security-Policy sem 'unsafe-inline' (AUD-10).
+node scripts/csp.mjs "$DIST"
+
 if [ "${1:-}" = "montar" ]; then
   echo "Pasta montada (nada foi publicado): $DIST"
   exit 0
