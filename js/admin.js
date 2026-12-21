@@ -928,7 +928,9 @@ function marcarBotoesCartaz(ocupado) {
   });
 }
 
-async function reduzirImagem(blob, lado = 1600) {
+// Uma função só para reduzir foto no painel (cartaz e capa da biblioteca): JPEG com o lado maior
+// até "lado" px e fundo branco no lugar do transparente (AUD-125, Q-21).
+async function jpegReduzido(blob, lado, qualidade = 0.86) {
   const bmp = await createImageBitmap(blob);
   const escala = Math.min(1, lado / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * escala));
@@ -941,7 +943,13 @@ async function reduzirImagem(blob, lado = 1600) {
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close?.();
-  const jpg = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.86));
+  const jpg = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", qualidade));
+  if (!jpg) throw new Error("imagem");
+  return jpg;
+}
+
+async function reduzirImagem(blob, lado = 1600) {
+  const jpg = await jpegReduzido(blob, lado);
   const imagem = await new Promise((ok, falha) => {
     const fr = new FileReader();
     fr.onload = () => ok(String(fr.result).split(",")[1] || "");

@@ -771,25 +771,9 @@ function libCoverResultsHTML() {
 }
 
 // Foto tirada no celular: diminui antes de enviar (capa não precisa de 12 MP).
-function libShrinkImage(file, max = 720) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const s = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * s);
-      c.height = Math.round(img.height * s);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      c.toBlob((blob) => (blob ? resolve(new File([blob], "capa.jpg", { type: "image/jpeg" })) : reject(new Error("imagem"))), "image/jpeg", 0.85);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("imagem"));
-    };
-    img.src = url;
-  });
+// Mesma redução do cartaz (jpegReduzido em admin.js, que carrega antes deste arquivo).
+async function libShrinkImage(file, max = 720) {
+  return new File([await jpegReduzido(file, max, 0.85)], "capa.jpg", { type: "image/jpeg" });
 }
 
 async function libUploadCover(input) {
