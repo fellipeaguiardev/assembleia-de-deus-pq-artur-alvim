@@ -164,7 +164,10 @@ export async function acharPregacao({ videoId, chave, modelos, fetchImpl = fetch
       let obj = null;
       try {
         obj = JSON.parse(saida.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-      } catch {}
+      } catch (e) {
+        // Fica no log da Vercel o que veio, para entender a falha (AUD-125, Q-22).
+        console.warn("pregacao: resposta do Gemini não é JSON", modelo, j?.candidates?.[0]?.finishReason || "", e.message, saida.length, JSON.stringify(saida.slice(0, 200)));
+      }
       if (!obj) {
         ultimo = new ErroPregacao(422, "Não entendi a resposta do Gemini. Tente de novo.");
         break;

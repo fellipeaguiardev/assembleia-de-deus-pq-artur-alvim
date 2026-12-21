@@ -259,7 +259,10 @@ ${mensagem}
       let obj = null;
       try {
         obj = JSON.parse(saida.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-      } catch {}
+      } catch (e) {
+        // Fica no log da Vercel o que veio, para entender a falha (AUD-125, Q-22).
+        console.warn("cartaz: resposta do Gemini não é JSON", modelo, cand?.finishReason || "", e.message, saida.length, JSON.stringify(saida.slice(0, 200)));
+      }
       if (!obj) throw new ErroCartaz(422, mensagem ? "Não consegui entender a mensagem. Confira o texto ou preencha à mão." : "Não consegui entender o cartaz. Tente outra imagem ou preencha à mão.");
       return { campos: noticia ? limparNoticia(obj) : limparCampos(obj, hoje), modelo };
     }
