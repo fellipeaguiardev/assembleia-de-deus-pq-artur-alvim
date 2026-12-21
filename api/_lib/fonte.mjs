@@ -118,10 +118,16 @@ export async function quarterUrl(slug, year, quarter) {
 export function parseQuarter(html) {
   // Só o texto da página (o <head> repete tema e comentarista num resumo)
   const corpo = html.slice(Math.max(0, html.search(/<body/i)));
-  // "<h2>Titulo: O DEUS DA ALIANÇA</h2>" ou "<h2><strong>Titulo:</strong> <strong>Regozijai-vos…</strong></h2>"
-  const h2Titulo = [...corpo.matchAll(/<h2[^>]*>([\s\S]{0,400}?)<\/h2>/gi)].map((m) => textOf(m[1])).find((t) => /^T[íi]tulo\s*:/i.test(t));
-  const theme = limit((h2Titulo || "").replace(/^T[íi]tulo\s*:\s*/i, ""), 300);
-  const commentator = limit(textOf(corpo.match(/Comentarista\s*:?\s*(?:<\/strong>)?\s*([^<]{2,120})</i)?.[1] || ""), 120);
+  // "<h2>Titulo: O DEUS DA ALIANÇA</h2>", "<h2><strong>Titulo:</strong> <strong>Regozijai-vos…</strong></h2>"
+  // ou, desde as revistas de 2027, "<h2><b>TEMA:</b> O TRONO DA GRAÇA</h2>"
+  const ROTULO_TEMA = /^(?:T[íi]tulo|Tema)\s*:\s*/i;
+  const h2Titulo = [...corpo.matchAll(/<h2[^>]*>([\s\S]{0,400}?)<\/h2>/gi)].map((m) => textOf(m[1])).find((t) => ROTULO_TEMA.test(t));
+  // Revistas de 2027: o subtítulo vem à parte ("<b>SUBTÍTULO:</b> …<br>") → "Tema — Subtítulo", como as de antes
+  const tema = (h2Titulo || "").replace(ROTULO_TEMA, "");
+  const subtitulo = tema ? textOf(corpo.match(/Subt[íi]tulo\s*:?\s*(?:<\/(?:strong|b)>)?\s*([^<]{2,200})</i)?.[1] || "") : "";
+  const theme = limit(subtitulo && !tema.includes("—") ? `${tema} — ${subtitulo}` : tema, 300);
+  // "<strong>Comentarista:</strong> Pr. Fulano", "<b>COMENTARISTA:</b> Fulano<br>" ou "<b>COMENTARISTA: Fulano </b>"
+  const commentator = limit(textOf(corpo.match(/Comentarista\s*:?\s*(?:<\/(?:strong|b)>)?\s*([^<]{2,120})</i)?.[1] || ""), 120);
   // Só o trecho do sumário (do "SUMÁRIO" até o "VEJA TAMBÉM" ou o fim do texto)
   // (procura só no corpo: o <head> e o menu também podem dizer "sumário")
   const ini = corpo.search(/SUM(?:Á|&Aacute;|A)RIO/i);
@@ -129,11 +135,14 @@ export function parseQuarter(html) {
   const fim = trecho.search(/VEJA\s+TAMB|<\/article>|<footer/i);
   if (fim > 0) trecho = trecho.slice(0, fim);
   const lessons = [];
-  const titulo = (t) => limit(textOf(t).replace(/^[–—\-\s]+/, ""), 200);
+  // (sem o ponto final que às vezes vem no fim do título)
+  const titulo = (t) => limit(textOf(t).replace(/^[–—\-:\s]+/, "").replace(/(?<!\.)\.$/, ""), 200);
   // lição já publicada: <a href=".../ebd/licao-07-....html">07 – Título</a>
-  // (o WordPress troca " - " por &#8211;: o traço pode vir como entidade)
-  const TRACO = String.raw`(?:[–—-]|&#821[12];|&#x201[34];|&[nm]dash;)`;
-  const LINK = new RegExp(String.raw`<a\s[^>]*href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*(\d{1,2})\s*${TRACO}\s*([\s\S]*?)<\/a>`, "gi");
+  // (o WordPress troca " - " por &#8211;: o traço pode vir como entidade).
+  // Desde as revistas de 2027 também "01: Título" (Adultos) e "lição 01- Título" (Jovens).
+  const TRACO = String.raw`(?:[–—:-]|&#821[12];|&#x201[34];|&[nm]dash;)`;
+  const PREFIXO = String.raw`(?:li(?:ç|&ccedil;|c)(?:ã|&atilde;|a)o\s*)?`;
+  const LINK = new RegExp(String.raw`<a\s[^>]*href="([^"]+)"[^>]*>\s*(?:<[^>]+>\s*)*${PREFIXO}(\d{1,2})\s*${TRACO}\s*([\s\S]*?)<\/a>`, "gi");
   for (const m of trecho.matchAll(LINK)) {
     const number = Number(m[2]);
     const url = m[1].trim();
@@ -143,7 +152,7 @@ export function parseQuarter(html) {
   }
   // lição ainda sem página lá: só o texto "09 – Título"
   for (const linha of linesOf(trecho)) {
-    const m = linha.match(/^(\d{1,2})\s*[–—-]\s*(.{2,200})$/);
+    const m = linha.match(/^(?:li[çc][ãa]o\s*)?(\d{1,2})\s*[–—:-]\s*(.{2,200})$/i);
     if (!m) continue;
     const number = Number(m[1]);
     if (number < 1 || number > 20 || lessons.some((l) => l.number === number)) continue;

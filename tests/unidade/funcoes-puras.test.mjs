@@ -55,6 +55,57 @@ test("parseQuarter: tema, comentarista e lições (com e sem link), só dentro d
   );
 });
 
+// Revistas de 2027 (escola-ebd mudou o formato): "TEMA:" + "SUBTÍTULO:", e as lições como
+// "01: Título." (Adultos) ou "lição 01- Título" (Jovens).
+const REVISTA_2027_ADULTOS = `<html><body><article><div class="entry-content">
+<h2><a href="https://escola-ebd.com.br/x/"><img src="capa.webp" alt="Revista"></a></h2>
+<h2><b>TEMA:</b> Tornai para mim e Eu Tornarei para vós</h2>
+<p><b>SUBTÍTULO:</b> Arrependimento, Restauração e o Reino de Cristo no Livro de Zacarias<br />
+<b>COMENTARISTA:</b> Pastor Ezequias Soares<br />
+<b>SUMÁRIO :</b></p>
+<h3><a href="https://escola-ebd.com.br/ebd/licao-01-o-chamado-ao-arrependimento-e-a-esperanca.html">01: O Chamado ao Arrependimento e à Esperança.</a></h3>
+<p>02: Deus Está Presente entre o seu Povo.<br />
+13: O Futuro Glorioso de Israel e a Aparição do Messias.<br />
+<a href="https://escola-ebd.com.br/revista-de-adultos-4-trimestre-2026-cpad/"><img src="anterior.webp" alt="Revista anterior"></a></p>
+</div></article>
+<div id="comments"><p>10: comentário de visitante que não é lição</p></div></body></html>`;
+const REVISTA_2027_JOVENS = `<html><body><article><div class="entry-content">
+<h2><b>TEMA:</b> O TRONO DA GRAÇA</h2>
+<p><b>SUBTÍTULO:</b> Encontrando Misericórdia e Ajuda na Supremacia de Cristo<br />
+<b>COMENTARISTA: Alexandre Coelho </b><br />
+<b>SUMÁRIO :</b></p>
+<h3><a href="https://escola-ebd.com.br/ebd/licao-01-a-carta-aos-hebreus.html">lição 01- A Carta aos Hebreus</a></h3>
+<p>lição 02- Preste atenção nas palavras de Deus<br />
+lição 03-Não tenha um coração mau e infiel<br />
+Lição 13 – Finalizando a carreira</p>
+</div></article></body></html>`;
+
+test("parseQuarter: formato das revistas de 2027 (Adultos e Jovens)", () => {
+  const ad = parseQuarter(REVISTA_2027_ADULTOS);
+  assert.equal(ad.theme, "Tornai para mim e Eu Tornarei para vós — Arrependimento, Restauração e o Reino de Cristo no Livro de Zacarias");
+  assert.equal(ad.commentator, "Pastor Ezequias Soares");
+  assert.deepEqual(
+    ad.lessons.map((l) => [l.number, l.title, l.url]),
+    [
+      [1, "O Chamado ao Arrependimento e à Esperança", "https://escola-ebd.com.br/ebd/licao-01-o-chamado-ao-arrependimento-e-a-esperanca.html"],
+      [2, "Deus Está Presente entre o seu Povo", ""],
+      [13, "O Futuro Glorioso de Israel e a Aparição do Messias", ""],
+    ],
+  );
+  const jo = parseQuarter(REVISTA_2027_JOVENS);
+  assert.equal(jo.theme, "O TRONO DA GRAÇA — Encontrando Misericórdia e Ajuda na Supremacia de Cristo");
+  assert.equal(jo.commentator, "Alexandre Coelho");
+  assert.deepEqual(
+    jo.lessons.map((l) => [l.number, l.title, !!l.url]),
+    [
+      [1, "A Carta aos Hebreus", true],
+      [2, "Preste atenção nas palavras de Deus", false],
+      [3, "Não tenha um coração mau e infiel", false],
+      [13, "Finalizando a carreira", false],
+    ],
+  );
+});
+
 const LICAO = `<html><body><div class="menu">Adultos · Jovens</div>
 <h2>Adultos 4° trimestre 2026</h2>
 <p>Lição 1</p>
