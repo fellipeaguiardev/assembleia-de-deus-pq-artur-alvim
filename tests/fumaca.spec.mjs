@@ -18,6 +18,16 @@ const ROTAS = [
   ["/videos", /vídeos/i],
   ["/podcast", /Podcast/],
   ["/privacidade", /Privacidade/i],
+  // As que faltavam (AUD-50): todas as páginas da lista única (ROUTE_BASES) passam aqui.
+  ["/eventos", /Eventos/],
+  ["/noticias", /Notícias/],
+  ["/doacoes", /Ofertas e Dízimos/],
+  ["/departamentos", /Departamentos/],
+  ["/sobre", /Nossa história/],
+  ["/primeira-visita", /Sua primeira visita/],
+  ["/oracao", /Pedido de oração/],
+  ["/biblia", /Bíblia Sagrada/],
+  ["/harpa/15", /Conversão/],
 ];
 
 // Pedidos POST que só leem (RPC de consulta); qualquer outro não-GET é barrado.
@@ -75,6 +85,31 @@ test.describe("páginas", () => {
       expect(vigia.erros, vigia.erros.join("\n")).toEqual([]);
     });
   }
+});
+
+test.describe("fora da lista", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("intro-vista", "1");
+      } catch {}
+    });
+  });
+
+  test("endereço que não existe mostra o 404 do site, sem erro no console", async ({ page, vigia }) => {
+    await page.goto("/pagina-que-nao-existe");
+    await expect(page.locator("#siteRoot h1").first()).toHaveText(/404/);
+    await expect(page).toHaveTitle(/não encontrad/i);
+    await assentar(page);
+    expect(vigia.erros, vigia.erros.join("\n")).toEqual([]);
+  });
+
+  test("/admin sem login mostra a entrada do painel, sem erro no console", async ({ page, vigia }) => {
+    await page.goto("/admin");
+    await expect(page.locator("#adminLoginTitulo")).toBeVisible();
+    await assentar(page);
+    expect(vigia.erros, vigia.erros.join("\n")).toEqual([]);
+  });
 });
 
 test.describe("vinheta", () => {
