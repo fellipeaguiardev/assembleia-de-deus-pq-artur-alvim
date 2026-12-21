@@ -7,7 +7,7 @@
 //   0. Culto em várias partes (a live caiu e a mídia abriu outra; Fase 2): grava
 //      no banco o horário de cada live e junta as partes pela regra de
 //      scripts/pregacao/cultos.mjs (a live que começou até N min depois do fim
-//      da anterior, no mesmo dia; N no painel → Igreja & redes, padrão 60),
+//      da anterior, mesmo depois da meia-noite; N no painel → Igreja & redes, padrão 60),
 //      por pregacao_lives. O que a equipe juntou/separou no painel não muda.
 //   1. Vê as últimas lives do canal (yt-dlp). Culto novo (todas as partes), que
 //      terminou há mais de 2 horas, sem live no ar ou em processamento no canal,

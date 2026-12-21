@@ -4,9 +4,10 @@
 // Quando a energia cai no culto, a live cai e a mídia abre outra. Estas funções
 // (puras, com testes em tests/unidade/cultos-programa.test.mjs) decidem:
 //   agruparLives   quais lives são partes do mesmo culto: a live B começou até
-//                  "janela" min depois do fim da live A, no mesmo dia (fuso de
-//                  São Paulo). Lives com intervalo maior (EBD de manhã e culto à
-//                  noite) ficam separadas. Partes em ordem de início.
+//                  "janela" min depois do fim da live A, mesmo que já seja o dia
+//                  seguinte (culto da virada, vigília). Lives com intervalo maior
+//                  (EBD de manhã e culto à noite) ficam separadas. Partes em ordem
+//                  de início.
 //   cultosDoBanco  as unidades de trabalho a partir do que o banco diz (o culto
 //                  de cada live, juntado pela regra ou pela equipe no painel)
 //   cultoFechou    se já dá para mandar o culto ao Gemini: 2 h depois do fim da
@@ -17,8 +18,6 @@
 export const ESPERA_FECHAR_MS = 2 * 3600e3; // decisão de 21/12/2026: 2 h para todas as lives
 export const JANELA_PADRAO_MIN = 60;
 const FOLGA_SOBREPOSTA_MS = 2 * 60e3; // relógios do YouTube: a live B pode "começar" até 2 min antes do fim da A
-
-const diaSP = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(ms));
 
 // Minutos da janela, como o painel grava (Igreja & redes): 10 a 240, padrão 60.
 export function janelaMin(valor) {
@@ -37,7 +36,8 @@ export function agruparLives(lives, janela = JANELA_PADRAO_MIN) {
   for (const l of ok) {
     const ant = atual[atual.length - 1];
     const intervalo = ant ? l.inicioMs - ant.fimMs : Infinity;
-    const continua = ant && diaSP(l.inicioMs) === diaSP(ant.inicioMs) && intervalo <= janela * 60e3 && intervalo >= -FOLGA_SOBREPOSTA_MS && atual.length < 9;
+    // Sem regra de "mesmo dia": a parte que começa depois da meia-noite (culto da virada) junta.
+    const continua = ant && intervalo <= janela * 60e3 && intervalo >= -FOLGA_SOBREPOSTA_MS && atual.length < 9;
     if (continua) atual.push(l);
     else {
       if (atual.length > 1) grupos.push(atual.map((x) => x.video));

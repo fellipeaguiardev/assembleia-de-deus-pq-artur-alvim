@@ -47,9 +47,20 @@ test("cultos diferentes no mesmo dia (Ceia de manhã, culto à noite) ficam sepa
   assert.deepEqual(g, []);
 });
 
-test("virada do dia (fuso de São Paulo): não junta", () => {
-  const g = agruparLives([live("a", "2026-12-20 22:30", "2026-12-20 23:50"), live("b", "2026-12-21 00:05", "2026-12-21 01:00")]);
-  assert.deepEqual(g, []);
+test("culto da virada: a parte que começa depois da meia-noite junta (N-02)", () => {
+  // caiu às 23h58 e voltou às 00h02
+  assert.deepEqual(ids(agruparLives([live("a", "2026-12-31 22:00", "2026-12-31 23:58"), live("b", "2027-01-01 00:02", "2027-01-01 01:00")])), [["a", "b"]]);
+  // a Parte 1 já passou da meia-noite e a Parte 2 começou 10 min depois
+  assert.deepEqual(ids(agruparLives([live("a", "2026-12-31 22:00", "2027-01-01 00:30"), live("b", "2027-01-01 00:40", "2027-01-01 01:30")])), [["a", "b"]]);
+  // vigília: 3 partes atravessando a madrugada
+  assert.deepEqual(
+    ids(agruparLives([live("a", "2026-12-18 22:00", "2026-12-18 23:40"), live("b", "2026-12-18 23:50", "2026-12-19 02:10"), live("c", "2026-12-19 02:20", "2026-12-19 05:00")])),
+    [["a", "b", "c"]],
+  );
+  // fora da janela continua separado, mesmo atravessando a meia-noite
+  assert.deepEqual(agruparLives([live("a", "2026-12-31 21:00", "2026-12-31 22:30"), live("b", "2027-01-01 00:05", "2027-01-01 01:00")]), []);
+  // culto da noite e EBD da manhã seguinte: separados (intervalo de horas, mesmo com a janela no máximo)
+  assert.deepEqual(agruparLives([live("a", "2026-12-19 19:00", "2026-12-19 21:30"), live("b", "2026-12-20 08:56", "2026-12-20 11:48")], 240), []);
   // 21h30 em São Paulo já é o dia seguinte em UTC, e mesmo assim junta
   assert.deepEqual(ids(agruparLives([live("a", "2026-12-20 20:00", "2026-12-20 21:30"), live("b", "2026-12-20 21:40", "2026-12-20 22:30")])), [["a", "b"]]);
 });

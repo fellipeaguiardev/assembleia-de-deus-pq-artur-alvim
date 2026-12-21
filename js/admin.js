@@ -2669,7 +2669,7 @@ function tabChurch() {
         ${field("E-mail para assuntos de privacidade (LGPD)", `<input type="email" value="${esc(c.privacyEmail)}" onchange="updateChurch('privacyEmail',this.value.trim())" placeholder="Aparece na Política de Privacidade">`, true)}
       </div>
       <p class="admin-note">Com o ID do canal preenchido, o botão “Ao vivo” abre a transmissão dentro do site. Sem ele, o botão leva para a biblioteca de vídeos.</p>
-      <p class="admin-note">Juntar lives: quando a transmissão cai e a mídia abre outra live, a que começou até esse tanto de minutos depois do fim da anterior (no mesmo dia) vira a próxima parte do mesmo culto. Lives com intervalo maior (EBD de manhã e culto à noite) ficam separadas.</p>
+      <p class="admin-note">Juntar lives: quando a transmissão cai e a mídia abre outra live, a que começou até esse tanto de minutos depois do fim da anterior vira a próxima parte do mesmo culto (vale também depois da meia-noite, no culto da virada). Lives com intervalo maior (EBD de manhã e culto à noite) ficam separadas.</p>
     </div>
     <div class="admin-card">
       <h3>Resumo semanal e alertas por e-mail</h3>

@@ -1011,8 +1011,8 @@ vídeos. O site mostra um card só, com os botões Parte 1 · Parte 2 (`agruparP
 `js/compartilhado.js`), e o painel → Vídeos permite juntar, separar e trocar a ordem das partes.
 
 **Quem junta** (`scripts/pregacao/cultos.mjs`, `agruparLives`): a live que começou **até 60 min depois
-do fim da anterior**, no mesmo dia (horário de São Paulo), é a parte seguinte do mesmo culto (no máximo
-9 partes). Duas lives no ar ao mesmo tempo não juntam. Os 60 min mudam no painel → Igreja & redes,
+do fim da anterior** é a parte seguinte do mesmo culto, mesmo que já seja o dia seguinte (culto da
+virada, vigília), no máximo 9 partes. Duas lives no ar ao mesmo tempo não juntam. Os 60 min mudam no painel → Igreja & redes,
 "Juntar lives do mesmo culto (minutos)" (10 a 240). A cada rodada o programa:
 - lê no YouTube o horário de até 10 lives que ainda não têm (`inicio_em` e `duracao` na tabela
   `videos`);
