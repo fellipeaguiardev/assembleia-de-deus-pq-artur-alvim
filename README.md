@@ -1017,8 +1017,34 @@ do fim da anterior**, no mesmo dia (horário de São Paulo), é a parte seguinte
 - espera o culto **fechar**: 2 horas depois do fim da última parte, e nenhuma live no ar ou em
   processamento no canal (`cultoFechou`). Só então manda o culto ao Gemini.
 
-Por enquanto o Gemini procura a pregação em cada parte separada. Quando a pregação passa de uma parte
-para a outra, a equipe confere no painel.
+**A pregação em trechos** (`api/_lib/pregacao.mjs`): culto em partes, todas novas, vai ao Gemini
+numa análise só (`videos: [parte 1, parte 2, …]` em `POST /api/rotina/pregacao`). A pregação fica
+na linha da **Parte 1** (`pregacoes.video_id`) e volta em `trechos` (`[{ video, inicio, fim }]`,
+`fim` vazio = até o fim daquela parte), com todas as lives do culto em `partes`.
+- **Uma pergunta só:** os vídeos vão juntos, marcados "Parte 1:", "Parte 2:"…, com o esquema
+  `ESQUEMA_PARTES` (o Gemini aceita até 10 vídeos por pergunta). Se ele recusar as partes juntas
+  (400 ou resposta sem trechos), pergunta **uma parte por vez** e junta aqui (`juntarAnalises`):
+  parte do trecho mais longo e junta a parte vizinha quando um trecho vai até o fim da parte (até
+  2 min antes) e o da seguinte começa logo no começo (até 2 min). 403 (vídeo em processamento), 429
+  (cota) e prazo não tentam de novo uma por vez. A cota grátis (8 h de vídeo por dia) conta a soma
+  das partes.
+- **Regras** (`juntarTrechos`): parte com **menos de 2 min** de pregação não vira trecho (aviso
+  "ficou de fora"; o painel mostra a parte para a equipe adicionar); trechos da mesma parte que se
+  sobrepõem ficam só o primeiro; emenda estranha (sobra mais de 2 min no fim de uma parte ou no
+  começo da outra, ou pula uma parte) gera aviso. A trava dos **15 min vale para a soma** dos
+  trechos, e a confiança final é a **menor** das partes.
+- **Painel** (aba Vídeos, Parte 1): a caixa "Pregação no podcast" mostra um trecho por linha
+  (Parte, Começa em, Termina em, "Conferir no YouTube"), com **"+ adicionar parte"** e
+  **"Remover"**. As outras partes mostram "A pregação deste culto fica na Parte 1". "Achar a
+  pregação" em qualquer parte manda o culto inteiro. Salvar confere as mesmas regras do banco
+  (`validarTrechos`); mudar um trecho põe na fila de novo. Um trecho só, na Parte 1, grava como
+  sempre (início e fim, sem `trechos`).
+- **E-mail** (`emailPregacao`, `trechosDaPregacao` em `api/_lib/rotina.mjs`): diz em que parte e
+  minuto fica cada trecho, com link para cada parte; quando o áudio junta partes, avisa "A
+  transmissão caiu durante a pregação" e dá o **minuto da emenda no áudio** (`pregacoes.emendas`,
+  gravado pelo programa ao publicar), para a equipe ouvir aquele ponto.
+- **Áudio:** pregação com trechos em mais de uma parte (ou inteira numa parte que não é a 1ª) fica
+  na fila, sem contar como falha, até o programa do computador ganhar o áudio que junta as partes.
 
 **Cultos antigos:** os 6 cultos divididos até 13/12/2026 (14 lives) foram juntados pela migração
 `20261221140000_cultos_antigos_em_partes.sql`. Para conferir se falta algum:
