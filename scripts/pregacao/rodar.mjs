@@ -510,7 +510,10 @@ async function rodada() {
       if (!(await avisar(cfg, p.video_id))) resumo.push(`${p.video_id}: aviso por e-mail falhou`);
     } catch (e) {
       log(`  → falhou: ${e.message}`);
-      const tentativas = await rpc("pregacao_falhou", { p_key: cfg.chave, p_video: p.video_id, p_detalhe: e.message }).catch(() => 0);
+      const falhou = () => rpc("pregacao_falhou", { p_key: cfg.chave, p_video: p.video_id, p_detalhe: e.message }).catch(() => 0);
+      let tentativas = await falhou();
+      // erro que não melhora tentando de novo (audio.mjs): as 3 tentativas de uma vez, e o e-mail sai já (N-29)
+      while (e.definitivo && tentativas > 0 && tentativas < 3) tentativas = await falhou();
       resumo.push(`${p.video_id}: falhou (${e.message.slice(0, 80)})`);
       if (tentativas >= 3 && !(await avisar(cfg, p.video_id))) resumo.push(`${p.video_id}: aviso por e-mail falhou`);
     }

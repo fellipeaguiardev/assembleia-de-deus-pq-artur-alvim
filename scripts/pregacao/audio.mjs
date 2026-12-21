@@ -26,6 +26,14 @@ export const FFMPEG_MS = 20 * 60e3; // cada passo do ffmpeg (1 h de culto leva ~
 export const PAUSA_DB = -40;
 export const PAUSA_MAX = 1.5;
 export const PAUSA_FICA = 1;
+// Mais que isso (somando os trechos) não cabe no Storage nem a 32 kbps, o mínimo:
+// 3 h 20 min dão 48 MB (N-29). Em geral é um trecho "até o fim" numa live longa.
+export const MAX_AUDIO_S = 12000;
+
+// Erro que não melhora tentando de novo (trecho vazio, pregação longa demais): o
+// programa conta as 3 tentativas de uma vez e avisa a equipe na hora.
+const definitivo = (msg) => Object.assign(new Error(msg), { definitivo: true });
+const hm = (s) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")} min`;
 
 /* ---------- Contas e argumentos (puras) ---------- */
 
@@ -155,7 +163,7 @@ export async function acharPausas(ffmpeg, arquivo) {
 
 // Monta o MP3 a partir dos áudios já baixados (arquivos: id do vídeo → arquivo).
 // → { arquivo, emendas, segundos, kbps, pausas, tirado }
-export async function montarAudio({ ffmpeg, ffprobe = ffprobeDe(ffmpeg), trechos, arquivos, pasta, base, cortarPausas = true, meta = {} }) {
+export async function montarAudio({ ffmpeg, ffprobe = ffprobeDe(ffmpeg), trechos, arquivos, pasta, base, cortarPausas = true, meta = {}, maxSegundos = MAX_AUDIO_S }) {
   const pedacos = trechos.map((_, k) => path.join(pasta, `${base}-t${k + 1}.flac`));
   const meio = path.join(pasta, `${base}-meio.flac`);
   try {
@@ -167,8 +175,10 @@ export async function montarAudio({ ffmpeg, ffprobe = ffprobeDe(ffmpeg), trechos
     const duracoes = [];
     for (const f of pedacos) duracoes.push(await duracaoDe(ffprobe, f));
     const vazio = duracoes.findIndex((d) => !(d > 0.5));
-    if (vazio >= 0) throw new Error(`O trecho ${vazio + 1} ficou vazio (o início passa do fim da live?): confira no painel.`);
+    if (vazio >= 0) throw definitivo(`O trecho ${vazio + 1} ficou vazio (o início passa do fim da live?): confira no painel.`);
     const { filtro, emendas, total } = filtroJuntar(duracoes);
+    // antes de juntar (o passo demorado: ~7 min por 2,5 h)
+    if (total > maxSegundos) throw definitivo(`A pregação ficou com ${hm(total)} somando os trechos, e o podcast aceita até ${hm(maxSegundos)}: confira o fim no painel.`);
     await executar(ffmpeg, argsJuntar(pedacos, filtro, meio));
     for (const f of pedacos) fs.rmSync(f, { force: true });
     const pausas = cortarPausas ? await acharPausas(ffmpeg, meio) : { cortes: [], filtro: "", segundos: 0, pausas: 0 };

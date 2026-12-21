@@ -891,6 +891,11 @@ podcast". São três partes:
 
      Os arquivos de cada trecho saem da pasta `tmp` mesmo se der erro no meio.
 
+     Pregação com mais de **3 h 20 min** somando os trechos não cabe nem a 32 kbps (em geral é um
+     trecho "até o fim" numa live longa). O programa vê isso antes de juntar e avisa a equipe por
+     e-mail na hora ("confira o fim no painel"), sem tentar 3 vezes. Trecho vazio (o início passa do
+     fim da live) também avisa na hora.
+
      Leva cerca de 7 min para 50 min de pregação. Depois envia para `images/pregacoes/` e publica
      o episódio;
    - manda e-mail para a equipe (`RESUMO_PARA`) quando publica, quando precisa conferir ou quando

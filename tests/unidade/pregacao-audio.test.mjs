@@ -143,3 +143,21 @@ test("caminho inteiro: trecho vazio dá erro claro e não deixa arquivo", { skip
     fs.rmSync(pasta, { recursive: true, force: true });
   }
 });
+
+test("longo demais para o podcast (N-29): erro definitivo antes de juntar, sem deixar arquivo", { skip: !FFMPEG && "ffmpeg não instalado" }, async () => {
+  const { MAX_AUDIO_S } = await import("../../scripts/pregacao/audio.mjs");
+  assert.ok(MAX_AUDIO_S * 32 / 8 / 1000 <= 49, "no limite, a 32 kbps, o MP3 cabe nos 49,5 MB do programa");
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "pregacao-audio-"));
+  try {
+    const a = path.join(pasta, "AAAAAAAAAAA.webm");
+    execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-filter_complex", "sine=f=440:d=5", "-c:a", "libopus", a]);
+    // (o teste usa um limite de 3 s no lugar das 3 h 20 min)
+    await assert.rejects(
+      montarAudio({ ffmpeg: FFMPEG, trechos: [{ video: "AAAAAAAAAAA", inicio: 0, fim: null }], arquivos: new Map([["AAAAAAAAAAA", a]]), pasta, base: "AAAAAAAAAAA", maxSegundos: 3 }),
+      (e) => e.definitivo === true && /confira o fim no painel/.test(e.message),
+    );
+    assert.deepEqual(fs.readdirSync(pasta), ["AAAAAAAAAAA.webm"]);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
