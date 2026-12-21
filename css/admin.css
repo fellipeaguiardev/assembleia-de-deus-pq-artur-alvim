@@ -596,6 +596,14 @@ p.gate-note {
   background: rgba(18, 128, 74, 0.12);
   color: #12804a;
 }
+/* Culto em várias partes (aba Vídeos) */
+.admin-partes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
 .badge-inline.is-auto {
   background: rgba(204, 0, 0, 0.08);
   color: #b00000;

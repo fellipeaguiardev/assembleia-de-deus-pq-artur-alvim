@@ -1454,6 +1454,12 @@ function tabVideos() {
       Para tirar um vídeo do site, use “Ocultar”: ele não volta na próxima sincronização.</p>
     </div>
     <div class="admin-card admin-sync-note">
+      ${icon("youtube", 20)}
+      <p><strong>Culto em várias partes.</strong> Quando a live cai e a mídia abre outra, o site mostra as duas como <strong>um culto só</strong>, com Parte 1 · Parte 2.
+      O computador da pregação junta sozinho a live que começou até ${esc(String(data.church.liveJuntarMin || 60))} min depois do fim da anterior (muda em “Igreja &amp; redes”).
+      Se ele não juntou (computador desligado) ou juntou errado, use “Juntar com a live anterior”, “Separar” e as setas. O que você mexer aqui ele não muda mais.</p>
+    </div>
+    <div class="admin-card admin-sync-note">
       ${icon("headphones", 20)}
       <p><strong>Pregação em áudio no podcast.</strong> Um programa no computador da equipe confere o canal de hora em hora. Mais ou menos 1 hora depois de cada live,
       o Gemini acha a pregação e o áudio dela vai para o podcast <strong>em rascunho</strong> (você recebe um e-mail). Ouça o começo e o fim e, se estiver certo,
@@ -1475,6 +1481,7 @@ function tabVideos() {
           ${field("Data", `<input type="date" value="${esc(v.date)}" onchange="updateVideo(${i},'date',this.value)">`)}
           ${field("Descrição", `<textarea onchange="updateVideo(${i},'description',this.value)">${esc(v.description)}</textarea>`, true)}
         </div>
+        ${partesAdminHTML(v, i)}
         ${pregacaoHTML(v, i)}
         <div class="admin-card-foot end">
           ${v.youtube_id ? `<button class="btn btn-ghost btn-sm" type="button" data-pregacao-btn onclick="acharPregacaoDoVideo(${i})">${icon("mic", 14)} Achar a pregação</button>` : ""}
@@ -1485,6 +1492,78 @@ function tabVideos() {
             .join("")
         : adminEmpty("Nenhum vídeo cadastrado.")
     }`;
+}
+
+/* ---------- Culto em várias partes (migração 20261221120000_culto_em_partes.sql) ---------- */
+const partesDoCulto = (v) => (v?.culto ? data.videos.filter((x) => x.culto === v.culto).sort((a, b) => (a.parte || 99) - (b.parte || 99)) : []);
+
+function partesAdminHTML(v, i) {
+  const partes = partesDoCulto(v);
+  const k = partes.indexOf(v);
+  const anterior = data.videos[i + 1];
+  const podeJuntar = anterior && !(v.culto && anterior.culto === v.culto);
+  if (!partes.length && !podeJuntar) return "";
+  const botoes = [
+    podeJuntar ? `<button class="btn btn-ghost btn-sm" type="button" onclick="juntarComAnterior(${i})" title="Juntar com “${esc(anterior.title)}”">${icon("link", 14)} Juntar com a live anterior</button>` : "",
+    partes.length ? `<button class="btn btn-ghost btn-sm" type="button" onclick="separarParte(${i})">${icon("x", 14)} Separar</button>` : "",
+    partes.length > 1 && k > 0 ? `<button class="btn btn-ghost btn-sm" type="button" onclick="moverParte(${i}, -1)" aria-label="Passar para a Parte ${k}">↑ Antes</button>` : "",
+    partes.length > 1 && k < partes.length - 1 ? `<button class="btn btn-ghost btn-sm" type="button" onclick="moverParte(${i}, 1)" aria-label="Passar para a Parte ${k + 2}">↓ Depois</button>` : "",
+  ].join("");
+  return `<div class="admin-partes">
+      ${partes.length ? `<span class="badge-inline is-published">Parte ${k + 1} de ${partes.length}${v.culto_manual ? " · juntada pela equipe" : " · juntada automaticamente"}</span>` : ""}
+      <div class="item-actions">${botoes}</div>
+    </div>`;
+}
+
+async function recarregarVideosAdmin() {
+  const { data: rows, error } = await db("videos").select("*").eq("hidden", false).order("date", { ascending: false }).order("created_at", { ascending: false });
+  if (!error && rows) data.videos = rows.map(mapVideo);
+  renderAdmin();
+  renderSite();
+}
+
+const ERRO_PARTES = { VIDEOS_PARTES: "Um culto pode ter no máximo 9 partes.", VIDEOS_ORDEM: "A lista de partes mudou: abra a aba de novo." };
+async function partesRpc(nome, args, ok) {
+  const { error } = await supabaseClient.rpc(nome, args);
+  if (error) {
+    console.error(nome, error);
+    const chave = Object.keys(ERRO_PARTES).find((k) => String(error.message).includes(k));
+    showToast(chave ? ERRO_PARTES[chave] : /videos_(juntar|separar|ordem)|PGRST202/.test(`${error.code} ${error.message}`) ? "Falta rodar no Supabase o arquivo 20261221120000_culto_em_partes.sql." : "Não deu para mudar as partes.", "error");
+    return;
+  }
+  showToast(ok, "success");
+  await recarregarVideosAdmin();
+}
+
+async function juntarComAnterior(i) {
+  const v = data.videos[i];
+  const anterior = data.videos[i + 1];
+  if (!v || !anterior) return;
+  if (!confirm(`Juntar como partes do mesmo culto?\n\n“${anterior.title}”\n+ “${v.title}”\n\nNo site, elas viram um card só, com Parte 1 · Parte 2.`)) return;
+  await partesRpc("videos_juntar", { p_video: v.id, p_com: anterior.id }, "Lives juntadas!");
+}
+
+async function separarParte(i) {
+  const v = data.videos[i];
+  if (!v?.culto) return;
+  if (!confirm(`Separar “${v.title}” do culto? Ela volta a aparecer sozinha no site.`)) return;
+  await partesRpc("videos_separar", { p_video: v.id }, "Live separada!");
+}
+
+async function moverParte(i, passo) {
+  const v = data.videos[i];
+  const ids = partesDoCulto(v).map((x) => x.id);
+  const k = ids.indexOf(v?.id);
+  const j = k + passo;
+  if (k < 0 || j < 0 || j >= ids.length) return;
+  [ids[k], ids[j]] = [ids[j], ids[k]];
+  await partesRpc("videos_ordem", { p_culto: v.culto, p_ids: ids }, "Ordem das partes mudada!");
+}
+
+function updateJuntarMin(valor) {
+  const n = Math.round(Number(valor));
+  updateChurch("liveJuntarMin", Number.isFinite(n) ? Math.min(240, Math.max(10, n)) : 60);
+  renderAdmin();
 }
 
 async function addVideo() {
@@ -2445,9 +2524,11 @@ function tabChurch() {
         ${field("Link do Google Maps", `<input type="url" value="${esc(c.mapsUrl)}" onchange="updateChurch('mapsUrl',this.value)">`)}
         ${field("Logo (URL)", `<input type="url" value="${esc(c.logoUrl)}" onchange="updateChurch('logoUrl',this.value)" placeholder="Deixe vazio para usar a logo padrão">${uploadRow(c.logoUrl, "uploadChurchLogo(this)")}`, true)}
         ${field("ID do canal do YouTube (para o botão “Ao vivo”)", `<input type="text" value="${esc(c.liveChannelId)}" onchange="updateChurch('liveChannelId',this.value.trim())" placeholder="UC…">`, true)}
+        ${field("Juntar lives do mesmo culto (minutos)", `<input type="number" min="10" max="240" step="5" value="${esc(String(c.liveJuntarMin || 60))}" onchange="updateJuntarMin(this.value)">`)}
         ${field("E-mail para assuntos de privacidade (LGPD)", `<input type="email" value="${esc(c.privacyEmail)}" onchange="updateChurch('privacyEmail',this.value.trim())" placeholder="Aparece na Política de Privacidade">`, true)}
       </div>
       <p class="admin-note">Com o ID do canal preenchido, o botão “Ao vivo” abre a transmissão dentro do site. Sem ele, o botão leva para a biblioteca de vídeos.</p>
+      <p class="admin-note">Juntar lives: quando a transmissão cai e a mídia abre outra live, a que começou até esse tanto de minutos depois do fim da anterior (no mesmo dia) vira a próxima parte do mesmo culto. Lives com intervalo maior (EBD de manhã e culto à noite) ficam separadas.</p>
     </div>
     <div class="admin-card">
       <h3>Resumo semanal e alertas por e-mail</h3>
