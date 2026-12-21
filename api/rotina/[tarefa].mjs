@@ -184,6 +184,20 @@ async function rotinaAlertas({ teste = false } = {}) {
   return { status: 200, body: { ok: true, enviado: true, problemas: lista.map((x) => x.titulo) } };
 }
 
+// Grava a análise. Se o banco recusar os trechos (PREGACAO_TRECHOS), grava sem eles e
+// com confiança baixa (status "conferir"): a análise não se perde e o culto não volta
+// ao Gemini na hora seguinte (N-06). A equipe acerta os trechos no painel.
+export async function salvarPregacao(chave, video, dados, r = {}, chamar = rpc) {
+  try {
+    return await chamar("pregacao_salvar", { p_key: chave, p_video: video, p_dados: dados });
+  } catch (e) {
+    if (!/PREGACAO_TRECHOS/.test(e.message || "")) throw e;
+    console.warn(`pregacao (programa): ${video}: o banco recusou os trechos; gravando para conferir.`);
+    r.avisos = [...(r.avisos || []), "O banco recusou os trechos que o Gemini achou: confira o começo e o fim no painel."];
+    return chamar("pregacao_salvar", { p_key: chave, p_video: video, p_dados: { ...dados, trechos: [], fim: null, confianca: "baixa" } });
+  }
+}
+
 /* ---------- Programa da pregação (computador) ---------- */
 async function pregacaoDoPrograma(request, chave) {
   const valida = chave.length <= 200 ? await rpc("pregacao_chave_ok", { p_key: chave }).catch((e) => (e.missing ? "falta" : null)) : false;
@@ -201,7 +215,7 @@ async function pregacaoDoPrograma(request, chave) {
       const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };
-      const status = await rpc("pregacao_salvar", { p_key: chave, p_video: video, p_dados: dados });
+      const status = await salvarPregacao(chave, video, dados, r);
       const onde = r.trechos?.length ? r.trechos.map((t) => `${t.video} ${t.inicio}–${t.fim ?? "fim"}`).join(" + ") : `${r.inicio}–${r.fim}`;
       console.log(`pregacao (programa): ${video}${partes.length > 1 ? ` (${partes.length} partes)` : ""} → ${status} (${onde}, ${r.confianca})`);
       return json(200, { ...r, status });

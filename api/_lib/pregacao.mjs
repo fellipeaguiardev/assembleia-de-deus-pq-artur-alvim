@@ -102,6 +102,8 @@ export function limparPregacao(o, { minMinutos = PREGACAO_MIN_MINUTOS } = {}) {
 /* ---------- Culto em várias partes ---------- */
 export const MIN_TRECHO_S = 120; // parte com menos de 2 min de pregação não vira trecho (aparece no painel)
 const EMENDA_S = 120; // "perto do fim" de uma parte / "perto do começo" da seguinte
+const MAX_TRECHOS = 9; // como o banco (pregacao_trechos_ok)
+const TEMPO_MAX_S = 99999; // o banco aceita até 5 dígitos de segundos (27 h)
 const NIVEL = { alta: 0, media: 1, baixa: 2 };
 export const menorConfianca = (lista) => lista.reduce((pior, c) => ((NIVEL[c] ?? 2) > (NIVEL[pior] ?? 2) ? c : pior), "alta");
 
@@ -157,11 +159,22 @@ export function juntarTrechos(o, { minMinutos = PREGACAO_MIN_MINUTOS } = {}) {
     lista.push({ parte, inicio, fim });
   }
   lista.sort((a, b) => a.parte - b.parte || a.inicio - b.inicio);
-  // dois trechos da mesma parte não podem se sobrepor (regra do banco)
-  lista = lista.filter((x, k) => {
-    const ant = lista[k - 1];
-    return !(ant && ant.parte === x.parte && (ant.fim === null || x.inicio < ant.fim));
-  });
+  // Só o que o banco aceita (pregacao_trechos_ok), senão pregacao_salvar recusa, nada
+  // fica gravado e o culto volta ao Gemini a cada hora (N-06): tempo de até 5 dígitos,
+  // dois trechos da mesma parte sem sobrepor (comparando com o último que ficou) e no
+  // máximo 9 trechos.
+  const aceitos = [];
+  for (const x of lista) {
+    if (x.inicio > TEMPO_MAX_S || (x.fim !== null && x.fim > TEMPO_MAX_S)) {
+      avisos.push(`Parte ${x.parte}: tempo fora do vídeo, ficou de fora. Confira.`);
+      continue;
+    }
+    const ult = aceitos[aceitos.length - 1];
+    if (ult && ult.parte === x.parte && (ult.fim === null || x.inicio < ult.fim)) continue;
+    aceitos.push(x);
+  }
+  if (aceitos.length > MAX_TRECHOS) avisos.push(`O Gemini achou ${aceitos.length} trechos; ficaram os ${MAX_TRECHOS} primeiros. Confira.`);
+  lista = aceitos.slice(0, MAX_TRECHOS);
   const tam = (x) => {
     const f = x.fim ?? dur(x.parte);
     return f == null ? null : Math.max(0, f - x.inicio);

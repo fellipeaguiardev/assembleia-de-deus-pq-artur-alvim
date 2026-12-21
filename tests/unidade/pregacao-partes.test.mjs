@@ -219,3 +219,52 @@ test("o prompt das partes explica a emenda e a repetição", () => {
   assert.match(p, /3 vídeos/);
   assert.match(p, /repete o fim da anterior/);
 });
+
+/* ---------- N-06: só manda ao banco o que ele aceita ---------- */
+test("juntarTrechos: sobreposição conferida com o último trecho que ficou (não com o anterior da lista)", () => {
+  const r = juntarTrechos({
+    partes: P.slice(0, 1),
+    duracoes: [min(70)],
+    trechos: [
+      { parte: 1, inicio: 100, fim: 3000 },
+      { parte: 1, inicio: 500, fim: 1000 }, // dentro do 1º: sai
+      { parte: 1, inicio: 2000, fim: 2500 }, // depois do 2º, mas dentro do 1º: sai também
+      { parte: 1, inicio: 3100, fim: 3600 },
+    ],
+    confianca: "alta",
+  });
+  assert.deepEqual(r.trechos.map((t) => [t.inicio, t.fim]), [[100, 3000], [3100, 3600]]);
+});
+
+test("juntarTrechos: tempo acima de 99999 s fica de fora; no máximo 9 trechos (com aviso)", () => {
+  const fora = juntarTrechos({ partes: P.slice(0, 2), duracoes: [null, null], trechos: [{ parte: 1, inicio: 600, fim: 3000 }, { parte: 2, inicio: 100000, fim: 100500 }], confianca: "alta" });
+  assert.deepEqual(fora.trechos.map((t) => t.video), [P[0]]);
+  assert.ok(fora.avisos.some((a) => /Parte 2: tempo fora do vídeo/.test(a)));
+  const muitos = juntarTrechos({
+    partes: P.slice(0, 1),
+    duracoes: [10000],
+    trechos: Array.from({ length: 11 }, (_, k) => ({ parte: 1, inicio: k * 400, fim: k * 400 + 300 })),
+    confianca: "alta",
+  });
+  assert.equal(muitos.trechos.length, 9);
+  assert.ok(muitos.avisos.some((a) => /achou 11 trechos; ficaram os 9 primeiros/.test(a)));
+});
+
+test("salvarPregacao: banco recusou os trechos → grava sem eles, para conferir; outro erro continua sendo erro", async () => {
+  const { salvarPregacao } = await import("../../api/rotina/[tarefa].mjs");
+  const chamadas = [];
+  const chamar = async (fn, args) => {
+    chamadas.push(args.p_dados);
+    if (chamadas.length === 1) throw new Error('pregacao_salvar: HTTP 400 {"message":"PREGACAO_TRECHOS"}');
+    return "conferir";
+  };
+  const r = { avisos: [] };
+  const dados = { inicio: 600, fim: null, confianca: "alta", trechos: [{ video: P[0], inicio: 600, fim: null }], partes: P.slice(0, 2) };
+  assert.equal(await salvarPregacao("preg_x", P[0], dados, r, chamar), "conferir");
+  assert.equal(chamadas.length, 2);
+  assert.deepEqual(chamadas[1].trechos, []);
+  assert.equal(chamadas[1].confianca, "baixa");
+  assert.deepEqual(chamadas[1].partes, P.slice(0, 2), "as partes continuam");
+  assert.ok(r.avisos.some((a) => /recusou os trechos/.test(a)));
+  await assert.rejects(salvarPregacao("preg_x", P[0], dados, {}, async () => { throw new Error("pregacao_salvar: HTTP 401 chave"); }), /401/);
+});
