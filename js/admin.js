@@ -80,12 +80,17 @@ let adminPollBusy = false;
 let adminPapel = "total";
 
 async function adminLerPapel() {
-  const { data: papel, error } = await supabaseClient.rpc("admin_papel");
-  if (error) {
-    if (error.code !== "PGRST202") console.error("Papel no painel:", error); // PGRST202: banco sem a migração
-    return "total";
+  let error = null;
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const r = await supabaseClient.rpc("admin_papel");
+    if (!r.error) return r.data === "biblioteca" ? "biblioteca" : "total";
+    error = r.error;
+    if (error.code === "PGRST202") return "total"; // banco sem a migração: todos são "total"
   }
-  return papel === "biblioteca" ? "biblioteca" : "total";
+  // Sem saber o papel, mostra só a aba Biblioteca (a de menos acesso) e pede para recarregar (AUD-125, Q-20).
+  console.error("Papel no painel:", error);
+  showToast("Não consegui conferir suas permissões. Recarregue a página para ver todas as abas.", "error");
+  return "biblioteca";
 }
 
 function adminAbas() {
