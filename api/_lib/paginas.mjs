@@ -3,15 +3,19 @@
 // Facebook e Google, que não rodam o JavaScript do site).
 // ------------------------------------------------------------
 // metaDaRota(caminho) devolve { title, description, path, canonical,
-// noindex, status } e aplicarMeta(html, meta) troca só estas tags do
-// index.html: <title>, description, og:title, og:description, og:url e
-// canonical (com escape de HTML). O resto da página é o mesmo de sempre.
+// noindex, status, imagem… } e aplicarMeta(html, meta) troca só estas tags
+// do index.html: <title>, description, og:*, canonical (com escape de HTML) e
+// o bloco <!--servidor--> com o título e a descrição (para quem não roda JS).
+// O resto da página é o mesmo de sempre.
 //
 // - /biblia/<livro>/<capítulo>[/<versículos>] e /palavra: texto da Bíblia
 //   Livre (data/bible/blivre), sem banco. Com versículo (e na Palavra
 //   Diária), a og:image é a imagem do próprio versículo (api/imagem.mjs).
-// - /noticias/<slug>, /eventos e /ebd/…: Supabase com a chave publicável,
-//   só leitura (o RLS mostra só o que é público).
+// - /harpa/<n>: data/harpa/indice.json (só número e título).
+// - /noticias/<slug>, /biblioteca/<id>, /podcast/<id>, /eventos e /ebd/…:
+//   Supabase com a chave publicável, só leitura (o RLS mostra só o que é público).
+// - Endereço inválido dentro de uma página que existe (/cultos/xyz, /harpa/9999,
+//   livro ou lição que não existem, "%" quebrado): 404 + noindex (AUD-46).
 // - Demais rotas: ROUTE_META de js/compartilhado.js (o mesmo do navegador).
 // - Rota que o site não conhece: status 404, mesma página "não encontrada".
 // ============================================================
@@ -98,28 +102,60 @@ export async function versiculoDaPalavra(param) {
 
 // Versículos só no formato que o próprio site gera: "16", "16-18", "16,18-20".
 // Qualquer outra coisa (texto livre, "$`"…) é endereço inválido: 404, nunca
-// vira título nem prévia do WhatsApp com o domínio da igreja.
-export const SPEC_OK = /^\d{1,3}(-\d{1,3})?(,\d{1,3}(-\d{1,3})?){0,19}$/;
+// vira título nem prévia do WhatsApp com o domínio da igreja. (js/compartilhado.js)
+export const SPEC_OK = S.SPEC_OK;
+
+// Endereço que o site não tem: 404 e fora do Google (AUD-46).
+const naoAchou = (title, base) => ({ title, description: S.ROUTE_META[base]?.[1] || S.ROUTE_META.home[1], noindex: true, status: 404 });
+
+// Imagem da Bíblia/Palavra (api/imagem.mjs): sempre JPEG de 1200×630.
+const IMAGEM_VERSICULO = { imagemTipo: "image/jpeg", imagemTamanho: [1200, 630] };
 
 async function metaBiblia(param) {
+  const nao = naoAchou("Passagem não encontrada", "biblia");
   const [slug, capStr, spec, ...resto] = String(param || "").split("/");
-  if (resto.length || (spec !== undefined && !SPEC_OK.test(spec))) {
-    return { title: "Passagem não encontrada", description: S.ROUTE_META.biblia[1], noindex: true, status: 404 };
-  }
+  if (resto.length || (spec !== undefined && !SPEC_OK.test(spec))) return nao;
   if (!slug) return { title: S.ROUTE_META.biblia[0], description: S.ROUTE_META.biblia[1] };
   const idx = await bibliaIndice();
-  const book = idx.books.find((b) => b.slug === slug);
-  // Abreviação ou nome diferente: o navegador corrige o endereço; aqui fica o padrão.
-  if (!book) return { title: S.ROUTE_META.biblia[0], description: S.ROUTE_META.biblia[1] };
-  if (!capStr) return { title: book.name, description: `Leia o livro de ${book.name} na Bíblia (${book.chapters} capítulos).` };
-  const cap = Number(capStr);
-  if (!cap || cap > book.chapters) return { title: "Passagem não encontrada", description: S.ROUTE_META.biblia[1], noindex: true };
+  // Abreviação ou nome ("jo", "salmo", "1cor"): o navegador troca o endereço para o
+  // oficial; aqui a página já sai com o endereço oficial (canonical). Livro que não
+  // existe: 404.
+  const book = idx.books.find((b) => b.slug === slug) || S.livroPorNome(idx.books, slug);
+  if (!book) return nao;
+  const oficial = { path: `/biblia/${book.slug}${capStr ? "/" + capStr : ""}${spec ? "/" + spec : ""}` };
+  if (!capStr) return { title: book.name, description: `Leia o livro de ${book.name} na Bíblia (${book.chapters} capítulos).`, ...oficial };
+  // Capítulo só com algarismos ("3.5" não é o capítulo 3) e que exista no livro (AUD-97).
+  const cap = /^\d{1,3}$/.test(capStr) ? Number(capStr) : 0;
+  if (!cap || cap > book.chapters) return nao;
   const texto = (await bibliaLivro(book.code)).chapters[cap - 1] || [];
   const vs = versiculos(spec, texto.length);
-  const corpo = vs.length ? vs.map((v) => texto[v - 1]).join(" ") : texto[0] || "";
+  // Versículo que não existe no capítulo (/biblia/joao/3/99): o site mostra o capítulo
+  // com um aviso; para o Google e a prévia, é 404 (antes saía o texto do versículo 1).
+  if (spec && !vs.length) return { ...nao, title: `${book.name} ${cap}: versículo não encontrado` };
+  const corpo = vs.length ? vs.map((v) => semCabecalho(texto[v - 1])).join(" ") : semCabecalho(texto.find((t) => t != null)) || "";
   const ref = `${book.name} ${cap}${vs.length ? ":" + spec : ""}`;
-  const imagem = vs.length ? { imagem: imagemUrl(`biblia=${encodeURIComponent(`${book.slug}/${cap}/${spec}`)}`), imagemAlt: `${ref}: ${truncate(corpo, 180)}` } : {};
-  return { title: ref, description: `${truncate(corpo, 220)} (${ref}, Bíblia Livre)`, ...imagem };
+  const imagem = vs.length
+    ? { imagem: imagemUrl(`biblia=${encodeURIComponent(`${book.slug}/${cap}/${spec}`)}`), imagemAlt: `${ref}: ${truncate(corpo, 180)}`, ...IMAGEM_VERSICULO }
+    : {};
+  // Descrição curta (o Google corta perto de 155): a referência primeiro (AUD-110).
+  return { title: ref, description: `${ref}: ${truncate(corpo, 130)} (Bíblia Livre)`, ...oficial, ...imagem };
+}
+
+// ---------- Harpa Cristã (data/harpa/indice.json: só número e título) ----------
+let harpa = null;
+async function harpaHinos() {
+  harpa ||= JSON.parse(await readFile(new URL("data/harpa/indice.json", RAIZ), "utf8")).hinos;
+  return harpa;
+}
+
+async function metaHarpa(param) {
+  if (!param) return { title: S.ROUTE_META.harpa[0], description: S.ROUTE_META.harpa[1] };
+  const hinos = await harpaHinos();
+  const n = /^\d{1,3}$/.test(param) ? Number(param) : 0;
+  const t = n >= 1 && hinos[n - 1];
+  if (!t) return naoAchou("Hino não encontrado", "harpa");
+  // Os mesmos textos do navegador (js/harpa.js).
+  return { title: `Hino ${n} — ${t}`, description: `Hino ${n} da Harpa Cristã: ${t}. Ouça e encontre a letra.`, path: `/harpa/${n}` };
 }
 
 // "Salmos 23:1" → { book, cap, spec } usando os nomes do index.json
@@ -137,7 +173,7 @@ async function metaPalavra(param) {
   const r = await refPorNome(S.palavraRefFor(iso));
   if (!r) return { title: S.ROUTE_META.palavra[0], description: S.ROUTE_META.palavra[1] };
   const texto = (await bibliaLivro(r.book.code)).chapters[r.cap - 1] || [];
-  const corpo = versiculos(r.spec, texto.length).map((v) => texto[v - 1]).join(" ");
+  const corpo = versiculos(r.spec, texto.length).map((v) => semCabecalho(texto[v - 1])).join(" ");
   const ref = `${r.book.name} ${r.cap}:${r.spec}`;
   const dataLonga = new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
   return {
@@ -146,6 +182,7 @@ async function metaPalavra(param) {
     path: iso === hoje ? "/palavra" : `/palavra/${iso}`,
     imagem: imagemUrl(`palavra=${iso}`),
     imagemAlt: `Palavra Diária, ${ref}: ${truncate(corpo, 180)}`,
+    ...IMAGEM_VERSICULO,
   };
 }
 
@@ -160,14 +197,66 @@ async function ler(tabela, query) {
 }
 const enc = encodeURIComponent;
 
-async function metaNoticia(slug) {
-  const [n] = await ler("news", `select=title,summary,content,slug,published_at,source_url&slug=eq.${enc(slug)}&limit=1`);
-  if (!n || (n.published_at && new Date(n.published_at) > new Date())) {
-    return { title: "Notícia não encontrada", description: S.ROUTE_META.noticias[1], noindex: true, status: 404 };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Capa enviada pelo painel (Supabase) ou do podcast: passa pelo redutor da Vercel
+// (640 px, os mesmos endereços de vercel.json → images.remotePatterns): a prévia
+// do WhatsApp não baixa a foto original de vários MB. Outro endereço https: como está.
+const CAPA_REDUZIDA = [
+  ["rtludbkopxbhiwlwycid.supabase.co", "/storage/v1/object/public/images/"],
+  ["d3t3ozftmdmh3i.cloudfront.net", "/7941613/"],
+];
+export function capaPrevia(url) {
+  let u;
+  try {
+    u = new URL(String(url || ""));
+  } catch {
+    return "";
   }
+  if (u.protocol !== "https:") return "";
+  if (CAPA_REDUZIDA.some(([h, p]) => u.hostname === h && u.pathname.includes(p)) && !/\.(svg|gif)$/i.test(u.pathname)) {
+    return `${SITE_URL}/_vercel/image?url=${encodeURIComponent(u.href)}&w=640&q=70`;
+  }
+  return u.href;
+}
+
+async function metaNoticia(slug) {
+  const [n] = await ler("news", `select=title,summary,content,slug,published_at,source_url,cover_image&slug=eq.${enc(slug)}&limit=1`);
+  if (!n || (n.published_at && new Date(n.published_at) > new Date())) return naoAchou("Notícia não encontrada", "noticias");
   const desc = truncate(n.summary || n.content, 160) || S.ROUTE_META.noticias[1];
   const sede = /^https:\/\/ad\.org\.br\//.test(n.source_url || "") ? n.source_url : "";
-  return { title: n.title, description: desc, ...(sede ? { canonical: sede } : {}) };
+  // A capa da própria notícia na prévia, e "artigo" com a data (AUD-47).
+  const capa = sede ? "" : capaPrevia(n.cover_image);
+  return {
+    title: n.title,
+    description: desc,
+    ...(sede ? { canonical: sede } : {}),
+    ...(capa ? { imagem: capa, imagemAlt: n.title } : {}),
+    ogType: "article",
+    ...(n.published_at ? { publicado: n.published_at } : {}),
+  };
+}
+
+async function metaBiblioteca(id) {
+  if (!id) return { title: S.ROUTE_META.biblioteca[0], description: S.ROUTE_META.biblioteca[1] };
+  const [b] = UUID.test(id) ? await ler("library_books", `select=id,title,author,synopsis&id=eq.${enc(id)}&visible=eq.true&limit=1`) : [];
+  if (!b) return naoAchou("Livro não encontrado", "biblioteca");
+  // Os mesmos textos do navegador (js/biblioteca.js).
+  return { title: `${b.title} — Biblioteca dos Jovens`, description: truncate(`${b.title}${b.author ? ", de " + b.author : ""}. ${b.synopsis || ""}`, 155) };
+}
+
+async function metaPodcast(id) {
+  if (!id) return { title: S.ROUTE_META.podcast[0], description: S.ROUTE_META.podcast[1] };
+  const [p] = UUID.test(id)
+    ? await ler("podcasts", `select=title,description,episode_number,cover_url,published_at&id=eq.${enc(id)}&status=eq.Publicado&limit=1`)
+    : [];
+  if (!p || (p.published_at && new Date(p.published_at) > new Date())) return naoAchou("Episódio não encontrado", "podcast");
+  const capa = capaPrevia(p.cover_url);
+  return {
+    title: `${p.title} — Podcast`,
+    description: truncate(p.description, 155) || `Episódio ${p.episode_number} do podcast da AD Belém - Parque Artur Alvim.`,
+    ...(capa ? { imagem: capa, imagemAlt: p.title } : {}),
+  };
 }
 
 async function metaEventos() {
@@ -179,17 +268,22 @@ async function metaEventos() {
 }
 
 async function metaEbd(param) {
-  const [ano, tri, revista, num] = String(param || "").split("/");
   const padrao = { title: S.ROUTE_META.ebd[0], description: S.ROUTE_META.ebd[1] };
-  if (!/^\d{4}$/.test(ano || "") || !/^[1-4]$/.test(tri || "") || !/^[a-z0-9-]{1,40}$/.test(revista || "")) return padrao;
+  if (!param) return padrao;
+  // /ebd/atual leva à lição da semana (o navegador troca o endereço): é a página da EBD.
+  if (param === "atual") return { ...padrao, canonical: `${SITE_URL}/ebd` };
+  const nao = naoAchou("Lição não encontrada", "ebd");
+  const [ano, tri, revista, num, ...resto] = String(param || "").split("/");
+  if (resto.length || !/^\d{4}$/.test(ano || "") || !/^[1-4]$/.test(tri || "") || !/^[a-z0-9-]{1,40}$/.test(revista || "")) return nao;
+  if (num !== undefined && !/^\d{1,2}$/.test(num)) return nao;
   const [q] = await ler("ebd_quarters", `select=id,year,quarter,magazine,theme&year=eq.${ano}&quarter=eq.${tri}&magazine_slug=eq.${enc(revista)}&limit=1`);
-  if (!q) return padrao;
+  if (!q) return nao;
   const rotulo = `${q.quarter}º Trimestre de ${q.year}`;
   if (!/^\d{1,2}$/.test(num || "")) {
     return { title: `EBD — ${rotulo}`, description: q.theme ? `${q.theme} — lições da Escola Bíblica Dominical (${q.magazine}).` : S.ROUTE_META.ebd[1] };
   }
   const [l] = await ler("ebd_lessons", `select=title,number,golden_ref&quarter_id=eq.${enc(q.id)}&number=eq.${Number(num)}&limit=1`);
-  if (!l) return padrao;
+  if (!l) return nao;
   const titulo = l.title || `Lição ${l.number}`;
   return {
     title: `${titulo} — EBD`,
@@ -198,34 +292,59 @@ async function metaEbd(param) {
 }
 
 // ---------- Escolha por rota ----------
+// Endereço com "%" quebrado (/biblia/%E0): malformado, vira "não encontrada" (AUD-46).
 export function separarRota(caminho) {
   let path = String(caminho || "/").split(/[?#]/)[0];
+  let malformado = false;
   try {
     path = decodeURIComponent(path);
   } catch {
-    path = "/";
+    malformado = true;
   }
   path = "/" + path.replace(/^\/+|\/+$/g, "");
   const partes = path.slice(1).split("/");
   const base = partes[0] || "home";
-  return { path, base, param: partes.slice(1).join("/") };
+  return { path, base, param: partes.slice(1).join("/"), malformado };
 }
 
+// Páginas que não têm nada depois do nome: /cultos/xyz é "não encontrada" (AUD-46).
+const SEM_SUBPAGINA = new Set(["home", "cultos", "videos", "eventos", "sobre", "primeira-visita", "oracao", "privacidade"]);
+// Com algo depois que é a mesma página: /doacoes/<finalidade> rola até a finalidade e
+// /departamentos/<x> (links antigos de /ministerios/<x>) mostra a lista. O endereço
+// oficial é o da página.
+const MESMA_PAGINA = new Set(["doacoes", "departamentos"]);
+
+const NAO_ENCONTRADA = { title: "Página não encontrada", description: S.ROUTE_META.home[1], noindex: true, status: 404 };
+
 export async function metaDaRota(caminho) {
-  const { path, base, param } = separarRota(caminho);
-  if (!S.ROUTE_BASES.includes(base)) {
-    return { title: "Página não encontrada", description: S.ROUTE_META.home[1], path, noindex: true, status: 404 };
-  }
+  const { path, base, param, malformado } = separarRota(caminho);
+  if (malformado || !S.ROUTE_BASES.includes(base) || (param && SEM_SUBPAGINA.has(base))) return { path, ...NAO_ENCONTRADA };
   let m;
   if (base === "biblia") m = await metaBiblia(param);
   else if (base === "palavra") m = await metaPalavra(param);
   else if (base === "noticias" && param) m = await metaNoticia(param);
   else if (base === "eventos") m = await metaEventos();
   else if (base === "ebd") m = await metaEbd(param);
+  else if (base === "harpa") m = await metaHarpa(param);
+  else if (base === "biblioteca") m = await metaBiblioteca(param);
+  else if (base === "podcast") m = await metaPodcast(param);
   else if (base === "admin") m = { title: "Painel", description: S.ROUTE_META.home[1], noindex: true };
+  else if (MESMA_PAGINA.has(base) && param) m = { title: S.ROUTE_META[base][0], description: S.ROUTE_META[base][1], canonical: `${SITE_URL}/${base}` };
   else m = { title: S.ROUTE_META[base][0], description: S.ROUTE_META[base][1] };
   return { path, status: 200, noindex: false, ...m };
 }
+
+// ---------- Conteúdo mínimo no HTML (AUD-109) ----------
+// Quem lê só o HTML (Bing, robôs de IA, leitores de prévia) recebe o título, a descrição
+// e os links das páginas principais. O site (js/site.js) troca este bloco pela página
+// de verdade ao montar; enquanto isso ele fica por baixo da abertura (#splash).
+const LINKS_SERVIDOR = ["cultos", "biblia", "palavra", "harpa", "ebd", "videos", "eventos", "noticias", "podcast", "sobre", "primeira-visita", "departamentos", "doacoes", "oracao"];
+export function conteudoServidor(meta) {
+  const h1 = meta.title || S.HOME_TITLE.replace(/ \| .*$/, "");
+  const links = LINKS_SERVIDOR.map((b) => `<li><a href="/${b}">${escAttr(S.ROUTE_META[b][0])}</a></li>`).join("");
+  return `<div class="pagina-servidor"><h1>${escAttr(h1)}</h1><p>${escAttr(meta.description)}</p><nav aria-label="Páginas do site"><ul>${links}</ul></nav></div>`;
+}
+const BLOCO_SERVIDOR = /<!--servidor-->[\s\S]*?<!--\/servidor-->/;
 
 // ---------- Troca das tags no index.html ----------
 // A troca é sempre por FUNÇÃO: com texto, o JavaScript interpretaria "$`", "$&"
@@ -245,13 +364,32 @@ export function aplicarMeta(html, meta) {
   out = troca(out, /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${d}" />`);
   out = troca(out, /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${escAttr(url)}" />`);
   if (meta.noindex) out = troca(out, /<\/title>/, `</title>\n    <meta name="robots" content="noindex" />`);
-  // Imagem própria da página (versículo): troca a og:image padrão (o banner com o brasão)
-  if (meta.imagem)
+  // Imagem própria da página (versículo, capa da notícia ou do episódio): troca o bloco
+  // da og:image padrão inteiro. Tipo e tamanho só quando se sabe (a do versículo é JPEG
+  // 1200×630; a capa reduzida, não): metas erradas fazem o WhatsApp cortar a imagem.
+  if (meta.imagem) {
+    const [w, h] = meta.imagemTamanho || [];
+    const bloco = [
+      `<meta property="og:image" content="${escAttr(meta.imagem)}" />`,
+      meta.imagemTipo && `<meta property="og:image:type" content="${escAttr(meta.imagemTipo)}" />`,
+      w && `<meta property="og:image:width" content="${w}" />`,
+      h && `<meta property="og:image:height" content="${h}" />`,
+      `<meta property="og:image:alt" content="${escAttr(meta.imagemAlt || title)}" />`,
+    ]
+      .filter(Boolean)
+      .join("\n    ");
+    out = troca(out, /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>(\s*<meta\s+property="og:image:[a-z]+"\s+content="[^"]*"\s*\/?>)*/, bloco);
+  }
+  // Notícia: "artigo" com a data de publicação (AUD-47).
+  if (meta.ogType === "article") {
+    const quando = new Date(meta.publicado || "");
     out = troca(
       out,
-      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
-      `<meta property="og:image" content="${escAttr(meta.imagem)}" />\n    <meta property="og:image:type" content="image/jpeg" />\n    <meta property="og:image:alt" content="${escAttr(meta.imagemAlt || title)}" />`,
+      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/,
+      `<meta property="og:type" content="article" />` + (isNaN(quando) ? "" : `\n    <meta property="article:published_time" content="${quando.toISOString()}" />`),
     );
+  }
+  out = troca(out, BLOCO_SERVIDOR, `<!--servidor-->${conteudoServidor(meta)}<!--/servidor-->`);
   return out;
 }
 

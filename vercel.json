@@ -19,7 +19,7 @@
     },
     "api/pagina.mjs": {
       "maxDuration": 10,
-      "includeFiles": "{index.html,data/bible/blivre/*.json}"
+      "includeFiles": "{index.html,data/bible/blivre/*.json,data/harpa/indice.json}"
     },
     "api/evento-da-imagem.mjs": {
       "maxDuration": 60
