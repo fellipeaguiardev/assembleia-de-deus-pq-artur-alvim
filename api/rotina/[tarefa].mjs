@@ -88,14 +88,22 @@ async function canalDaIgreja() {
 // O programa só gasta Gemini com vídeo do canal da igreja (AUD-08). Só recusa quando
 // a página do YouTube mostra outro canal; sem resposta clara (YouTube fora, página
 // cortada para robôs), deixa passar — o limite por dia continua valendo.
-async function videoDeFora(video) {
+async function videoDeFora(video, igreja) {
+  if (!igreja) return false;
   try {
-    const [igreja, doVideo] = await Promise.all([canalDaIgreja(), canalDoVideo(video)]);
-    return !!(igreja && doVideo && doVideo !== igreja);
+    const doVideo = await canalDoVideo(video);
+    return !!(doVideo && doVideo !== igreja);
   } catch (e) {
     console.warn("pregacao (programa): não deu para conferir o canal:", e.message);
     return false;
   }
+}
+
+// Todas as partes de uma vez, com o canal da igreja lido uma vez só (N-11).
+async function algumaDeFora(partes) {
+  const igreja = await canalDaIgreja().catch((e) => (console.warn("pregacao (programa): canal da igreja:", e.message), ""));
+  if (!igreja) return false;
+  return (await Promise.all(partes.map((id) => videoDeFora(id, igreja)))).some(Boolean);
 }
 
 // Culto em várias partes (Fase 2): corpo.videos = [parte 1, parte 2, …]; a 1ª é
@@ -230,8 +238,9 @@ async function pregacaoDoPrograma(request, chave) {
     if (corpo.acao === "analisar") {
       const partes = partesDoCorpo(corpo, video);
       if (!partes) return json(400, { error: "Partes do culto inválidas." });
-      for (const id of partes) if (await videoDeFora(id)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
+      // o limite do dia vem antes das consultas ao YouTube (N-11)
       if (!(await frear("analisar", partes.length))) return json(429, { error: "O programa chegou ao limite de vídeos analisados hoje (20). Tenta de novo amanhã." });
+      if (await algumaDeFora(partes)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
       const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };

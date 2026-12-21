@@ -27,9 +27,16 @@ test("AUD-120: botão do painel — 1 por minuto", async () => {
   assert.equal(await usa("botao-resumo", 60, 20), true, "depois de 1 minuto, pode");
 });
 
-test("AUD-08: programa da pregação — até 10 análises por dia", async () => {
-  for (let i = 0; i < 10; i++) assert.equal(await usa("gemini-programa", 0, 10), true, `análise ${i + 1}`);
-  assert.equal(await usa("gemini-programa", 0, 10), false);
+test("AUD-08 / N-10: programa da pregação — até 20 vídeos analisados por dia", async () => {
+  for (let i = 0; i < 20; i++) assert.equal(await usa("gemini-programa", 0, 20), true, `vídeo ${i + 1}`);
+  assert.equal(await usa("gemini-programa", 0, 20), false);
+});
+
+test("N-10: painel com culto em 3 partes — o 1º uso respeita o minuto, os outros só contam no dia", async () => {
+  assert.equal(await usa("gemini-painel", 60, 20), true);
+  assert.equal(await usa("gemini-painel", 0, 20), true, "Parte 2 no mesmo pedido");
+  assert.equal(await usa("gemini-painel", 0, 20), true, "Parte 3 no mesmo pedido");
+  assert.equal(await usa("gemini-painel", 60, 20), false, "outro pedido no mesmo minuto");
 });
 
 test("AUD-120: resumo pelo cron entregue duas vezes sai uma vez só", async () => {
@@ -219,4 +226,32 @@ test("N-10: painel com partes de cultos diferentes → 400, sem gastar o limite 
   assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: "c1" }, { youtube_id: "bbbbbbbbbbb", culto: "c1" }])), true);
   assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: "c1" }])), false, "parte que não está na tabela");
   assert.equal(await partesDoMesmoCulto(["aaaaaaaaaaa", "bbbbbbbbbbb"], falso([{ youtube_id: "aaaaaaaaaaa", culto: null }, { youtube_id: "bbbbbbbbbbb", culto: null }])), false, "sem culto");
+});
+
+test("N-11: no limite do dia, nenhuma consulta ao YouTube; com 3 partes, o canal da igreja é lido uma vez só", async () => {
+  process.env.ROTINA_TOKEN = CHAVE;
+  const { POST } = await import("../../api/rotina/[tarefa].mjs");
+  const corpo = JSON.stringify({ acao: "analisar", video: "aaaaaaaaaaa", videos: ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"] });
+  const pedir = () => POST(new Request("https://x.test/api/rotina/pregacao", { method: "POST", headers: { authorization: "Bearer preg_teste" }, body: corpo }));
+  await comFetch(
+    (u) => (u.includes("/rpc/pregacao_chave_ok") ? true : u.includes("/rpc/rotina_uso_ok") ? false : new Response("inesperado", { status: 500 })),
+    async (chamadas) => {
+      assert.equal((await pedir()).status, 429);
+      assert.ok(!chamadas.some((u) => u.includes("youtube.com") || u.includes("/rest/v1/settings")));
+    },
+  );
+  await comFetch(
+    (u) => {
+      if (u.includes("/rpc/pregacao_chave_ok") || u.includes("/rpc/rotina_uso_ok")) return true;
+      if (u.includes("/rest/v1/settings")) return [{ canal: IGREJA }];
+      if (u.startsWith("https://www.youtube.com/watch")) return new Response(u.includes("ccccccccccc") ? '<meta itemprop="channelId" content="UCzzzzzzzzzzzzzzzzzzzzzz">' : `<meta itemprop="channelId" content="${IGREJA}">`);
+      return new Response("inesperado", { status: 500 });
+    },
+    async (chamadas) => {
+      assert.equal((await pedir()).status, 403, "a Parte 3 é de outro canal");
+      assert.equal(chamadas.filter((u) => u.includes("/rest/v1/settings")).length, 1);
+      assert.equal(chamadas.filter((u) => u.startsWith("https://www.youtube.com/watch")).length, 3);
+      assert.ok(!chamadas.some((u) => u.includes("generativelanguage")));
+    },
+  );
 });
