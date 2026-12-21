@@ -28,8 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: grafana/setup-k6-action@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
       - name: Visita de teste
         id: sonda
         continue-on-error: true
@@ -42,7 +44,7 @@ jobs:
         continue-on-error: true
         run: sleep 60 && k6 run --quiet tests/carga/sonda.js
       - name: Abrir, atualizar ou fechar o aviso
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           FALHOU: ${{ steps.sonda.outcome == 'failure' && steps.sonda2.outcome == 'failure' }}
         with:
