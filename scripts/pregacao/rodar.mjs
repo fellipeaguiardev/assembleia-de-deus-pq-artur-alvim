@@ -57,6 +57,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "../../api/_lib/fonte.mjs";
 import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, ESPERA_FECHAR_MS } from "./cultos.mjs";
+import { montarAudio, trechosDe, filtroJuntar } from "./audio.mjs";
 
 const PASTA = path.join(os.homedir(), ".pregacao-podcast");
 const TMP = path.join(PASTA, "tmp");
@@ -65,7 +66,6 @@ const TRAVA = path.join(PASTA, "rodando.lock");
 const AVISOS = path.join(PASTA, "avisos-pendentes.json");
 const TRAVA_MS = 4 * 3600e3; // igual ao limite do Agendador (instalar.ps1)
 const ORCAMENTO_MS = 45 * 60e3; // depois disto, nenhum áudio novo começa nesta rodada
-const FFMPEG_MS = 20 * 60e3; // cada passo do ffmpeg (1 h de culto leva ~1 min)
 const AVISO_DIAS = 7; // e-mail que não sai: tenta de novo por até 7 dias
 const INICIO = Date.now();
 const SIMULAR = process.argv.includes("--simular");
@@ -73,12 +73,7 @@ const EXEMPLO = SIMULAR && process.argv.includes("--exemplo"); // sem internet, 
 const ANTIGOS = process.argv.includes("--agrupar-antigos");
 const DETALHES_POR_RODADA = 10; // horário de live nova (yt-dlp, ~5 s cada)
 const ANALISES_POR_RODADA = 2; // poupa a cota grátis do Gemini
-const LIMITE_MB = 45; // o Storage aceita até 50 MB por arquivo
-// Pausas longas: silêncio abaixo de -40 dB por mais de 1,5 s fica com 1 s (acharPausas).
-// (-40 dB: não pega fala baixa; desligar: "cortarPausas": false no config.json)
-const PAUSA_DB = -40;
-const PAUSA_MAX = 1.5;
-const PAUSA_FICA = 1;
+// Corte, crossfade, volume, pausas longas e MP3: scripts/pregacao/audio.mjs.
 
 /* ---------- Registro ---------- */
 if (!EXEMPLO) fs.mkdirSync(TMP, { recursive: true });
@@ -297,54 +292,13 @@ function cultosParaAnalisar(estado, recentes, lidos, grupos) {
   return cultos.sort((a, b) => (a.inicioMs || 0) - (b.inicioMs || 0));
 }
 
-/* ---------- Pausas longas ----------
-   O silencedetect acha os trechos abaixo de PAUSA_DB por mais de PAUSA_MAX s; de
-   cada um fica PAUSA_FICA/2 s antes e depois e o meio sai (aselect). Só corta
-   dentro do silêncio: a fala nunca é cortada. Na pregação de 22/11/2026 (49 min):
-   106 pausas, 2 min 25 s a menos, maior pausa de 6,8 s → ~2 s.
-   (O filtro silenceremove do ffmpeg 8 foi testado e deixou pausas de 6 s.) */
-async function acharPausas(ffmpeg, arquivo) {
-  const saida = await new Promise((resolve, reject) => {
-    const p = spawn(ffmpeg, ["-hide_banner", "-nostats", "-i", arquivo, "-af", `silencedetect=noise=${PAUSA_DB}dB:d=${PAUSA_MAX}`, "-f", "null", "-"], { windowsHide: true });
-    let err = "";
-    let estourou = false;
-    const t = setTimeout(() => ((estourou = true), p.kill()), FFMPEG_MS); // sem prazo, travava a rodada (AUD-81)
-    p.stderr.on("data", (d) => (err += d));
-    p.on("error", (e) => (clearTimeout(t), reject(e)));
-    p.on("close", (code) => {
-      clearTimeout(t);
-      if (estourou) reject(new Error(`ffmpeg (pausas) demorou mais de ${FFMPEG_MS / 60e3} min e foi interrompido.`));
-      else if (code === 0) resolve(err);
-      else reject(new Error(`ffmpeg (pausas) saiu com erro ${code}`));
-    });
-  });
-  const lado = PAUSA_FICA / 2;
-  const cortes = [];
-  let ini = null;
-  for (const l of saida.split("\n")) {
-    const a = l.match(/silence_start: ([\d.]+)/);
-    const b = l.match(/silence_end: ([\d.]+)/);
-    if (a) ini = Number(a[1]);
-    if (b && ini !== null) {
-      if (Number(b[1]) - ini - 2 * lado > 0.05) cortes.push([ini + lado, Number(b[1]) - lado]);
-      ini = null;
-    }
-  }
-  // as maiores primeiro, no máximo 600 (a linha de comando do Windows tem limite)
-  const usados = cortes.sort((x, y) => y[1] - y[0] - (x[1] - x[0])).slice(0, 600).sort((x, y) => x[0] - y[0]);
-  if (!usados.length) return { filtro: "", segundos: 0, pausas: 0 };
-  // árvore balanceada de somas: uma lista longa "a+b+c+…" estoura o ffmpeg
-  const arvore = (l) => (l.length === 1 ? l[0] : `(${arvore(l.slice(0, l.length >> 1))}+${arvore(l.slice(l.length >> 1))})`);
-  const expr = arvore(usados.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`));
-  return { filtro: `aselect='not(${expr})',asetpts=N/SR/TB`, segundos: usados.reduce((t, [a, b]) => t + b - a, 0), pausas: usados.length };
-}
-
-/* ---------- Passo 2: gerar o áudio ---------- */
-async function gerarAudio(cfg, ffmpeg, p) {
-  const id = p.video_id;
-  if (p.inicio == null) throw new Error("Sem o início da pregação.");
-  // baixa só o áudio da live (rápido: ~1 minuto por hora de culto, ou menos)
-  for (const f of fs.readdirSync(TMP)) if (f.startsWith(id)) fs.rmSync(path.join(TMP, f), { force: true });
+/* ---------- Passo 2: gerar o áudio ----------
+   Baixa o áudio de cada live dos trechos (culto em várias partes: uma por parte)
+   e monta o MP3 (audio.mjs): corta os trechos, junta com 1 s de crossfade, iguala
+   o volume no áudio inteiro, encurta as pausas longas e escolhe o bitrate pela
+   duração final. Devolve também o segundo de cada emenda no MP3. */
+async function baixarAudio(cfg, id) {
+  for (const f of fs.readdirSync(TMP)) if (f.startsWith(id + ".")) fs.rmSync(path.join(TMP, f), { force: true });
   // O YouTube às vezes recusa um link de download (403) e aceita logo depois
   // (visto em 23/11/2026): até 3 tentativas, 30 s entre elas.
   // Live que o YouTube ainda não terminou de processar ("post_live", como a de 26/11/2026,
@@ -358,48 +312,41 @@ async function gerarAudio(cfg, ffmpeg, p) {
     } catch (e) {
       if (tentativa >= 3 || e.estourou) throw e;
       log(`  → o download falhou (${e.message.slice(-90)}); tentando de novo em 30 s…`);
-      for (const f of fs.readdirSync(TMP)) if (f.startsWith(id)) fs.rmSync(path.join(TMP, f), { force: true });
+      for (const f of fs.readdirSync(TMP)) if (f.startsWith(id + ".")) fs.rmSync(path.join(TMP, f), { force: true });
       await new Promise((r) => setTimeout(r, 30e3));
     }
   }
   const baixado = fs.readdirSync(TMP).find((f) => f.startsWith(id + ".") && !f.endsWith(".mp3"));
-  if (!baixado) throw new Error("O yt-dlp não baixou o áudio.");
-  const entrada = path.join(TMP, baixado);
-  const saida = path.join(TMP, `${id}.mp3`);
-  // sem fim (a live caiu antes de terminar a pregação): vai até o fim do áudio
-  const dur = p.fim != null ? p.fim - p.inicio : null;
-  const kbps = dur ? Math.max(32, Math.min(64, Math.floor((LIMITE_MB * 8e3) / dur / 8) * 8)) : 48;
-  // 1) corta a pregação, iguala o volume (o loudnorm trabalha em 192 kHz: volta
-  //    para 44,1 kHz) e faz fade no início e no fim → FLAC temporário (sem perda)
-  const filtros = ["loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=44100", "afade=t=in:d=2"];
-  if (dur) filtros.push(`afade=t=out:st=${Math.max(0, dur - 4)}:d=4`);
-  const meio = path.join(TMP, `${id}-meio.flac`);
-  await rodarProg(ffmpeg, [
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-ss", String(p.inicio), ...(p.fim != null ? ["-to", String(p.fim)] : []),
-    "-i", entrada, "-vn", "-ac", "1", "-af", filtros.join(","), "-c:a", "flac", meio,
-  ], { timeoutMs: FFMPEG_MS });
-  fs.rmSync(entrada, { force: true });
-  // 2) pausas longas (cortarPausas no config.json; ligado se não disser nada)
-  const { filtro: semPausas, segundos: tirado, pausas } = cfg.cortarPausas === false ? { filtro: "", segundos: 0, pausas: 0 } : await acharPausas(ffmpeg, meio);
-  // 3) MP3 final
-  const ano = p.culto_em ? new Date(p.culto_em).getFullYear() : new Date().getFullYear();
-  await rodarProg(ffmpeg, [
-    "-hide_banner", "-loglevel", "error", "-y", "-i", meio,
-    ...(semPausas ? ["-af", semPausas] : []),
-    "-c:a", "libmp3lame", "-b:a", `${kbps}k`,
-    "-metadata", `title=${p.tema || p.titulo || "Pregação"}`, "-metadata", `artist=${p.pregador || "AD Belém – Parque Artur Alvim"}`,
-    "-metadata", "album=Pregações – AD Belém Parque Artur Alvim", "-metadata", `date=${ano}`,
-    saida,
-  ], { timeoutMs: FFMPEG_MS });
-  fs.rmSync(meio, { force: true });
-  if (pausas) log(`  → ${pausas} pausas longas encurtadas (${Math.round(tirado)} s a menos).`);
-  const mb = fs.statSync(saida).size / 1e6;
-  if (mb > 49.5) throw new Error(`O MP3 ficou grande demais (${mb.toFixed(1)} MB).`);
-  return { arquivo: saida, mb };
+  if (!baixado) throw new Error(`O yt-dlp não baixou o áudio de ${id}.`);
+  return path.join(TMP, baixado);
 }
 
-async function enviarEPublicar(cfg, p, arquivo) {
+async function gerarAudio(cfg, ffmpeg, p) {
+  const trechos = trechosDe(p);
+  if (trechos.some((t) => t.inicio == null)) throw new Error("Sem o início da pregação.");
+  const arquivos = new Map();
+  try {
+    for (const v of [...new Set(trechos.map((t) => t.video))]) arquivos.set(v, await baixarAudio(cfg, v));
+    const r = await montarAudio({
+      ffmpeg,
+      trechos,
+      arquivos,
+      pasta: TMP,
+      base: p.video_id,
+      cortarPausas: cfg.cortarPausas !== false, // ligado se o config.json não disser nada
+      meta: { titulo: p.tema || p.titulo || "Pregação", artista: p.pregador || "AD Belém – Parque Artur Alvim", ano: p.culto_em ? new Date(p.culto_em).getFullYear() : new Date().getFullYear() },
+    });
+    if (r.pausas) log(`  → ${r.pausas} pausas longas encurtadas (${Math.round(r.tirado)} s a menos).`);
+    if (r.emendas.length) log(`  → ${trechos.length} trechos juntados; emenda(s) em ${r.emendas.map((e) => `${Math.floor(e / 60)}:${String(e % 60).padStart(2, "0")}`).join(", ")} do áudio.`);
+    const mb = fs.statSync(r.arquivo).size / 1e6;
+    if (mb > 49.5) throw new Error(`O MP3 ficou grande demais (${mb.toFixed(1)} MB).`);
+    return { arquivo: r.arquivo, mb, emendas: r.emendas };
+  } finally {
+    for (const f of arquivos.values()) fs.rmSync(f, { force: true });
+  }
+}
+
+async function enviarEPublicar(cfg, p, arquivo, emendas = []) {
   const nome = await rpc("pregacao_vale", { p_key: cfg.chave, p_video: p.video_id });
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/images/${nome}`, {
     method: "POST",
@@ -409,7 +356,8 @@ async function enviarEPublicar(cfg, p, arquivo) {
   });
   if (!res.ok) throw new Error(`O Storage recusou o MP3 (${res.status}): ${(await res.text()).slice(0, 200)}`);
   const url = `${SUPABASE_URL}/storage/v1/object/public/images/${nome}`;
-  await rpc("pregacao_publicar", { p_key: cfg.chave, p_video: p.video_id, p_arquivo: nome, p_audio_url: url });
+  // p_emendas: segundo de cada emenda no MP3 (migração 20261221130000), para o e-mail e o painel
+  await rpc("pregacao_publicar", { p_key: cfg.chave, p_video: p.video_id, p_arquivo: nome, p_audio_url: url, ...(emendas.length && { p_emendas: emendas }) });
   return url;
 }
 
@@ -520,29 +468,27 @@ async function rodada() {
 
   // fila: o que o Gemini acabou de achar + o que a equipe mandou gerar no painel
   const fila = SIMULAR ? estado.trabalho || [] : (await rpc("pregacao_estado", { p_key: cfg.chave })).trabalho || [];
-  // Pregação que junta partes (ou que está inteira noutra parte): o áudio dela vem na
-  // próxima atualização do programa (Fase 2, etapa 5). Até lá fica na fila, sem contar
-  // como falha.
-  const precisaJuntar = (p) => Array.isArray(p.trechos) && p.trechos.length > 0 && (p.trechos.length > 1 || p.trechos[0].video !== p.video_id);
+  // trechos em texto, para o registro: "1234s até o fim" ou "parte AAA 4200s até o fim + parte BBB 20s até 1800s"
+  const ondeTrechos = (p) => {
+    const t = trechosDe(p);
+    return t.length === 1 && t[0].video === p.video_id ? `${t[0].inicio}s até ${t[0].fim ?? "o fim"}` : t.map((x) => `${x.video} ${x.inicio}s até ${x.fim ?? "o fim"}`).join(" + ");
+  };
   for (const p of fila) {
-    if (precisaJuntar(p)) {
-      log(`Esperando: "${p.titulo}" (${p.video_id}) junta partes do culto; o áudio dela sai com a próxima atualização do programa.`);
-      continue;
-    }
     if (!SIMULAR && Date.now() - INICIO > ORCAMENTO_MS) {
       log(`Rodada passou de ${ORCAMENTO_MS / 60e3} min: "${p.titulo}" fica para a próxima.`);
       break;
     }
     if (SIMULAR) {
-      log(`[simulação] Geraria o áudio de "${p.titulo}" (${p.video_id}), ${p.inicio}s até ${p.fim ?? "o fim"}.`);
+      log(`[simulação] Geraria o áudio de "${p.titulo}" (${p.video_id}), ${ondeTrechos(p)}.`);
       continue;
     }
-    log(`Gerando o áudio: "${p.titulo}" (${p.video_id}), ${p.inicio}s até ${p.fim ?? "o fim"}…`);
+    log(`Gerando o áudio: "${p.titulo}" (${p.video_id}), ${ondeTrechos(p)}…`);
     const t0 = Date.now();
     mexidos.add(p.video_id);
+    for (const t of trechosDe(p)) mexidos.add(t.video);
     try {
-      const { arquivo, mb } = await gerarAudio(cfg, ffmpeg, p);
-      const url = await enviarEPublicar(cfg, p, arquivo);
+      const { arquivo, mb, emendas } = await gerarAudio(cfg, ffmpeg, p);
+      const url = await enviarEPublicar(cfg, p, arquivo, emendas);
       fs.rmSync(arquivo, { force: true });
       // Episódio novo fica em rascunho até a equipe conferir e publicar (migração 20261209120000).
       log(`  → áudio no podcast, em rascunho até a equipe publicar (${mb.toFixed(1)} MB, ${Math.round((Date.now() - t0) / 1000)} s): ${url}`);
@@ -621,6 +567,14 @@ function simularExemplo() {
     const g = grupos.find((x) => x.includes(l.video));
     return { video: l.video, inicio_em: new Date(l.inicioMs).toISOString(), duracao: (l.fimMs - l.inicioMs) / 1000, culto: g ? "c" : null, parte: g ? g.indexOf(l.video) + 1 : null };
   }));
+  // áudio: a pregação começou no fim da Parte 2 e terminou na Parte 3 (exemplo)
+  const trechos = [
+    { video: "ExemploPt2b", inicio: 31 * 60, fim: null },
+    { video: "ExemploPt3c", inicio: 15, fim: 38 * 60 },
+  ];
+  const { emendas, total } = filtroJuntar([35 * 60 - 31 * 60, 38 * 60 - 15]);
+  const mmss = (s) => ((s = Math.round(s)), `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`);
+  log(`[exemplo] Áudio: ${trechos.map((t) => `${t.video} de ${mmss(t.inicio)} até ${t.fim == null ? "o fim" : mmss(t.fim)}`).join(" + ")} → ${mmss(total)} com 1 s de crossfade; emenda em ${mmss(emendas[0])} do áudio (antes de encurtar as pausas).`);
   for (const quando of ["2026-12-20T21:30", "2026-12-20T22:54"]) {
     for (const c of cultos) {
       const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes` : c.partes[0];
