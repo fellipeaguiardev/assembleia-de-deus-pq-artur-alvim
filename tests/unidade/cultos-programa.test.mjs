@@ -91,7 +91,7 @@ test("rodar.mjs --simular --exemplo: mostra o plano do culto em 3 partes sem int
     });
     assert.match(saida, /Culto em 3 partes: ExemploPt1a \+ ExemploPt2b \+ ExemploPt3c/);
     assert.match(saida, /Às 21:30: culto em 3 partes → espera \(fecha às 22:54\)/);
-    assert.match(saida, /Às 22:54: culto em 3 partes → mandaria ao Gemini/);
+    assert.match(saida, /Às 22:54: culto em 3 partes → mandaria ao Gemini as partes juntas/);
     assert.match(saida, /Às 21:30: ExemploCeia → mandaria ao Gemini/);
     assert.deepEqual(fs.readdirSync(casa), [], "não cria a pasta do programa (nem trava, nem registro)");
   } finally {

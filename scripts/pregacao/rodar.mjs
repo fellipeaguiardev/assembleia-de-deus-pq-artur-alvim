@@ -476,8 +476,9 @@ async function rodada() {
   const noAr = recentes.some((e) => e.live_status === "is_live" || e.live_status === "post_live");
   const ids = new Set(recentes.map((e) => e.id));
 
-  // 1) cultos novos → Gemini. Por enquanto cada parte é analisada sozinha (a pregação
-  //    em trechos de várias partes vem na etapa 4); o que muda é esperar o culto fechar.
+  // 1) cultos novos → Gemini, depois que o culto fecha. Culto em partes, todas novas:
+  //    uma análise só com todas as partes (a pregação volta em trechos e fica na linha
+  //    da Parte 1). Parte nova de um culto já analisado: sozinha, como antes.
   fora: for (const c of cultosParaAnalisar(estadoAgora, recentes, lidos, grupos)) {
     if (!c.partes.some((v) => ids.has(v))) continue; // só as lives recentes do canal
     const novos = c.partes.filter((v) => !conhecidos.has(v));
@@ -488,19 +489,25 @@ async function rodada() {
       log(`Esperando: ${nome}${noAr ? " (há live no ar ou em processamento no canal)" : ` (o culto fecha ${ESPERA_FECHAR_MS / 3600e3} h depois do fim da última parte)`}.`);
       continue;
     }
-    for (const id of novos) {
+    const unidades = c.partes.length > 1 && novos.length === c.partes.length ? [c.partes] : novos.map((id) => [id]);
+    for (const partes of unidades) {
       if (analises >= ANALISES_POR_RODADA) break fora;
-      const d = lidos.get(id) || (await detalhes(cfg, id));
-      if (d.liveStatus !== "was_live" || !d.inicioMs) continue;
+      const id = partes[0];
+      const dets = [];
+      for (const v of partes) dets.push(lidos.get(v) || (await detalhes(cfg, v)));
+      if (dets.some((d) => d.liveStatus !== "was_live" || !d.inicioMs)) continue;
+      const d = dets[0];
       analises++;
+      const varias = partes.length > 1 ? ` + ${partes.length - 1} parte(s): ${partes.slice(1).join(", ")}` : "";
       if (SIMULAR) {
-        log(`[simulação] Mandaria o Gemini achar a pregação de "${d.titulo}" (${id})${c.partes.length > 1 ? `, parte ${c.partes.indexOf(id) + 1} de ${c.partes.length}` : ""}.`);
+        log(`[simulação] Mandaria o Gemini achar a pregação de "${d.titulo}" (${id}${varias})${partes.length > 1 ? ", numa análise só" : ""}.`);
         continue;
       }
-      log(`Live nova: "${d.titulo}" (${id}). O Gemini está procurando a pregação…`);
+      log(`${partes.length > 1 ? "Culto novo em partes" : "Live nova"}: "${d.titulo}" (${id}${varias}). O Gemini está procurando a pregação…`);
       try {
-        const r = await site(cfg, { acao: "analisar", video: id, titulo: d.titulo, culto_em: new Date(d.inicioMs).toISOString() });
-        log(`  → ${r.status}: ${r.inicio ?? "?"}s até ${r.fim ?? "?"}s, confiança ${r.confianca}, pregador "${r.pregador || "?"}", tema "${r.tema || "?"}"`);
+        const r = await site(cfg, { acao: "analisar", video: id, ...(partes.length > 1 && { videos: partes }), titulo: d.titulo, culto_em: new Date(d.inicioMs).toISOString() });
+        const onde = r.trechos?.length > 1 || (r.trechos?.length && r.trechos[0].video !== id) ? r.trechos.map((t) => `parte ${partes.indexOf(t.video) + 1} ${t.inicio}s até ${t.fim ?? "o fim"}`).join(" + ") : `${r.inicio ?? "?"}s até ${r.fim ?? "?"}s`;
+        log(`  → ${r.status}: ${onde}, confiança ${r.confianca}, pregador "${r.pregador || "?"}", tema "${r.tema || "?"}"${r.avisos?.length ? ` (${r.avisos.join(" ")})` : ""}`);
         resumo.push(`${id}: ${r.status}`);
         if (r.status === "conferir" && !(await avisar(cfg, id))) resumo.push(`${id}: aviso por e-mail falhou`);
       } catch (e) {
@@ -513,7 +520,15 @@ async function rodada() {
 
   // fila: o que o Gemini acabou de achar + o que a equipe mandou gerar no painel
   const fila = SIMULAR ? estado.trabalho || [] : (await rpc("pregacao_estado", { p_key: cfg.chave })).trabalho || [];
+  // Pregação que junta partes (ou que está inteira noutra parte): o áudio dela vem na
+  // próxima atualização do programa (Fase 2, etapa 5). Até lá fica na fila, sem contar
+  // como falha.
+  const precisaJuntar = (p) => Array.isArray(p.trechos) && p.trechos.length > 0 && (p.trechos.length > 1 || p.trechos[0].video !== p.video_id);
   for (const p of fila) {
+    if (precisaJuntar(p)) {
+      log(`Esperando: "${p.titulo}" (${p.video_id}) junta partes do culto; o áudio dela sai com a próxima atualização do programa.`);
+      continue;
+    }
     if (!SIMULAR && Date.now() - INICIO > ORCAMENTO_MS) {
       log(`Rodada passou de ${ORCAMENTO_MS / 60e3} min: "${p.titulo}" fica para a próxima.`);
       break;
@@ -609,7 +624,7 @@ function simularExemplo() {
   for (const quando of ["2026-12-20T21:30", "2026-12-20T22:54"]) {
     for (const c of cultos) {
       const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes` : c.partes[0];
-      log(`[exemplo] Às ${quando.slice(11)}: ${nome} → ${cultoFechou(c, sp(quando)) ? "mandaria ao Gemini" : `espera (fecha às ${hora(c.fimMs + ESPERA_FECHAR_MS)})`}`);
+      log(`[exemplo] Às ${quando.slice(11)}: ${nome} → ${cultoFechou(c, sp(quando)) ? (c.partes.length > 1 ? "mandaria ao Gemini as partes juntas" : "mandaria ao Gemini") : `espera (fecha às ${hora(c.fimMs + ESPERA_FECHAR_MS)})`}`);
     }
   }
 }
