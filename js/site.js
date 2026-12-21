@@ -117,6 +117,7 @@ window.addEventListener("hashchange", () => migrateLegacyHash() && onRouteChange
 
 function onRouteChange() {
   if (appUpdateOnNavigate()) return; // versão nova: carrega a página já atualizada
+  if (typeof vlibrasForaDoPainel === "function" && vlibrasForaDoPainel()) return; // AUD-09
   listenRouteChanged();
   migrateRenamedRoute(); // ex.: um link antigo para /ministerios gravado em algum aviso
   const route = currentRoute();

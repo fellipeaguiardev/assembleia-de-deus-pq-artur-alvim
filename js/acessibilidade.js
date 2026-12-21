@@ -23,6 +23,13 @@
    painel se fecha antes de abrir o intérprete, e desligar a opção fecha a
    janela (data-active="false") antes de esconder. Os endereços dele estão
    liberados no Content-Security-Policy do vercel.json.
+
+   Segurança (AUD-09): o VLibras é um script de terceiro que roda com os mesmos
+   poderes do site. Por isso ele NUNCA roda no painel (/admin) nem num navegador
+   em que a sessão do painel está guardada (quem está conectado ao painel fica
+   sem o tradutor até sair). Se a pessoa vai para o /admin com ele carregado, a
+   página recarrega sem ele; se alguém entra no painel em outra aba, as abas com
+   o VLibras recarregam sem ele.
    ============================================================ */
 const A11Y_KEY = "acessibilidade";
 const A11Y_TEXTO = [1, 1.15, 1.3, 1.5];
@@ -175,8 +182,43 @@ function openA11yPanel() {
 
 /* ---------- VLibras ---------- */
 let vlibrasPedido = false;
+// Chave em que o supabase-js guarda a sessão do painel (sb-<projeto>-auth-token).
+const SESSAO_PAINEL = (() => {
+  try {
+    return `sb-${new URL(window.APP_CONFIG.SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
+  } catch {
+    return "";
+  }
+})();
+const rotaDoPainel = () => (location.pathname || "").replace(/^\/+/, "").split("/")[0] === "admin";
+
+function vlibrasBloqueado() {
+  if (rotaDoPainel()) return true;
+  try {
+    return !!SESSAO_PAINEL && !!localStorage.getItem(SESSAO_PAINEL);
+  } catch {
+    return false;
+  }
+}
+
+// Chamado pelo roteador (js/site.js) a cada troca de página: indo para o painel com o
+// VLibras já carregado, recarrega a página inteira (o script de terceiro sai da memória).
+function vlibrasForaDoPainel() {
+  if (!vlibrasPedido || !rotaDoPainel()) return false;
+  location.reload();
+  return true;
+}
+
+// Alguém entrou no painel em outra aba: esta (com o VLibras) recarrega sem ele.
+window.addEventListener("storage", (e) => {
+  if (vlibrasPedido && SESSAO_PAINEL && e.key === SESSAO_PAINEL && e.newValue) location.reload();
+});
 
 function vlibrasLigar({ abrir = false } = {}) {
+  if (vlibrasBloqueado()) {
+    if (abrir) showToast("Por segurança, o tradutor de Libras fica desligado no painel e enquanto você estiver conectado a ele. Saia do painel para usar.");
+    return;
+  }
   const abrirQuandoPronto = (tentativas = 40) => {
     const w = window.VLibrasWidget;
     if (w?.open) {
@@ -241,7 +283,7 @@ window.addEventListener(
 );
 
 // Quem já ligou o VLibras: carrega de novo a cada visita, sem abrir a janela.
-if (a11yPrefs().libras) {
+if (a11yPrefs().libras && !vlibrasBloqueado()) {
   const carregar = () => vlibrasLigar();
   if ("requestIdleCallback" in window) requestIdleCallback(carregar, { timeout: 4000 });
   else setTimeout(carregar, 1500);
