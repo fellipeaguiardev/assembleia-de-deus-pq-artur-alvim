@@ -2,7 +2,8 @@
 //  - 20261221120000_culto_em_partes.sql: juntar/separar/ordem do painel e os
 //    grupos automáticos do programa da pregação (pregacao_lives);
 //  - 20261221130000_pregacao_trechos.sql: pregação em trechos, emendas e a
-//    descrição do episódio.
+//    descrição do episódio;
+//  - 20261221160000_videos_ordem_parte_oculta.sql: setas de ordem com parte oculta.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -51,6 +52,27 @@ test("ordem: troca a Parte 1 com a Parte 2 num update só; lista errada é recus
   assert.deepEqual((await partes([a, b])).map((x) => x.id), [b, a]);
   await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [a]]), /VIDEOS_ORDEM/);
   await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [a, a]]), /VIDEOS_ORDEM/);
+});
+
+test("ordem com uma parte oculta (N-03): o painel manda só as visíveis; a oculta vai para o fim", async () => {
+  await admin(true);
+  const [a, b, c] = [await video(id11("A")), await video(id11("B")), await video(id11("C"))];
+  const culto = (await db.query("select public.videos_juntar($1, $2) c", [b, a])).rows[0].c;
+  await db.query("select public.videos_juntar($1, $2)", [c, b]);
+  await db.query("update public.videos set hidden = true where id = $1", [b]); // "Ocultar do site" na Parte 2
+  // o painel só vê a e c: c passa para a Parte 1
+  await db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [c, a]]);
+  assert.deepEqual((await partes([a, b, c])).map((x) => [x.id, x.parte]), [[c, 1], [a, 2], [b, 3]]);
+  // a lista completa (com a oculta) continua valendo
+  await db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [a, b, c]]);
+  assert.deepEqual((await partes([a, b, c])).map((x) => x.id), [a, b, c]);
+  // faltou uma visível, live de outro culto ou lista vazia: recusado
+  const [x, y] = [await video(id11("D")), await video(id11("E"))];
+  await db.query("select public.videos_juntar($1, $2)", [y, x]);
+  await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [c]]), /VIDEOS_ORDEM/);
+  await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, [c, a, x]]), /VIDEOS_ORDEM/);
+  await assert.rejects(db.query("select public.videos_ordem($1, $2::uuid[])", [culto, []]), /VIDEOS_ORDEM/);
+  assert.deepEqual((await partes([a, b, c])).map((x) => x.id), [a, b, c], "recusado não muda nada");
 });
 
 test("separar: as outras partes são renumeradas; culto que fica com uma live deixa de ser culto", async () => {
