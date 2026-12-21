@@ -24,8 +24,9 @@ const defaultData = {
     introTagline: "Você é bem-vindo aqui", // frase que surge letra por letra na abertura
   },
   church: {
-    name: "ADBelém - Pq. Artur Alvim",
-    address: "Rua Maria Eugenia Célso, 65 — Parque Artur Alvim, São Paulo/SP",
+    // Iguais ao banco: aparecem quando o banco e a cópia guardada falham (AUD-105).
+    name: "AD Belém - Pq. Artur Alvim",
+    address: "R. Maria Eugênia Celso, 85 - Parque Artur Alvim, São Paulo - SP, 03568-050",
     phone: "", // preenchido no painel (Igreja & redes)
     whatsapp: "",
     instagramUrl: "https://instagram.com/adparquealvim",
@@ -70,12 +71,12 @@ const defaultData = {
       id: uid(),
       day: "Domingo",
       items: [
-        { time: "09:00", name: "Escola Bíblica Dominical", monthly: { week: 3, name: "Ceia do Senhor", moveTo: { day: "Terça-Feira", time: "19:30" } } },
+        { time: "09:00", name: "Escola Bíblica Dominical", monthly: { week: 3, name: "Ceia do Senhor", moveTo: { day: "Terça-feira", time: "19:30" } } },
         { time: "18:00", name: "Culto da Família" },
       ],
     },
-    { id: uid(), day: "Terça-Feira", items: [{ time: "19:30", name: "Culto de Ensino" }] },
-    { id: uid(), day: "Quinta-Feira", items: [{ time: "19:30", name: "Culto Público" }] },
+    { id: uid(), day: "Terça-feira", items: [{ time: "19:30", name: "Culto de Ensino" }] },
+    { id: uid(), day: "Quinta-feira", items: [{ time: "19:30", name: "Culto Público" }] },
   ],
   events: [],
   videos: [],
