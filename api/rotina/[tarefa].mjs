@@ -78,6 +78,15 @@ async function videoDeFora(video) {
   }
 }
 
+// Culto em várias partes (Fase 2): corpo.videos = [parte 1, parte 2, …]; a 1ª é
+// sempre corpo.video (a pregação fica na linha da Parte 1). null = lista inválida.
+function partesDoCorpo(corpo, video) {
+  if (corpo?.videos == null) return [video];
+  const ids = Array.isArray(corpo.videos) ? corpo.videos.map((x) => String(x || "")) : [];
+  if (!ids.length || ids.length > 9 || ids[0] !== video || new Set(ids).size !== ids.length || !ids.every((x) => /^[\w-]{11}$/.test(x))) return null;
+  return ids;
+}
+
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 const tarefaDe = (request) => (new URL(request.url).pathname.match(/\/api\/rotina\/([a-z]+)\/?$/) || [])[1] || "";
 
@@ -185,13 +194,16 @@ async function pregacaoDoPrograma(request, chave) {
   if (!/^[\w-]{11}$/.test(video)) return json(400, { error: "Vídeo inválido." });
   try {
     if (corpo.acao === "analisar") {
-      if (await videoDeFora(video)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
+      const partes = partesDoCorpo(corpo, video);
+      if (!partes) return json(400, { error: "Partes do culto inválidas." });
+      for (const id of partes) if (await videoDeFora(id)) return json(403, { error: "Esse vídeo não é do canal da igreja." });
       if (!(await frear("analisar"))) return json(429, { error: "O programa chegou ao limite de análises de hoje (10). Tenta de novo amanhã." });
-      const r = await acharPregacao({ videoId: video, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
+      const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };
       const status = await rpc("pregacao_salvar", { p_key: chave, p_video: video, p_dados: dados });
-      console.log(`pregacao (programa): ${video} → ${status} (${r.inicio}–${r.fim}, ${r.confianca})`);
+      const onde = r.trechos?.length ? r.trechos.map((t) => `${t.video} ${t.inicio}–${t.fim ?? "fim"}`).join(" + ") : `${r.inicio}–${r.fim}`;
+      console.log(`pregacao (programa): ${video}${partes.length > 1 ? ` (${partes.length} partes)` : ""} → ${status} (${onde}, ${r.confianca})`);
       return json(200, { ...r, status });
     }
     if (corpo.acao === "avisar") {
@@ -252,7 +264,10 @@ export async function POST(request) {
   if (tarefa === "pregacao") {
     const corpo = await request.json().catch(() => ({}));
     try {
-      const r = await acharPregacao({ videoId: String(corpo?.video || ""), chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
+      const video = String(corpo?.video || "");
+      const partes = partesDoCorpo(corpo, video);
+      if (!partes) return json(400, { error: "Partes do culto inválidas." });
+      const r = await acharPregacao({ videoId: video, videos: partes, chave: process.env.GEMINI_API_KEY, modelos: [process.env.GEMINI_MODEL] });
       return json(200, r);
     } catch (e) {
       if (e instanceof ErroPregacao) return json(e.status, { error: e.message });
