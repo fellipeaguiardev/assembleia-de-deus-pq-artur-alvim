@@ -1093,8 +1093,7 @@ body.has-listen main {
   padding-bottom: 80px;
 }
 @media (max-width: 520px) {
-  .listen-icon,
-  .listen-gear-label {
+  .listen-icon {
     display: none;
   }
   .listen-inner {

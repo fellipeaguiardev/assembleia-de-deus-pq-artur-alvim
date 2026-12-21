@@ -19,7 +19,6 @@ import { SITE_URL } from "./site.mjs";
 import "../../js/compartilhado.js";
 
 export const SEDE_HOST = "https://ad.org.br";
-export const SEDE_NOME = "AD Belém – Sede";
 export const DIAS_RECENTES = 30;
 const UA = `AD-Belem-Pq-Artur-Alvim-Noticias/1.0 (+${SITE_URL})`;
 

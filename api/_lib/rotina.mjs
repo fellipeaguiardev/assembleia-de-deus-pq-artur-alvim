@@ -68,7 +68,6 @@ export async function registrarRotina(tarefa, ok, detalhe = "", chave = process.
 const dia = (iso) => new Date(String(iso).slice(0, 10) + "T12:00:00Z");
 export const dataCurta = (iso) => (iso ? dia(iso).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" }).replace(".", "") : "");
 const diaMes = (iso) => (iso ? dia(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" }) : "");
-const porExtenso = (iso) => dia(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const diaDaSemanaSP = (agora) => new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora) + "T12:00:00Z").getUTCDay();
 const diaMesSP = (iso) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }); // culto às 21h30 já é o dia seguinte em UTC
 const quando = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });

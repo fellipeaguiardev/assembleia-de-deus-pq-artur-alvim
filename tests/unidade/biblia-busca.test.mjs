@@ -32,7 +32,6 @@ const caminho = (t) => B.bibleRefPath(B.parseBibleRef(t));
 
 test("AUD-98: lista com vírgula, o formato que o link de seleção gera", () => {
   assert.equal(caminho("João 3:16-18,20"), "/biblia/joao/3/16-18,20");
-  assert.equal(B.bibleRefLabel(B.parseBibleRef("João 3:16-18,20")), "João 3:16-18,20");
   assert.equal(caminho("Rm 8.28, 29"), "/biblia/romanos/8/28-29");
 });
 

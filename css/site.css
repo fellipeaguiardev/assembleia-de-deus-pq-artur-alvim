@@ -70,13 +70,6 @@
     content: none;
   }
 }
-.brand .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--c-accent);
-  flex: 0 0 auto;
-}
 .brand-light {
   color: #fff;
 }

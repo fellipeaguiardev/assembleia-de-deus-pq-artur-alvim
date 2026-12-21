@@ -200,12 +200,6 @@ function parseBibleRef(text) {
   return { ...r, from, to };
 }
 
-function bibleRefLabel(ref) {
-  if (!ref) return "";
-  const v = ref.verses || (ref.from ? `${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "");
-  return `${ref.book.name} ${ref.chapter}${v ? ":" + v : ""}`;
-}
-
 function bibleRefPath(ref) {
   if (!ref) return "/biblia";
   const v = ref.verses || (ref.from ? `${ref.from}${ref.to && ref.to !== ref.from ? "-" + ref.to : ""}` : "");
