@@ -4,8 +4,14 @@
 // O Agendador de Tarefas do Windows roda este arquivo de hora em hora
 // (instalação: scripts/pregacao/instalar.ps1). A cada rodada:
 //
-//   1. Vê as últimas lives do canal (yt-dlp). Live nova, que terminou há mais de
-//      1 hora e começou nos últimos "dias" dias (padrão 8: com o computador
+//   0. Culto em várias partes (a live caiu e a mídia abriu outra; Fase 2): grava
+//      no banco o horário de cada live e junta as partes pela regra de
+//      scripts/pregacao/cultos.mjs (a live que começou até N min depois do fim
+//      da anterior, no mesmo dia; N no painel → Igreja & redes, padrão 60),
+//      por pregacao_lives. O que a equipe juntou/separou no painel não muda.
+//   1. Vê as últimas lives do canal (yt-dlp). Culto novo (todas as partes), que
+//      terminou há mais de 2 horas, sem live no ar ou em processamento no canal,
+//      e começou nos últimos "dias" dias (padrão 8: com o computador
 //      desligado uns dias, nada se perde; AUD-26) → pede ao site
 //      (POST /api/rotina/pregacao, acao "analisar") para o Gemini achar a
 //      pregação. O site grava em public.pregacoes:
@@ -38,13 +44,19 @@
 //
 // Uso à mão:
 //   node scripts/pregacao/rodar.mjs            → uma rodada normal
-//   node scripts/pregacao/rodar.mjs --simular  → só mostra o que faria (não chama o Gemini nem publica)
+//   node scripts/pregacao/rodar.mjs --simular  → só mostra o que faria (não chama o Gemini, não publica, não grava)
+//   node scripts/pregacao/rodar.mjs --simular --exemplo → o plano para um culto em 3 partes,
+//                                                 com lives de exemplo (sem internet e sem a chave)
+//   node scripts/pregacao/rodar.mjs --agrupar-antigos   → uma vez: lê o horário dos vídeos que já
+//                                                 estão no site e junta os cultos em partes
+//                                                 (com --simular, só mostra)
 // ============================================================
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "../../api/_lib/fonte.mjs";
+import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, ESPERA_FECHAR_MS } from "./cultos.mjs";
 
 const PASTA = path.join(os.homedir(), ".pregacao-podcast");
 const TMP = path.join(PASTA, "tmp");
@@ -57,7 +69,9 @@ const FFMPEG_MS = 20 * 60e3; // cada passo do ffmpeg (1 h de culto leva ~1 min)
 const AVISO_DIAS = 7; // e-mail que não sai: tenta de novo por até 7 dias
 const INICIO = Date.now();
 const SIMULAR = process.argv.includes("--simular");
-const ESPERA_DEPOIS_DA_LIVE_MS = 60 * 60e3; // 1 hora depois do fim da live
+const EXEMPLO = SIMULAR && process.argv.includes("--exemplo"); // sem internet, sem chave, sem trava, sem registro
+const ANTIGOS = process.argv.includes("--agrupar-antigos");
+const DETALHES_POR_RODADA = 10; // horário de live nova (yt-dlp, ~5 s cada)
 const ANALISES_POR_RODADA = 2; // poupa a cota grátis do Gemini
 const LIMITE_MB = 45; // o Storage aceita até 50 MB por arquivo
 // Pausas longas: silêncio abaixo de -40 dB por mais de 1,5 s fica com 1 s (acharPausas).
@@ -67,10 +81,11 @@ const PAUSA_MAX = 1.5;
 const PAUSA_FICA = 1;
 
 /* ---------- Registro ---------- */
-fs.mkdirSync(TMP, { recursive: true });
+if (!EXEMPLO) fs.mkdirSync(TMP, { recursive: true });
 function log(...partes) {
   const linha = `[${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}] ${partes.join(" ")}`;
   console.log(linha);
+  if (EXEMPLO) return;
   try {
     if (fs.existsSync(LOG) && fs.statSync(LOG).size > 1e6) fs.writeFileSync(LOG, fs.readFileSync(LOG, "utf8").slice(-300000));
     fs.appendFileSync(LOG, linha + "\n");
@@ -179,20 +194,33 @@ async function reenviarAvisos(cfg) {
   return out;
 }
 
-async function canalDoSite() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?id=eq.main&select=canal:data->church->>liveChannelId`, {
+// Canal do YouTube e minutos para juntar lives (painel → Igreja & redes).
+async function configDoSite() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?id=eq.main&select=canal:data->church->>liveChannelId,janela:data->church->>liveJuntarMin`, {
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
     signal: AbortSignal.timeout(15000),
   });
-  const canal = res.ok ? (await res.json())[0]?.canal : "";
-  if (!/^UC[\w-]{22}$/.test(canal || "")) throw new Error("O ID do canal do YouTube não está configurado no painel (Igreja & redes).");
-  return canal;
+  const linha = res.ok ? (await res.json())[0] || {} : {};
+  if (!/^UC[\w-]{22}$/.test(linha.canal || "")) throw new Error("O ID do canal do YouTube não está configurado no painel (Igreja & redes).");
+  return { canal: linha.canal, janela: janelaMin(linha.janela) };
+}
+
+// Leitura pública da tabela videos (só leitura, chave pública).
+async function videosDoSite(filtro) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/videos?${filtro}`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!res.ok) throw new Error(`Não deu para ler os vídeos do site (${res.status}).`);
+  return res.json();
 }
 
 /* ---------- Passo 1: lives novas ---------- */
+// As 8 lives mais recentes do canal, com a situação de cada uma (was_live, is_live,
+// post_live = o YouTube ainda processa a gravação, is_upcoming = agendada).
 async function lerLives(cfg, canal) {
   const out = await ytdlp(cfg, ["-J", "--flat-playlist", "--playlist-end", "8", `https://www.youtube.com/channel/${canal}/streams`], { timeoutMs: 3 * 60e3 });
-  return (JSON.parse(out).entries || []).filter((e) => e.live_status === "was_live" && /^[\w-]{11}$/.test(e.id || ""));
+  return (JSON.parse(out).entries || []).filter((e) => /^[\w-]{11}$/.test(e.id || "")).map((e) => ({ id: e.id, live_status: e.live_status }));
 }
 
 async function detalhes(cfg, id) {
@@ -200,6 +228,73 @@ async function detalhes(cfg, id) {
   const j = JSON.parse(out);
   const inicioMs = (j.release_timestamp || j.timestamp || 0) * 1000;
   return { titulo: j.title || "", liveStatus: j.live_status, inicioMs, fimMs: inicioMs + (j.duration || 0) * 1000, duracao: j.duration || 0 };
+}
+
+/* ---------- Passo 0: horário das lives e cultos em partes ----------
+   Grava no banco o horário (início e duração) das lives que ainda não têm e
+   os grupos da regra (cultos.mjs). O banco não mexe no que a equipe juntou ou
+   separou no painel nem em live que ainda não foi importada do YouTube (a
+   próxima rodada tenta de novo). Devolve os detalhes lidos nesta rodada. */
+async function horariosECultos(cfg, estado, recentes, janela) {
+  const doBanco = new Map((estado.lives || []).map((l) => [l.video, l]));
+  const lidos = new Map();
+  const novas = [];
+  for (const e of recentes.filter((x) => x.live_status === "was_live")) {
+    const b = doBanco.get(e.id);
+    if (b?.inicio_em && Number.isFinite(b.duracao)) continue;
+    if (lidos.size >= DETALHES_POR_RODADA) break;
+    const d = await detalhes(cfg, e.id).catch((err) => (log(`Não deu para ler o horário de ${e.id}: ${err.message.slice(0, 120)}`), null));
+    if (!d || d.liveStatus !== "was_live" || !d.inicioMs) continue;
+    lidos.set(e.id, d);
+    novas.push({ video: e.id, inicio_em: new Date(d.inicioMs).toISOString(), duracao: Math.round(d.duracao) });
+  }
+  const comHorario = [
+    ...[...doBanco.values()].filter((l) => l.inicio_em && Number.isFinite(l.duracao) && !lidos.has(l.video)).map((l) => ({ video: l.video, inicioMs: Date.parse(l.inicio_em), fimMs: Date.parse(l.inicio_em) + l.duracao * 1000 })),
+    ...[...lidos].map(([video, d]) => ({ video, inicioMs: d.inicioMs, fimMs: d.fimMs })),
+  ];
+  const ids = new Set(recentes.map((e) => e.id));
+  // só o que é novo: grupo que o banco já tem igual (mesmo culto, todas as partes) fica de fora
+  const jaJunto = (g) => {
+    const c = doBanco.get(g[0])?.culto;
+    return !!c && g.every((v) => doBanco.get(v)?.culto === c) && [...doBanco.values()].filter((l) => l.culto === c).length === g.length;
+  };
+  const grupos = agruparLives(comHorario, janela).filter((g) => g.some((v) => ids.has(v)) && !jaJunto(g));
+  for (const g of grupos) log(`${SIMULAR ? "[simulação] " : ""}Culto em ${g.length} partes: ${g.join(" + ")}`);
+  if (SIMULAR || (!novas.length && !grupos.length)) return { lidos, novas, grupos };
+  try {
+    const r = await rpc("pregacao_lives", { p_key: cfg.chave, p_lives: novas, p_grupos: grupos });
+    if (r?.gravadas || r?.agrupados) log(`Banco: ${r.gravadas} horário(s) gravado(s), ${r.agrupados} culto(s) juntado(s).`);
+  } catch (e) {
+    if (!e.missing) throw e;
+    log("Culto em partes: falta rodar supabase/migrations/20261221120000_culto_em_partes.sql no Supabase.");
+  }
+  return { lidos, novas, grupos };
+}
+
+// Cultos para analisar: o que o banco diz (com o horário lido agora onde faltar) +
+// as lives do canal que ainda não chegaram à tabela videos (cada uma sozinha).
+function cultosParaAnalisar(estado, recentes, lidos, grupos) {
+  const lives = (estado.lives || []).map((l) => {
+    const d = lidos.get(l.video);
+    return d && !l.inicio_em ? { ...l, inicio_em: new Date(d.inicioMs).toISOString(), duracao: Math.round(d.duracao) } : l;
+  });
+  // simulação: o banco não gravou os grupos, então aplica aqui
+  if (SIMULAR) {
+    for (const g of grupos) {
+      const culto = "sim-" + g[0];
+      g.forEach((v, n) => {
+        const l = lives.find((x) => x.video === v);
+        if (l && !l.culto) Object.assign(l, { culto, parte: n + 1 });
+      });
+    }
+  }
+  const cultos = cultosDoBanco(lives);
+  const noBanco = new Set(cultos.flatMap((c) => c.partes));
+  for (const e of recentes.filter((x) => x.live_status === "was_live" && !noBanco.has(x.id))) {
+    const d = lidos.get(e.id);
+    cultos.push({ partes: [e.id], inicioMs: d?.inicioMs ?? NaN, fimMs: d?.fimMs ?? NaN });
+  }
+  return cultos.sort((a, b) => (a.inicioMs || 0) - (b.inicioMs || 0));
 }
 
 /* ---------- Pausas longas ----------
@@ -368,37 +463,51 @@ async function rodada() {
     throw new Error(e.missing ? "Falta rodar supabase/migrations/20261123120000_pregacao_audio.sql no Supabase." : e.message);
   });
   const conhecidos = new Set(estado.conhecidos || []);
-  const canal = await canalDoSite();
-  const lives = await lerLives(cfg, canal);
+  const { canal, janela } = await configDoSite();
+  const recentes = await lerLives(cfg, canal);
   const resumo = SIMULAR ? [] : await reenviarAvisos(cfg);
   const mexidos = new Set(); // vídeos desta rodada: só os arquivos deles saem do tmp no fim
   let analises = 0;
 
-  for (const l of lives) {
-    if (conhecidos.has(l.id)) continue;
-    if (analises >= ANALISES_POR_RODADA) break;
-    const d = await detalhes(cfg, l.id);
-    if (d.liveStatus !== "was_live" || !d.inicioMs) continue;
-    if (Date.now() - d.inicioMs > cfg.dias * 864e5) continue; // antiga: o programa só cuida das lives recentes
-    if (Date.now() < d.fimMs + ESPERA_DEPOIS_DA_LIVE_MS) {
-      log(`Esperando: "${d.titulo}" terminou há menos de 1 hora.`);
+  // 0) horário das lives e cultos em partes
+  const { lidos, grupos } = await horariosECultos(cfg, estado, recentes, janela);
+  const estadoAgora = SIMULAR || !grupos.length ? estado : await rpc("pregacao_estado", { p_key: cfg.chave });
+  // live no ar ou em processamento: a próxima parte pode estar começando
+  const noAr = recentes.some((e) => e.live_status === "is_live" || e.live_status === "post_live");
+  const ids = new Set(recentes.map((e) => e.id));
+
+  // 1) cultos novos → Gemini. Por enquanto cada parte é analisada sozinha (a pregação
+  //    em trechos de várias partes vem na etapa 4); o que muda é esperar o culto fechar.
+  fora: for (const c of cultosParaAnalisar(estadoAgora, recentes, lidos, grupos)) {
+    if (!c.partes.some((v) => ids.has(v))) continue; // só as lives recentes do canal
+    const novos = c.partes.filter((v) => !conhecidos.has(v));
+    if (!novos.length) continue;
+    if (Number.isFinite(c.inicioMs) && Date.now() - c.inicioMs > cfg.dias * 864e5) continue; // antiga: o programa só cuida das lives recentes
+    const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes (${c.partes.join(" + ")})` : c.partes[0];
+    if (!cultoFechou(c, Date.now(), noAr)) {
+      log(`Esperando: ${nome}${noAr ? " (há live no ar ou em processamento no canal)" : ` (o culto fecha ${ESPERA_FECHAR_MS / 3600e3} h depois do fim da última parte)`}.`);
       continue;
     }
-    analises++;
-    if (SIMULAR) {
-      log(`[simulação] Mandaria o Gemini achar a pregação de "${d.titulo}" (${l.id}).`);
-      continue;
-    }
-    log(`Live nova: "${d.titulo}" (${l.id}). O Gemini está procurando a pregação…`);
-    try {
-      const r = await site(cfg, { acao: "analisar", video: l.id, titulo: d.titulo, culto_em: new Date(d.inicioMs).toISOString() });
-      log(`  → ${r.status}: ${r.inicio ?? "?"}s até ${r.fim ?? "?"}s, confiança ${r.confianca}, pregador "${r.pregador || "?"}", tema "${r.tema || "?"}"`);
-      resumo.push(`${l.id}: ${r.status}`);
-      if (r.status === "conferir" && !(await avisar(cfg, l.id))) resumo.push(`${l.id}: aviso por e-mail falhou`);
-    } catch (e) {
-      log(`  → não deu para analisar: ${e.message}`);
-      resumo.push(`${l.id}: Gemini falhou (${e.message.slice(0, 80)})`);
-      if (/limite|429/i.test(e.message)) break; // cota do Gemini: tenta na próxima hora
+    for (const id of novos) {
+      if (analises >= ANALISES_POR_RODADA) break fora;
+      const d = lidos.get(id) || (await detalhes(cfg, id));
+      if (d.liveStatus !== "was_live" || !d.inicioMs) continue;
+      analises++;
+      if (SIMULAR) {
+        log(`[simulação] Mandaria o Gemini achar a pregação de "${d.titulo}" (${id})${c.partes.length > 1 ? `, parte ${c.partes.indexOf(id) + 1} de ${c.partes.length}` : ""}.`);
+        continue;
+      }
+      log(`Live nova: "${d.titulo}" (${id}). O Gemini está procurando a pregação…`);
+      try {
+        const r = await site(cfg, { acao: "analisar", video: id, titulo: d.titulo, culto_em: new Date(d.inicioMs).toISOString() });
+        log(`  → ${r.status}: ${r.inicio ?? "?"}s até ${r.fim ?? "?"}s, confiança ${r.confianca}, pregador "${r.pregador || "?"}", tema "${r.tema || "?"}"`);
+        resumo.push(`${id}: ${r.status}`);
+        if (r.status === "conferir" && !(await avisar(cfg, id))) resumo.push(`${id}: aviso por e-mail falhou`);
+      } catch (e) {
+        log(`  → não deu para analisar: ${e.message}`);
+        resumo.push(`${id}: Gemini falhou (${e.message.slice(0, 80)})`);
+        if (/limite|429/i.test(e.message)) break fora; // cota do Gemini: tenta na próxima hora
+      }
     }
   }
 
@@ -445,7 +554,71 @@ async function rodada() {
   return { cfg, resumo };
 }
 
+/* ---------- Uma vez: cultos antigos em partes (--agrupar-antigos) ----------
+   Lê no YouTube o horário dos vídeos que já estão no site e ainda não têm, e
+   junta os cultos em partes com a mesma regra. Leva ~5 s por vídeo. */
+async function agruparAntigos() {
+  const cfg = lerConfig();
+  const { janela } = await configDoSite();
+  const sem = await videosDoSite("select=youtube_id,culto&youtube_id=not.is.null&hidden=eq.false&inicio_em=is.null&order=date.desc&limit=500");
+  const com = await videosDoSite("select=youtube_id,inicio_em,duracao,culto&youtube_id=not.is.null&hidden=eq.false&inicio_em=not.is.null&limit=2000");
+  log(`Cultos antigos: ${sem.length} vídeo(s) sem horário; lendo no YouTube…`);
+  const novas = [];
+  for (const v of sem) {
+    const d = await detalhes(cfg, v.youtube_id).catch(() => null);
+    if (d?.liveStatus === "was_live" && d.inicioMs) novas.push({ video: v.youtube_id, inicio_em: new Date(d.inicioMs).toISOString(), duracao: Math.round(d.duracao) });
+  }
+  const todas = [
+    ...com.map((v) => ({ video: v.youtube_id, inicioMs: Date.parse(v.inicio_em), fimMs: Date.parse(v.inicio_em) + v.duracao * 1000 })),
+    ...novas.map((v) => ({ video: v.video, inicioMs: Date.parse(v.inicio_em), fimMs: Date.parse(v.inicio_em) + v.duracao * 1000 })),
+  ];
+  const culto = new Map([...sem, ...com].map((v) => [v.youtube_id, v.culto]));
+  const tamanho = (c) => [...culto.values()].filter((x) => x === c).length;
+  const grupos = agruparLives(todas, janela).filter((g) => !(culto.get(g[0]) && g.every((v) => culto.get(v) === culto.get(g[0])) && tamanho(culto.get(g[0])) === g.length));
+  for (const g of grupos) log(`${SIMULAR ? "[simulação] " : ""}Culto em ${g.length} partes: ${g.join(" + ")}`);
+  if (SIMULAR) return log(`[simulação] Gravaria ${novas.length} horário(s) e ${grupos.length} culto(s) novo(s) em partes.`);
+  let gravadas = 0;
+  let agrupados = 0;
+  for (let i = 0; i < Math.max(novas.length, grupos.length); i += 50) {
+    const r = await rpc("pregacao_lives", { p_key: cfg.chave, p_lives: novas.slice(i, i + 50), p_grupos: grupos.slice(i, i + 50) });
+    gravadas += r?.gravadas || 0;
+    agrupados += r?.agrupados || 0;
+  }
+  log(`Cultos antigos: ${gravadas} horário(s) gravado(s), ${agrupados} culto(s) juntado(s) (o que a equipe mexeu no painel fica como está).`);
+}
+
+/* ---------- Exemplo (--simular --exemplo): o plano de um culto em 3 partes ----------
+   Sem internet e sem a chave: lives de exemplo, a mesma regra e a mesma espera. */
+function simularExemplo() {
+  const sp = (s) => Date.parse(s + ":00-03:00");
+  const lives = [
+    { video: "ExemploCeia", inicioMs: sp("2026-12-20T08:56"), fimMs: sp("2026-12-20T11:48"), titulo: "Ceia do Senhor (manhã)" },
+    { video: "ExemploPt1a", inicioMs: sp("2026-12-20T17:40"), fimMs: sp("2026-12-20T18:14"), titulo: "Culto da Família (caiu)" },
+    { video: "ExemploPt2b", inicioMs: sp("2026-12-20T18:18"), fimMs: sp("2026-12-20T18:53"), titulo: "Culto da Família (caiu de novo)" },
+    { video: "ExemploPt3c", inicioMs: sp("2026-12-20T19:12"), fimMs: sp("2026-12-20T20:54"), titulo: "Culto da Família (até o fim)" },
+  ];
+  const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  log(`[exemplo] Lives do dia 20/12 (janela de ${janelaMin()} min):`);
+  for (const l of lives) log(`[exemplo]   ${l.video}  ${hora(l.inicioMs)}–${hora(l.fimMs)}  ${l.titulo}`);
+  const grupos = agruparLives(lives);
+  for (const g of grupos) log(`[exemplo] Culto em ${g.length} partes: ${g.join(" + ")} (gravaria no banco por pregacao_lives)`);
+  const cultos = cultosDoBanco(lives.map((l) => {
+    const g = grupos.find((x) => x.includes(l.video));
+    return { video: l.video, inicio_em: new Date(l.inicioMs).toISOString(), duracao: (l.fimMs - l.inicioMs) / 1000, culto: g ? "c" : null, parte: g ? g.indexOf(l.video) + 1 : null };
+  }));
+  for (const quando of ["2026-12-20T21:30", "2026-12-20T22:54"]) {
+    for (const c of cultos) {
+      const nome = c.partes.length > 1 ? `culto em ${c.partes.length} partes` : c.partes[0];
+      log(`[exemplo] Às ${quando.slice(11)}: ${nome} → ${cultoFechou(c, sp(quando)) ? "mandaria ao Gemini" : `espera (fecha às ${hora(c.fimMs + ESPERA_FECHAR_MS)})`}`);
+    }
+  }
+}
+
 /* ---------- Início ---------- */
+if (EXEMPLO) {
+  simularExemplo();
+  process.exit(0);
+}
 // Trava: outra rodada viva (o processo da trava existe) há menos de 4 h → sai. Processo
 // morto (o Agendador encerrou a rodada, o computador desligou) → segue sem esperar.
 const vivo = (pid) => {
@@ -468,15 +641,18 @@ if (fs.existsSync(TRAVA)) {
 fs.writeFileSync(TRAVA, String(process.pid));
 let cfgParaRegistro = null;
 try {
-  const { cfg, resumo } = await rodada();
-  cfgParaRegistro = cfg;
-  log(`Rodada terminada${SIMULAR ? " (simulação)" : ""}.${resumo.length ? " " + resumo.join(" · ") : " Nada novo."}`);
-  if (!SIMULAR) await rpc("pregacao_registrar", { p_key: cfg.chave, p_ok: !resumo.some((r) => /falhou/.test(r)), p_detalhe: resumo.join(" · ") || "Nada novo." }).catch(() => {});
+  if (ANTIGOS) await agruparAntigos();
+  else {
+    const { cfg, resumo } = await rodada();
+    cfgParaRegistro = cfg;
+    log(`Rodada terminada${SIMULAR ? " (simulação)" : ""}.${resumo.length ? " " + resumo.join(" · ") : " Nada novo."}`);
+    if (!SIMULAR) await rpc("pregacao_registrar", { p_key: cfg.chave, p_ok: !resumo.some((r) => /falhou/.test(r)), p_detalhe: resumo.join(" · ") || "Nada novo." }).catch(() => {});
+  }
 } catch (e) {
   log("ERRO:", e.message);
   try {
     cfgParaRegistro ||= lerConfig();
-    if (!SIMULAR) await rpc("pregacao_registrar", { p_key: cfgParaRegistro.chave, p_ok: false, p_detalhe: e.message }).catch(() => {});
+    if (!SIMULAR && !ANTIGOS) await rpc("pregacao_registrar", { p_key: cfgParaRegistro.chave, p_ok: false, p_detalhe: e.message }).catch(() => {});
   } catch {}
   process.exitCode = 1;
 } finally {

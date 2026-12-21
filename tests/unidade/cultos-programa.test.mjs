@@ -1,0 +1,100 @@
+// Culto em várias partes: regras do programa da pregação (scripts/pregacao/cultos.mjs).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, ESPERA_FECHAR_MS } from "../../scripts/pregacao/cultos.mjs";
+
+// "2026-12-20 19:30" no horário de São Paulo (UTC-3) → ms
+const sp = (s) => Date.parse(s.replace(" ", "T") + ":00-03:00");
+const live = (video, ini, fim) => ({ video: video.padEnd(11, "x"), inicioMs: sp(ini), fimMs: sp(fim) });
+const ids = (g) => g.map((l) => l.map((v) => v.replace(/x+$/, "")));
+
+test("caiu durante o culto: 2 partes; a ordem de entrada não importa", () => {
+  const g = agruparLives([live("b", "2026-12-20 19:12", "2026-12-20 20:20"), live("a", "2026-12-20 17:43", "2026-12-20 19:09")]);
+  assert.deepEqual(ids(g), [["a", "b"]]);
+});
+
+test("3 partes (como 01/11 e 13/12)", () => {
+  const g = agruparLives([
+    live("a", "2026-11-01 17:40", "2026-11-01 18:14"),
+    live("b", "2026-11-01 18:18", "2026-11-01 18:53"),
+    live("c", "2026-11-01 19:12", "2026-11-01 20:54"),
+  ]);
+  assert.deepEqual(ids(g), [["a", "b", "c"]]);
+});
+
+test("60 min exatos junta; 61 min não", () => {
+  assert.deepEqual(ids(agruparLives([live("a", "2026-12-20 18:00", "2026-12-20 19:00"), live("b", "2026-12-20 20:00", "2026-12-20 21:00")])), [["a", "b"]]);
+  assert.deepEqual(agruparLives([live("a", "2026-12-20 18:00", "2026-12-20 19:00"), live("b", "2026-12-20 20:01", "2026-12-20 21:00")]), []);
+});
+
+test("a janela muda pelo painel (ex.: 20 min)", () => {
+  const l = [live("a", "2026-12-20 18:00", "2026-12-20 19:00"), live("b", "2026-12-20 19:30", "2026-12-20 21:00")];
+  assert.deepEqual(agruparLives(l, 20), []);
+  assert.deepEqual(ids(agruparLives(l, 30)), [["a", "b"]]);
+  assert.equal(janelaMin("20"), 20);
+  assert.equal(janelaMin(5), 60, "abaixo de 10: padrão");
+  assert.equal(janelaMin(undefined), 60);
+  assert.equal(janelaMin(500), 60);
+});
+
+test("cultos diferentes no mesmo dia (Ceia de manhã, culto à noite) ficam separados", () => {
+  const g = agruparLives([live("a", "2026-12-20 08:56", "2026-12-20 11:48"), live("b", "2026-12-20 17:58", "2026-12-20 20:49")]);
+  assert.deepEqual(g, []);
+});
+
+test("virada do dia (fuso de São Paulo): não junta", () => {
+  const g = agruparLives([live("a", "2026-12-20 22:30", "2026-12-20 23:50"), live("b", "2026-12-21 00:05", "2026-12-21 01:00")]);
+  assert.deepEqual(g, []);
+  // 21h30 em São Paulo já é o dia seguinte em UTC, e mesmo assim junta
+  assert.deepEqual(ids(agruparLives([live("a", "2026-12-20 20:00", "2026-12-20 21:30"), live("b", "2026-12-20 21:40", "2026-12-20 22:30")])), [["a", "b"]]);
+});
+
+test("live sem horário (apagada do YouTube, não deu para ler) fica de fora; duas lives no ar ao mesmo tempo não juntam", () => {
+  const g = agruparLives([live("a", "2026-12-20 18:00", "2026-12-20 19:00"), { video: "semhorario1", inicioMs: NaN, fimMs: NaN }, live("c", "2026-12-20 19:05", "2026-12-20 20:00")]);
+  assert.deepEqual(ids(g), [["a", "c"]]);
+  assert.deepEqual(agruparLives([live("a", "2026-12-20 18:00", "2026-12-20 19:00"), live("b", "2026-12-20 18:30", "2026-12-20 19:30")]), []);
+  assert.deepEqual(agruparLives(null), []);
+});
+
+test("cultosDoBanco: o culto do banco manda (inclusive o que a equipe juntou), em ordem de parte", () => {
+  const c = cultosDoBanco([
+    { video: "BBBBBBBBBBB", inicio_em: "2026-12-20T22:12:00Z", duracao: 3600, culto: "c1", parte: 2 },
+    { video: "AAAAAAAAAAA", inicio_em: "2026-12-20T20:43:00Z", duracao: 5000, culto: "c1", parte: 1 },
+    { video: "CCCCCCCCCCC", inicio_em: null, duracao: null, culto: null, parte: null },
+  ]);
+  assert.deepEqual(c.map((x) => x.partes), [["AAAAAAAAAAA", "BBBBBBBBBBB"], ["CCCCCCCCCCC"]]);
+  assert.equal(c[0].fimMs, Date.parse("2026-12-20T23:12:00Z"));
+  assert.ok(Number.isNaN(c[1].fimMs));
+});
+
+test("cultoFechou: 2 h depois do fim da última parte e nada no ar", () => {
+  const culto = { fimMs: sp("2026-12-20 20:20") };
+  assert.equal(cultoFechou(culto, culto.fimMs + ESPERA_FECHAR_MS - 1), false);
+  assert.equal(cultoFechou(culto, culto.fimMs + ESPERA_FECHAR_MS), true);
+  assert.equal(cultoFechou(culto, culto.fimMs + 5 * 3600e3, true), false, "live no ar ou em processamento: espera");
+  assert.equal(cultoFechou({ fimMs: NaN }, Date.now()), false, "sem horário ainda");
+});
+
+test("rodar.mjs --simular --exemplo: mostra o plano do culto em 3 partes sem internet, chave, trava nem registro", () => {
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), "pregacao-exemplo-"));
+  try {
+    const rodar = fileURLToPath(new URL("../../scripts/pregacao/rodar.mjs", import.meta.url));
+    const saida = execFileSync(process.execPath, [rodar, "--simular", "--exemplo"], {
+      env: { ...process.env, USERPROFILE: casa, HOME: casa },
+      encoding: "utf8",
+      timeout: 30000,
+    });
+    assert.match(saida, /Culto em 3 partes: ExemploPt1a \+ ExemploPt2b \+ ExemploPt3c/);
+    assert.match(saida, /Às 21:30: culto em 3 partes → espera \(fecha às 22:54\)/);
+    assert.match(saida, /Às 22:54: culto em 3 partes → mandaria ao Gemini/);
+    assert.match(saida, /Às 21:30: ExemploCeia → mandaria ao Gemini/);
+    assert.deepEqual(fs.readdirSync(casa), [], "não cria a pasta do programa (nem trava, nem registro)");
+  } finally {
+    fs.rmSync(casa, { recursive: true, force: true });
+  }
+});
