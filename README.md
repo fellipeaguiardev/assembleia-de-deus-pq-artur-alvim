@@ -1023,7 +1023,9 @@ ainda junta. Os 60 min mudam no painel → Igreja & redes,
   **não mexe** no que a equipe juntou ou separou no painel (`culto_manual`) e ignora live que ainda
   não foi importada do YouTube (a rodada seguinte tenta de novo). Um grupo só **acrescenta**: as lives
   dele e as que já estavam nos cultos delas ficam num culto só, em ordem de horário, sem tirar
-  ninguém (se a equipe baixar a janela, o culto que já existia continua igual);
+  ninguém (se a equipe baixar a janela, o culto que já existia continua igual). Live **oculta** no
+  site fica de fora: o programa não relê o horário dela, não junta e não manda ao Gemini (nem ao
+  podcast); a que já estava num culto fica no fim (`20261221180000_partes_ocultas.sql`);
 - espera o culto **fechar**: 2 horas depois do fim da última parte (ou a janela + 15 min, se a janela
   passar de 105 min), nenhuma live no ar ou em processamento no canal e o horário de todas as partes
   lido (`cultoFechou`). Só então manda o culto ao Gemini.

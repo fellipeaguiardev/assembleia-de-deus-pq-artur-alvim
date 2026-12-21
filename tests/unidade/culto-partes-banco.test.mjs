@@ -4,7 +4,8 @@
 //  - 20261221130000_pregacao_trechos.sql: pregação em trechos, emendas e a
 //    descrição do episódio;
 //  - 20261221160000_videos_ordem_parte_oculta.sql: setas de ordem com parte oculta;
-//  - 20261221170000_pregacao_lives_nunca_separa.sql: grupo menor não embaralha nem separa.
+//  - 20261221170000_pregacao_lives_nunca_separa.sql: grupo menor não embaralha nem separa;
+//  - 20261221180000_partes_ocultas.sql: live oculta não entra em culto nem vai ao Gemini.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -160,6 +161,33 @@ test("pregacao_lives: grupo menor que o culto não embaralha nem separa (N-05, c
   const r = (await db.query("select count(distinct culto) c, bool_or(culto_manual) m from public.videos where youtube_id = any($1)", [[yt("L"), yt("M"), yt("N")]])).rows[0];
   assert.equal(Number(r.c), 1, "um culto só");
   assert.equal(r.m, false, "continua automático");
+});
+
+test("live oculta no site (N-23): o programa vê marcada, o grupo não a junta, o painel não junta e a que já estava fica no fim", async () => {
+  const yt = (c) => id11(c);
+  const h = (c, ini) => ({ video: yt(c), inicio_em: ini, duracao: 1800 });
+  const ordem = async (c) =>
+    (await db.query("select v2.youtube_id from public.videos v1 join public.videos v2 on v2.culto = v1.culto where v1.youtube_id = $1 order by v2.parte", [yt(c)])).rows.map((r) => r.youtube_id[0]);
+  const [o, p] = [await video(yt("O"), { data: new Date().toISOString().slice(0, 10) }), await video(yt("P"), { data: new Date().toISOString().slice(0, 10) })];
+  await db.query("update public.videos set hidden = true where id = $1", [p]);
+  // pregacao_estado manda a oculta, marcada
+  const est = (await db.query("select public.pregacao_estado($1) e", [CHAVE])).rows[0].e;
+  const doEstado = (c) => est.lives.find((l) => l.video === yt(c));
+  assert.equal(doEstado("O")?.oculta, false);
+  assert.equal(doEstado("P")?.oculta, true);
+  // grupo com a oculta: não junta
+  assert.equal((await lives([h("O", "2026-12-21T20:00:00Z"), h("P", "2026-12-21T20:40:00Z")], [[yt("O"), yt("P")]])).agrupados, 0);
+  assert.deepEqual(await ordem("O"), []);
+  // painel: juntar com oculta é recusado
+  await admin(true);
+  await assert.rejects(db.query("select public.videos_juntar($1, $2)", [p, o]), /VIDEOS_OCULTO/);
+  // culto [Q,R] (automático); R fica oculta; chega o grupo [Q,S] → Q, S e a oculta R no fim
+  for (const c of "QRS") await video(yt(c));
+  await lives([h("Q", "2026-12-14T19:00:00Z"), h("R", "2026-12-14T19:40:00Z"), h("S", "2026-12-14T20:20:00Z")], [[yt("Q"), yt("R")]]);
+  await db.query("update public.videos set hidden = true where youtube_id = $1", [yt("R")]);
+  assert.equal((await lives([], [[yt("Q"), yt("S")]])).agrupados, 1);
+  assert.deepEqual(await ordem("Q"), ["Q", "S", "R"]);
+  assert.equal((await lives([], [[yt("Q"), yt("S")]])).agrupados, 0, "rodar de novo não muda nada");
 });
 
 test("pregacao_lives: confere a chave e recusa dados estranhos", async () => {

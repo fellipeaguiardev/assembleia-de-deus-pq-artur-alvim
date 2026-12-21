@@ -12,7 +12,9 @@
 -- nada muda e não conta como "juntado".
 -- Continua igual: live que a equipe mexeu no painel (culto_manual) ou que
 -- ainda não foi importada do YouTube fica para depois; no máximo 9 partes.
--- Achado N-05 / R5-03 da 2ª auditoria (Fase 3).
+-- Live oculta no site não entra em grupo; a que já estava no culto fica no
+-- fim, como nas setas do painel (N-23).
+-- Achados N-05 / R5-03 e N-23 / R5-07 da 2ª auditoria (Fase 3).
 -- Pode rodar de novo: na segunda vez não muda nada.
 -- ============================================================
 
@@ -65,8 +67,9 @@ begin
        or exists (select 1 from unnest(v_ids) x where x !~ '^[A-Za-z0-9_-]{11}$') then
       raise exception 'PREGACAO_GRUPO';
     end if;
-    -- live ainda não importada (o YouTube demora alguns minutos): depois
+    -- live ainda não importada (o YouTube demora alguns minutos): depois; oculta no site: nunca
     if (select count(*) from public.videos where youtube_id = any(v_ids)) <> v_n then continue; end if;
+    if exists (select 1 from public.videos where youtube_id = any(v_ids) and hidden is true) then continue; end if;
     -- as lives do grupo e as que já estão nos cultos delas
     v_antigos := array(select distinct culto from public.videos where youtube_id = any(v_ids) and culto is not null);
     v_todas := array(select id from public.videos where youtube_id = any(v_ids) or culto = any(v_antigos));
@@ -78,15 +81,16 @@ begin
                           where id = any(v_todas) and culto is not null
                           order by coalesce(inicio_em, created_at), id limit 1),
                         gen_random_uuid());
+    -- ordem: por horário; as ocultas que já estavam no culto, no fim
     -- já está assim: nada a fazer
-    if not exists (select 1 from (select culto, parte, row_number() over (order by coalesce(inicio_em, created_at), id) as n
+    if not exists (select 1 from (select culto, parte, row_number() over (order by hidden is true, coalesce(inicio_em, created_at), id) as n
                                     from public.videos where id = any(v_todas)) o
                     where o.culto is distinct from v_culto or o.parte is distinct from o.n::smallint) then
       continue;
     end if;
     update public.videos v
        set culto = v_culto, parte = o.n
-      from (select id, row_number() over (order by coalesce(inicio_em, created_at), id) as n
+      from (select id, row_number() over (order by hidden is true, coalesce(inicio_em, created_at), id) as n
               from public.videos where id = any(v_todas)) o
      where v.id = o.id;
     v_agrupados := v_agrupados + 1;

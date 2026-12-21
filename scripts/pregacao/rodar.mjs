@@ -404,6 +404,15 @@ async function limpezaDiaria(cfg) {
   return partes.join("; ");
 }
 
+// Lives ocultas no site (pregacao_estado manda com "oculta": true, migração
+// 20261221180000_partes_ocultas.sql): ficam de fora de tudo (não relê o horário,
+// não junta, não analisa; N-23). Tira de estado.lives e devolve os ids.
+function tirarOcultas(estado) {
+  const ocultas = new Set((estado.lives || []).filter((l) => l.oculta).map((l) => l.video));
+  estado.lives = (estado.lives || []).filter((l) => !l.oculta);
+  return ocultas;
+}
+
 /* ---------- Rodada ---------- */
 async function rodada() {
   const cfg = lerConfig();
@@ -413,8 +422,10 @@ async function rodada() {
     throw new Error(e.missing ? "Falta rodar supabase/migrations/20261123120000_pregacao_audio.sql no Supabase." : e.message);
   });
   const conhecidos = new Set(estado.conhecidos || []);
+  const ocultas = tirarOcultas(estado);
   const { canal, janela } = await configDoSite();
-  const recentes = await lerLives(cfg, canal);
+  const doCanal = await lerLives(cfg, canal);
+  const recentes = doCanal.filter((e) => !ocultas.has(e.id));
   const resumo = SIMULAR ? [] : await reenviarAvisos(cfg);
   const mexidos = new Set(); // vídeos desta rodada: só os arquivos deles saem do tmp no fim
   let analises = 0;
@@ -422,8 +433,9 @@ async function rodada() {
   // 0) horário das lives e cultos em partes
   const { lidos, grupos } = await horariosECultos(cfg, estado, recentes, janela);
   const estadoAgora = SIMULAR || !grupos.length ? estado : await rpc("pregacao_estado", { p_key: cfg.chave });
+  if (estadoAgora !== estado) tirarOcultas(estadoAgora);
   // live no ar ou em processamento: a próxima parte pode estar começando
-  const noAr = recentes.some((e) => e.live_status === "is_live" || e.live_status === "post_live");
+  const noAr = doCanal.some((e) => e.live_status === "is_live" || e.live_status === "post_live");
   const ids = new Set(recentes.map((e) => e.id));
 
   // 1) cultos novos → Gemini, depois que o culto fecha. Culto em partes, todas novas:

@@ -1598,7 +1598,8 @@ function tabVideos() {
       ${icon("youtube", 20)}
       <p><strong>Culto em várias partes.</strong> Quando a live cai e a mídia abre outra, o site mostra as duas como <strong>um culto só</strong>, com Parte 1 · Parte 2.
       O computador da pregação junta sozinho a live que começou até ${esc(String(data.church.liveJuntarMin || 60))} min depois do fim da anterior (muda em “Igreja &amp; redes”).
-      Se ele não juntou (computador desligado) ou juntou errado, use “Juntar com a live anterior”, “Separar” e as setas. O que você mexer aqui ele não muda mais.</p>
+      Se ele não juntou (computador desligado) ou juntou errado, use “Juntar com a live anterior”, “Separar” e as setas. O que você mexer aqui ele não muda mais.
+      Uma parte <strong>oculta do site</strong> não vai para a análise da pregação nem para o podcast.</p>
     </div>
     <div class="admin-card admin-sync-note">
       ${icon("headphones", 20)}
@@ -1663,7 +1664,7 @@ async function recarregarVideosAdmin() {
   renderSite();
 }
 
-const ERRO_PARTES = { VIDEOS_PARTES: "Um culto pode ter no máximo 9 partes.", VIDEOS_ORDEM: "A lista de partes mudou: abra a aba de novo." };
+const ERRO_PARTES = { VIDEOS_PARTES: "Um culto pode ter no máximo 9 partes.", VIDEOS_ORDEM: "A lista de partes mudou: abra a aba de novo.", VIDEOS_OCULTO: "Live oculta não entra num culto: mostre no site primeiro." };
 async function partesRpc(nome, args, ok) {
   const { error } = await supabaseClient.rpc(nome, args);
   if (error) {
