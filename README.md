@@ -387,7 +387,8 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
 ## Segurança
 
 - `js/config.js` usa a chave **publicável** do Supabase. Ela é pública por natureza;
-  quem protege os dados são as regras RLS (`supabase/seguranca.sql`): só admin com a
+  quem protege os dados são as regras RLS (em `supabase/migrations/`: o baseline e o que veio
+  depois; o antigo `supabase/seguranca.sql` foi para `historico/`): só admin com a
   sessão liberada consegue gravar. Nunca coloque a chave `secret`/`service_role` no site.
 
 ### Entrada no painel: senha + liberação por e-mail

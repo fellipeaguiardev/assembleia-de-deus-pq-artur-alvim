@@ -4,7 +4,8 @@
    A chave abaixo é a chave PUBLICÁVEL (sb_publishable_...).
    Ela foi feita para ficar no navegador: qualquer visitante
    consegue vê-la, e isso é esperado. Quem protege os dados são
-   as regras RLS do banco (veja supabase/seguranca.sql).
+   as regras RLS do banco (supabase/migrations/: o baseline e as
+   migrations depois dele).
 
    NUNCA coloque aqui a chave "secret" / "service_role".
 

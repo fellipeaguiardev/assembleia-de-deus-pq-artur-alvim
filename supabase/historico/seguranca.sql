@@ -1,4 +1,8 @@
 -- ============================================================
+-- HISTÓRICO — NÃO RODE ESTE ARQUIVO. Ficou desatualizado: as regras RLS que valem
+-- hoje estão em supabase/migrations/ (o baseline e as migrations depois dele).
+-- Guardado só como registro da correção de 02/10/2026 (AUD-75).
+-- ============================================================
 -- SEGURANÇA DO BANCO (RLS) — rodar no SQL Editor do Supabase
 -- ------------------------------------------------------------
 -- Problemas encontrados em 02/10/2026:
