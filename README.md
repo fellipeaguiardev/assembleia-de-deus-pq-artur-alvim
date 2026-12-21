@@ -98,14 +98,25 @@ vercel.json           rotas, cabeçalhos de segurança (CSP, HSTS…), cache, fu
 manifest.webmanifest  app instalável (PWA)
 sw.js                 service worker: site abre sem internet
 robots.txt            regras para os buscadores (o sitemap.xml é gerado ao publicar: scripts/gerar-sitemap.mjs)
-api/                  funções do servidor: contato.mjs (e-mail do formulário), ebd-sincronizar.mjs,
+api/                  funções do servidor (11 de 12 do plano grátis da Vercel):
+                      pagina.mjs (título, prévia e 404 de cada endereço), dados.mjs (pacote de dados
+                      públicos, "ao vivo" e saúde das rotinas), imagem.mjs (imagem do versículo),
+                      contato.mjs (e-mail do formulário), ebd-sincronizar.mjs, noticias-sede.mjs,
+                      evento-da-imagem.mjs (cartaz → evento, Gemini), capa-livro/[arquivo].mjs,
                       rotina/[tarefa].mjs (agendadas: EBD, resumo semanal e alertas por e-mail),
-                      admin-acesso.mjs e admin-aprovar.mjs (liberação do painel por e-mail) e
-                      _lib/ (modelos de e-mail, leitor da EBD, rotina.mjs do resumo e dos alertas)
+                      admin-acesso.mjs e admin-aprovar.mjs (liberação do painel por e-mail),
+                      _lib/ (páginas, e-mails, leitor da EBD, notícias da sede, pregação, cartaz,
+                      ao vivo, rotinas) e _fontes/ (fontes das imagens de versículo)
 scripts/publicar.sh   publica na Vercel (carimba a versão para o app se atualizar)
-scripts/verificar.mjs checagem automática (sintaxe, arquivos citados, rotas, migrations, segredos)
-tests/fumaca.spec.mjs smoke test no navegador (Playwright; playwright.config.mjs e package.json)
-.github/workflows/    roda a checagem e o smoke test a cada push
+scripts/verificar.mjs checagem automática (sintaxe, arquivos citados, rotas, migrations, hash de
+                      vendor/, ações data-on…, hashes da CSP, segredos)
+scripts/csp.mjs       confere os hashes dos <script> inline do index.html na CSP
+scripts/gerar-sitemap.mjs  monta o sitemap.xml na hora de publicar
+scripts/pregacao/     programa do computador que tira a pregação das lives e publica no podcast
+tests/                Playwright (*.spec.mjs, no navegador), unidade/ (node --test, sem rede) e
+                      carga/ (k6: teste de carga e a sonda do alerta de lentidão)
+.github/              workflows (checagem, testes, alerta de lentidão, vigia das rotinas, teste de
+                      carga à mão) e dependabot.yml
 assets/img/           brasão em vetor (brasao.svg), ícones do app, imagem de compartilhamento
 data/harpa/           índice da Harpa Cristã (número e título)
 assets/fonts/         Fraunces e Inter (hospedadas aqui, sem Google Fonts)
@@ -114,7 +125,7 @@ data/bible/titulos/   subtítulos de seção por livro, traduzidos da BSB (veja 
 vendor/               supabase-js e qrcode-generator em versões fixas (VERSIONS.txt)
 css/
   fonts.css base.css intro.css site.css podcast.css extras.css bible.css ebd.css harpa.css
-  biblioteca.css admin.css
+  biblioteca.css escuro.css (tema escuro) admin.css
 js/
   intro.js    vinheta de abertura (partículas, frase letra por letra, “Pular”)
   config.js   endereço do site (SITE_URL), URL e chave pública do Supabase, logo padrão,
@@ -130,7 +141,9 @@ js/
   ebd.js      Escola Bíblica Dominical (páginas públicas)
   harpa.js    Harpa Cristã (índice e hinos)
   biblioteca.js  Biblioteca dos Jovens (acervo e pedidos)
-  compartilhado.js  ROUTE_META, páginas que existem e a lista da Palavra Diária (navegador e servidor)
+  compartilhado.js  ROUTE_META, páginas que existem, Palavra Diária, livros da Bíblia, esc,
+              PIX e outras funções iguais no navegador e no servidor
+  acoes.js    lê os data-onclick="…" do HTML sem código inline (veja "Segurança")
   admin.js    painel (abra /admin) — os admin*.js e o css/admin.css só são baixados em /admin
               (loadAdminAssets em core.js); o site público não carrega nada do painel
   admin-ebd.js  aba EBD do painel (trimestres e lições)
@@ -361,9 +374,10 @@ ou "Entrar na fila de espera" (nome + WhatsApp, com consentimento).
   antes), regras editáveis e exportação para planilha. Pode ser cuidado por um
   **responsável pela biblioteca** que só vê esta aba e recebe o "Biblioteca da semana" (veja
   "Adicionar ou remover um admin").
-- **Capas**: as capas vieram da coluna "Capa" da planilha (imagem original de cada livro), reduzidas
-  e guardadas no Storage do site (`images/biblioteca/capas/<id>.jpg`). Para livros novos, use no
-  painel "Foto da capa" (foto tirada no celular, já reduzida) ou "Buscar capa" (Open Library).
+- **Capas**: as que vieram da planilha estão no banco (tabela `library_covers`, servidas em
+  `/api/capa-livro/<id>-<versão>.jpg`). Para livros novos, use no painel "Foto da capa" (foto
+  tirada no celular, já reduzida, vai para o Storage em `images/biblioteca/<data>_<aleatório>.jpg`),
+  "Buscar capa" (Open Library) ou o endereço de uma imagem.
 - Pedidos concluídos ou cancelados são apagados depois de 6 meses; pedidos abertos sem nenhuma mudança
   há 6 meses e leitores sem movimento há 24 meses (com o histórico deles) também saem (limpeza diária
   da LGPD, abaixo). **Excluir leitor** apaga junto os pedidos dele (pelo cadastro ou pelo mesmo
@@ -1338,8 +1352,7 @@ npx serve -s . -l 5500
 
 O `-s` faz qualquer endereço (ex.: `/biblia/joao/3`) abrir o `index.html`, como na Vercel.
 
-O formulário de oração, a liberação do painel e as sincronizações (EBD, biblioteca, notícias da
-sede) usam as funções de `api/`; localmente use `npx vercel dev` para testá-las. Elas leem
+O formulário de oração, a liberação do painel e as sincronizações (EBD e notícias da sede) usam as funções de `api/`; localmente use `npx vercel dev` para testá-las. Elas leem
 `SUPABASE_URL` e `SUPABASE_KEY` do ambiente (a chave **publicável**) e, sem elas, usam a produção.
 Para o projeto de teste, ponha as duas variáveis num arquivo `.env` (fora do git) antes do
 `npx vercel dev`.
@@ -1350,7 +1363,7 @@ Para o projeto de teste, ponha as duas variáveis num arquivo `.env` (fora do gi
 bash scripts/publicar.sh          # produção
 bash scripts/publicar.sh teste    # endereço de teste, sem mexer no site no ar
 bash scripts/publicar.sh montar   # só monta a pasta e mostra onde (não publica nada)
-SITE_URL=https://xxx.org.br bash scripts/publicar.sh   # produção com o domínio próprio
+SITE_URL=https://xxx.org.br bash scripts/publicar.sh   # (exemplo) produção com outro domínio
 ```
 
 O script monta uma pasta só com o que é público (`index.html`, `css`, `js`, `vendor`, `assets`,
@@ -1407,7 +1420,7 @@ npm ci                              # uma vez (instala o Playwright e o serve do
 npx playwright install chromium     # uma vez (baixa o navegador)
 npx playwright test                 # sobe o npx serve -s . -l 5500 sozinho (ou usa o que já estiver na 5500)
 npx playwright test --project=celular    # só no celular
-npx playwright show-report          # relatório da última execução
+npx playwright test --reporter=html && npx playwright show-report   # relatório em página (fora do CI o padrão é só a lista)
 ```
 
 Os testes ficam em `tests/fumaca.spec.mjs` e a configuração em `playwright.config.mjs`. Página nova
@@ -1460,7 +1473,7 @@ O endereço do site fica em um lugar só:
 | Onde | De onde vem |
 | --- | --- |
 | Front (links de compartilhar, canonical, SEO) | `SITE_URL` em `js/config.js` |
-| Funções de `api/` (links do e-mail "Liberar acesso", logo dos e-mails, User-Agent) | variável `SITE_URL`, lida em `api/_lib/site.mjs` (sem ela, o endereço da Vercel) |
+| Funções de `api/` (links do e-mail "Liberar acesso", logo dos e-mails, User-Agent) | variável `SITE_URL`, lida em `api/_lib/site.mjs` (sem ela, o domínio da igreja) |
 | `index.html`, `sitemap.xml`, `robots.txt` (arquivos estáticos) | trocados pelo `scripts/publicar.sh` na hora de publicar |
 
 **Domínio atual: `https://www.adbelemparquealvim.org.br`** (desde 09/11/2026; `adbelemparquealvim.org.br`
@@ -1485,7 +1498,7 @@ indexação*. A ferramenta *Alteração de endereço* exige o endereço antigo v
 meta tag `google-site-verification` no `index.html`); como o `vercel.app` é subdomínio da
 Vercel, ela pode não aceitar, e não é obrigatória: o 308 já basta.
 
-Passo a passo (troque `xxx.org.br` pelo domínio escolhido):
+Passo a passo **só se um dia o domínio mudar** (troque `xxx.org.br`, um exemplo, pelo domínio novo):
 
 1. **Vercel → projeto → Settings → Domains → Add**: adicione `xxx.org.br` e `www.xxx.org.br`
    (deixe o `www` redirecionando para o domínio sem `www`). No painel do registro.br (DNS do
