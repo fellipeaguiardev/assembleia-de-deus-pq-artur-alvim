@@ -530,7 +530,7 @@ function footerHTML() {
         <h2>Cultos</h2>
         <ul class="footer-schedule">
           ${services
-            .map((d) => `<li><strong>${esc(d.day)}</strong>${serviceLines(d).map((l) => `<span>${esc(l.time)} · ${esc(l.name)}${l.monthly ? ` <small>(${esc(l.note)})</small>` : ""}</span>`).join("")}</li>`)
+            .map((d) => `<li><strong>${esc(d.day)}</strong>${serviceLines(d).map((l) => `<span>${esc(l.time)} · ${esc(l.name)}${l.note ? ` <small>(${esc(l.note)})</small>` : ""}</span>`).join("")}</li>`)
             .join("")}
         </ul>
       </div>
@@ -1420,7 +1420,8 @@ function creedArticles(text) {
     });
 }
 
-// "II Cor.13:13; Rm.8:2 e Jo.16:13" → etiquetas; "2:7" logo depois de "Gn1:1" é Gênesis 2:7.
+// "II Cor.13:13; Rm.8:2 e Jo.16:13" → etiquetas; "2:7" logo depois de "Gn1:1" é Gênesis 2:7
+// e aparece como "Gn 2:7" (AUD-107).
 function creedRefsHTML(raw) {
   let book = "";
   return raw
@@ -1433,9 +1434,12 @@ function creedRefsHTML(raw) {
         .replace(/(\p{L})\.\s*/gu, "$1 ")
         .replace(/(\p{L})(\d)/u, "$1 $2")
         .trim();
-      if (/^\d+:/.test(q) && book) q = `${book} ${q}`;
-      else book = (/^(\d\s)?\p{L}+/u.exec(q) || [""])[0];
-      return `<span class="creed-ref" data-ref="${esc(q)}">${esc(part)}</span>`;
+      let rotulo = part;
+      if (/^\d+:/.test(q) && book) {
+        q = `${book} ${q}`;
+        rotulo = `${book} ${part}`; // a etiqueta mostra o livro ("Gn 2:7", não só "2:7")
+      } else book = (/^(\d\s)?\p{L}+/u.exec(q) || [""])[0];
+      return `<span class="creed-ref" data-ref="${esc(q)}">${esc(rotulo)}</span>`;
     })
     .join("");
 }
