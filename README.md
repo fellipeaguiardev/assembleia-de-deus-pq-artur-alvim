@@ -443,9 +443,10 @@ Correções (`supabase/migrations/20261125120000_seguranca_limites_auditoria.sql
    select em, quem, antes->>'pix_key' as antes, depois->>'pix_key' as depois
      from private.auditoria where tabela = 'donation_types' order by em desc;
    ```
-6. **Dependências:** `overrides` no `package.json` força o `fflate` 0.8.3 no `satori` (falha
-   GHSA-px8p-9vwx-vf98). O `scripts/publicar.sh` leva o `overrides` para a Vercel. O `serve`
-   (só testes) foi para a 14.2.8. O `npm audit` dá 0 vulnerabilidades.
+6. **Dependências:** o `satori` 0.67.1 já traz o `fflate` corrigido (falha
+   GHSA-px8p-9vwx-vf98), sem `overrides`. O `scripts/publicar.sh` leva o `package.json` e o
+   `package-lock.json` para a Vercel, que instala com `npm ci --omit=dev` (versões travadas,
+   sem as de teste; fica no `vercel.json`, em `functions` → `api/imagem.mjs`). O `serve` (só testes) foi para a 14.2.8. O `npm audit` dá 0 vulnerabilidades.
 
 **Ficaram para depois (baixo risco):**
 - tirar `'unsafe-inline'` da CSP, o que exige trocar os `onclick` do código por `addEventListener`;

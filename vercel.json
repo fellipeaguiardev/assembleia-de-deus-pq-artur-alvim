@@ -26,6 +26,7 @@
     },
     "api/imagem.mjs": {
       "maxDuration": 15,
+      "installCommand": "npm ci --omit=dev",
       "includeFiles": "{api/_fontes/*.ttf,assets/img/brasao.svg,data/bible/blivre/*.json}"
     },
     "api/dados.mjs": {
