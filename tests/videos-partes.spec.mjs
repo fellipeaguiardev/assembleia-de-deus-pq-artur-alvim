@@ -93,6 +93,29 @@ test("quando a Parte 1 termina: conta 5 s e segue; Cancelar para; mensagem de ou
   expect(await page.evaluate(() => videoPartes)).toBeNull();
 });
 
+test("sem 'Sempre permitir': quem tocou em 'Carregar YouTube' na Parte 1 não vê o aviso de novo na Parte 2 (N-04)", async ({ page, context }) => {
+  // o YouTube não é carregado: o player vira uma página vazia
+  await context.route("https://www.youtube-nocookie.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>player</title>" }));
+  await abrirVideos(page);
+  await page.locator("#videosList .video-card").first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("#parteFrame .embed-gate")).toHaveCount(1);
+  await dialog.locator("#parteFrame").getByRole("button", { name: "Carregar YouTube" }).click();
+  await expect(dialog.locator("#parteFrame iframe")).toHaveAttribute("src", /embed\/AAAAAAAAAAA\?/);
+
+  // a Parte 1 terminou: a Parte 2 entra tocando, sem o aviso de cookies
+  await page.evaluate(() => videoParteTerminou());
+  await expect(dialog.getByRole("button", { name: "Parte 2", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 8000 });
+  await expect(dialog.locator("#parteFrame iframe")).toHaveAttribute("src", /embed\/BBBBBBBBBBB\?.*autoplay=1/);
+  await expect(dialog.locator("#parteFrame .embed-gate")).toHaveCount(0);
+
+  // tirou a permissão (o player sai da tela): a outra parte volta a pedir
+  await page.evaluate(() => unloadThirdPartyIframes());
+  await dialog.getByRole("button", { name: "Parte 1", exact: true }).click();
+  await expect(dialog.locator("#parteFrame .embed-gate")).toHaveCount(1);
+  await expect(dialog.locator("#parteFrame iframe")).toHaveCount(0);
+});
+
 test("vídeo sozinho abre como antes, sem botões de parte", async ({ page }) => {
   await abrirVideos(page);
   await page.locator("#videosList .video-card").nth(1).click();

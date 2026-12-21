@@ -1959,11 +1959,15 @@ const YT_ORIGENS = ["https://www.youtube-nocookie.com", "https://www.youtube.com
 const PARTE_SEGUE_S = 5;
 let videoPartes = null; // { partes, i, escuta, conta, ouviu }
 
-function parteFrameHTML(v) {
+// liberado: a pessoa já tocou em "Carregar YouTube" numa parte deste culto (o player
+// está na tela). A parte seguinte abre direto, sem o aviso de cookies de novo.
+function parteFrameHTML(v, liberado = false) {
   const vid = ytId(v.youtubeUrl);
   if (!vid) return "";
   const src = `https://www.youtube-nocookie.com/embed/${vid}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${ytLegendas()}`;
-  return embedGate("youtube", src, v.title, { allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture", openUrl: v.youtubeUrl });
+  const allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+  if (liberado) return iframeHTML(src, v.title, allow);
+  return embedGate("youtube", src, v.title, { allow, openUrl: v.youtubeUrl });
 }
 
 function partesBotoesHTML() {
@@ -2015,7 +2019,7 @@ function videoParte(id) {
   videoPartes.ouviu = false;
   const frame = document.getElementById("parteFrame");
   if (!frame) return;
-  frame.innerHTML = parteFrameHTML(videoPartes.partes[k]);
+  frame.innerHTML = parteFrameHTML(videoPartes.partes[k], !!frame.querySelector("iframe"));
   document.getElementById("parteBotoes").innerHTML = partesBotoesHTML();
   document.getElementById("parteProxima").innerHTML = proximaParteHTML();
   document.querySelector(`#parteBotoes [data-id="${CSS.escape(String(id))}"]`)?.focus({ preventScroll: true });
