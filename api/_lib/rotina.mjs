@@ -188,13 +188,37 @@ const RODAPE_TEXTO = (oque) =>
 
 /* ---------- Pregação no podcast (programa do computador: scripts/pregacao/) ---------- */
 const hms = (seg) => (seg == null ? "?" : `${Math.floor(seg / 3600)}:${String(Math.floor((seg % 3600) / 60)).padStart(2, "0")}:${String(Math.floor(seg % 60)).padStart(2, "0")}`);
+// Culto em várias partes (Fase 2): os trechos da pregação em cada live e o minuto
+// de cada emenda no MP3 (pregacoes.trechos, partes e emendas).
+export function trechosDaPregacao(p) {
+  const trechos = Array.isArray(p.trechos) && p.trechos.length ? p.trechos : [{ video: p.video_id, inicio: p.inicio, fim: p.fim }];
+  const partes = Array.isArray(p.partes) && p.partes.length ? p.partes : [p.video_id];
+  const parte = (video) => partes.indexOf(video) + 1 || 1;
+  const emPartes = partes.length > 1 || trechos.some((t) => t.video !== p.video_id);
+  const juntou = new Set(trechos.map((t) => t.video)).size > 1;
+  const texto = emPartes
+    ? `Trecho: ${trechos.map((t) => `Parte ${parte(t.video)}, de ${hms(t.inicio)} até ${t.fim == null ? "o fim da parte" : hms(t.fim)}`).join(" + ")}.`
+    : `Trecho: ${hms(p.inicio)} até ${hms(p.fim)} da live.`;
+  const emendas = (Array.isArray(p.emendas) ? p.emendas : []).map((seg, k) => `${hms(seg)} do áudio (entre a Parte ${parte(trechos[k]?.video)} e a Parte ${parte(trechos[k + 1]?.video)})`);
+  // minutos da pregação somando os trechos (null se algum vai "até o fim" da parte)
+  const minutos = trechos.every((t) => t.inicio != null && t.fim != null) ? trechos.reduce((s, t) => s + (t.fim - t.inicio), 0) / 60 : null;
+  return { trechos, partes, parte, emPartes, juntou, texto, emendas, minutos, primeiro: trechos[0], ultimo: trechos[trechos.length - 1] };
+}
+
 // p = linha de public.pregacoes (pregacao_ler), com episodio_titulo.
 export function emailPregacao(p) {
-  const yt = (seg) => `https://www.youtube.com/watch?v=${encodeURIComponent(p.video_id)}${seg != null ? `&t=${Math.max(0, seg - 15)}s` : ""}`;
+  const tr = trechosDaPregacao(p);
+  const yt = (seg, video = tr.primeiro.video) => `https://www.youtube.com/watch?v=${encodeURIComponent(video || p.video_id)}${seg != null ? `&t=${Math.max(0, seg - 15)}s` : ""}`;
   const live = p.titulo || "a live";
   const painel = `${SITE_URL}/admin`;
-  const ondeCorrigir = `no painel, aba Vídeos, na live “${live}”.`;
-  const trecho = `Trecho: ${hms(p.inicio)} até ${hms(p.fim)} da live.`;
+  const ondeCorrigir = `no painel, aba Vídeos, na live “${live}”${tr.emPartes ? " (Parte 1)" : ""}.`;
+  const trecho = tr.texto;
+  // A transmissão caiu durante a pregação: o áudio junta as partes; a equipe ouve a emenda.
+  const emendaTxt = tr.juntou
+    ? `A transmissão caiu durante a pregação: o áudio junta ${new Set(tr.trechos.map((t) => t.video)).size} partes.${tr.emendas.length ? ` Ouça a emenda em ${tr.emendas.join(" e em ")}.` : ""}`
+    : "";
+  const fimSeg = tr.ultimo.fim;
+  const fimVideo = tr.ultimo.video;
   const rodape = RODAPE_TEXTO("Aviso automático do programa da pregação.");
   let assunto, titulo, subtitulo, blocos, texto;
   if (p.status === "pronta" && p.episodio_status === "Rascunho") {
@@ -205,7 +229,8 @@ export function emailPregacao(p) {
     titulo = "Confira a pregação antes de publicar";
     subtitulo = live;
     blocos = [
-      caixa("ok", `O áudio ficou pronto e está <strong>em rascunho</strong> no podcast: ninguém ouve no site ainda.<br>Episódio: <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(p.inicio), "Conferir o início")}${linkPequeno(p.fim != null ? yt(p.fim - 15) : "", "Conferir o fim")}`),
+      caixa("ok", `O áudio ficou pronto e está <strong>em rascunho</strong> no podcast: ninguém ouve no site ainda.<br>Episódio: <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(tr.primeiro.inicio), "Conferir o início")}${linkPequeno(fimSeg != null ? yt(fimSeg - 15, fimVideo) : "", "Conferir o fim")}`),
+      emendaTxt ? caixa("aviso", esc(emendaTxt)) : "",
       semPregador ? caixa("aviso", `O Gemini não identificou o <strong>pregador</strong>. Digite o nome ${esc(ondeCorrigir)}`) : "",
       `<p style="margin:12px 0 0;font-size:14px;color:${C.soft};">Ouça o começo e o fim do áudio. Se estiver certo, ${esc(ondeCorrigir.replace(/\.$/, ""))}, toque em <strong>“Publicar no podcast”</strong>. Se o início ou o fim estiverem errados, corrija os tempos e toque em “Salvar”: o computador gera o áudio de novo.</p>`,
       `<p style="margin:14px 0 0;">${ouvir ? `${botao(ouvir, "Ouvir o áudio")} &nbsp; ` : ""}${botao(painel, "Conferir e publicar", C.navy)}</p>`,
@@ -213,8 +238,9 @@ export function emailPregacao(p) {
     texto = `O áudio ficou pronto e está EM RASCUNHO no podcast (ninguém ouve no site ainda).
 Episódio: "${p.episodio_titulo || ""}".
 ${trecho}
-Conferir o início no YouTube: ${yt(p.inicio)}
-${semPregador ? `
+Conferir o início no YouTube: ${yt(tr.primeiro.inicio)}
+${emendaTxt ? `${emendaTxt}
+` : ""}${semPregador ? `
 O Gemini não identificou o pregador. Digite o nome ${ondeCorrigir}
 ` : ""}
 Ouça o começo e o fim. Se estiver certo, ${ondeCorrigir.replace(/\.$/, "")}, toque em "Publicar no podcast". Se o início ou o fim estiverem errados, corrija os tempos e toque em "Salvar": o computador gera o áudio de novo.
@@ -225,14 +251,16 @@ ${ouvir ? `Ouvir o áudio: ${ouvir}\n` : ""}Painel: ${painel}`;
     titulo = "Pregação publicada no podcast";
     subtitulo = live;
     blocos = [
-      caixa("ok", `O áudio da pregação já está no podcast do site como <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(p.inicio), "Conferir o início")}`),
+      caixa("ok", `O áudio da pregação já está no podcast do site como <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(tr.primeiro.inicio), "Conferir o início")}`),
+      emendaTxt ? caixa("aviso", esc(emendaTxt)) : "",
       semPregador ? caixa("aviso", `O Gemini não identificou o <strong>pregador</strong>. Para completar: ${esc(ondeCorrigir)} Digite o nome e toque em “Salvar”.`) : "",
       `<p style="margin:14px 0 0;">${botao(`${SITE_URL}/podcast`, "Ouvir no site")} &nbsp; ${botao(painel, "Corrigir no painel", C.navy)}</p>`,
     ];
     texto = `O áudio da pregação já está no podcast do site como "${p.episodio_titulo || ""}".
 ${trecho}
-Conferir no YouTube: ${yt(p.inicio)}
-${semPregador ? `
+Conferir no YouTube: ${yt(tr.primeiro.inicio)}
+${emendaTxt ? `${emendaTxt}
+` : ""}${semPregador ? `
 O Gemini não identificou o pregador. Para completar: ${ondeCorrigir} Digite o nome e toque em "Salvar".
 ` : ""}
 Ouvir: ${SITE_URL}/podcast
@@ -241,17 +269,22 @@ Painel: ${painel}`;
     assunto = `Pregação para conferir: ${live}`;
     titulo = "Confira a pregação";
     subtitulo = live;
-    const achou = p.inicio != null;
+    const achou = tr.primeiro.inicio != null;
     // Trecho curto: o Gemini provavelmente pegou uma saudação (api/_lib/pregacao.mjs).
-    const min = achou && p.fim != null ? Math.round((p.fim - p.inicio) / 60) : null;
-    const saudacao = min !== null && min < PREGACAO_MIN_MINUTOS ? ` O trecho tem só ${Math.max(1, min)} min: pode ser uma saudação, não a pregação (que costuma ser mais longa e mais para o fim do culto).` : "";
+    // Culto em partes: vale a soma dos trechos.
+    const min = achou && tr.minutos !== null ? Math.round(tr.minutos) : null;
+    const saudacao = min !== null && min < PREGACAO_MIN_MINUTOS ? ` ${tr.trechos.length > 1 ? "Somando as partes, a pregação tem" : "O trecho tem"} só ${Math.max(1, min)} min: pode ser uma saudação, não a pregação (que costuma ser mais longa e mais para o fim do culto).` : "";
+    const onde = tr.emPartes ? tr.texto.replace(/^Trecho: /, "").replace(/\.$/, "") : `${hms(p.inicio)} até ${hms(p.fim)}`;
     const msg = achou
-      ? `O Gemini não teve certeza de onde está a pregação (achou ${hms(p.inicio)} até ${hms(p.fim)}).${saudacao} Confira no YouTube e, no painel, corrija o início e o fim se precisar e toque em “Gerar o áudio”.`
-      : "O Gemini não achou pregação nesta live. Se tiver, digite no painel onde ela começa e termina e toque em “Gerar o áudio”. Se não tiver, toque em “Não publicar”.";
-    blocos = [caixa("aviso", `${esc(msg)}${achou ? linkPequeno(yt(p.inicio), "Ver no YouTube") : linkPequeno(yt(null), "Ver no YouTube")}`), `<p style="margin:14px 0 0;">${botao(painel, "Abrir o painel")}</p>`];
+      ? `O Gemini não teve certeza de onde está a pregação (achou ${onde}).${saudacao}${tr.juntou ? " A transmissão caiu durante a pregação: confira a emenda entre as partes." : ""} Confira no YouTube e, no painel, corrija ${tr.emPartes ? "os trechos" : "o início e o fim"} se precisar e toque em “Gerar o áudio”.`
+      : `O Gemini não achou pregação ${tr.emPartes ? `neste culto (${tr.partes.length} partes)` : "nesta live"}. Se tiver, digite no painel onde ela começa e termina e toque em “Gerar o áudio”. Se não tiver, toque em “Não publicar”.`;
+    const links = achou
+      ? tr.trechos.map((t) => linkPequeno(yt(t.inicio, t.video), tr.trechos.length > 1 ? `Ver a Parte ${tr.parte(t.video)}` : "Ver no YouTube")).join("")
+      : linkPequeno(yt(null), "Ver no YouTube");
+    blocos = [caixa("aviso", `${esc(msg)}${links}`), `<p style="margin:14px 0 0;">${botao(painel, "Abrir o painel")}</p>`];
     texto = `${msg}
 Onde: ${ondeCorrigir}
-YouTube: ${yt(p.inicio)}
+YouTube: ${achou ? tr.trechos.map((t) => yt(t.inicio, t.video)).join(" · ") : yt(null)}
 Painel: ${painel}`;
   } else {
     assunto = `Não consegui gerar o áudio da pregação: ${live}`;
