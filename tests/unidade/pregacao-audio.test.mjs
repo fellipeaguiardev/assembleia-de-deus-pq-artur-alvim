@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { trechosDe, kbpsPara, argsCorte, filtroJuntar, cortesDoSilencio, filtroPausas, emendasSemPausas, argsMp3, montarAudio, duracaoDe, ffprobeDe } from "../../scripts/pregacao/audio.mjs";
+import { trechosDe, codigoDeSaida, lufsDe, ganhosPara, medirVolume, kbpsPara, argsCorte, argsJuntar, filtroJuntar, cortesDoSilencio, filtroPausas, emendasSemPausas, argsMp3, montarAudio, duracaoDe, ffprobeDe } from "../../scripts/pregacao/audio.mjs";
 
 test("trechosDe: com trechos usa eles; sem, o vídeo da linha", () => {
   assert.deepEqual(trechosDe({ video_id: "A", inicio: 10, fim: null, trechos: [{ video: "A", inicio: 10 }, { video: "B", inicio: 0, fim: 60 }] }), [
@@ -15,6 +15,29 @@ test("trechosDe: com trechos usa eles; sem, o vídeo da linha", () => {
     { video: "B", inicio: 0, fim: 60 },
   ]);
   assert.deepEqual(trechosDe({ video_id: "A", inicio: 10, fim: 70, trechos: null }), [{ video: "A", inicio: 10, fim: 70 }]);
+});
+
+test("codigoDeSaida (N-51): o código do Windows volta a ter sinal", () => {
+  assert.equal(codigoDeSaida(4294967294), -2);
+  assert.equal(codigoDeSaida(1), 1);
+  assert.equal(codigoDeSaida(null), null);
+});
+
+test("lufsDe e ganhosPara (N-28): mede pelo resumo do fim; silêncio e trecho sozinho não mudam", () => {
+  assert.equal(lufsDe("  Integrated loudness:\n    I:         -27.3 LUFS\n    Threshold: -37.5 LUFS\n"), -27.3);
+  assert.equal(lufsDe("    I:         -70.0 LUFS\n"), null);
+  assert.equal(lufsDe("nada"), null);
+  assert.deepEqual(ganhosPara([-27.3, -12]), [11.3, -4]);
+  assert.deepEqual(ganhosPara([-20, -20.5]), [0, 0]);
+  assert.deepEqual(ganhosPara([-20]), [0]);
+  assert.deepEqual(ganhosPara([-20, null]), [0, 0]);
+  assert.deepEqual(ganhosPara([-59, -16]), [30, 0]);
+});
+
+test("filtroJuntar com ganhos: o volume entra antes do crossfade", () => {
+  assert.match(filtroJuntar([600, 300], [11.3, -4]).filtro, /^\[0:a\]volume=11\.3dB\[v0\];\[1:a\]volume=-4\.0dB\[v1\];\[v0\]\[v1\]acrossfade=/);
+  assert.match(filtroJuntar([600, 300], [0, 5]).filtro, /^\[1:a\]volume=5\.0dB\[v1\];\[0:a\]\[v1\]acrossfade=/);
+  assert.equal(filtroJuntar([600, 300], [0, 0]).filtro, filtroJuntar([600, 300]).filtro);
 });
 
 test("kbpsPara: pela duração total, de 32 a 64, múltiplo de 8", () => {
@@ -155,6 +178,60 @@ test("longo demais para o podcast (N-29): erro definitivo antes de juntar, sem d
     await assert.rejects(
       montarAudio({ ffmpeg: FFMPEG, trechos: [{ video: "AAAAAAAAAAA", inicio: 0, fim: null }], arquivos: new Map([["AAAAAAAAAAA", a]]), pasta, base: "AAAAAAAAAAA", maxSegundos: 3 }),
       (e) => e.definitivo === true && /confira o fim no painel/.test(e.message),
+    );
+    assert.deepEqual(fs.readdirSync(pasta), ["AAAAAAAAAAA.webm"]);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test("N-28: a 2ª parte bem mais baixa que a 1ª → o volume não pula na emenda", { skip: !FFMPEG && "ffmpeg não instalado" }, async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "pregacao-audio-"));
+  const ff = (...args) => execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args]);
+  // diferença de volume entre os 5 s antes e os 5 s depois da emenda
+  const pulo = async (arquivo, emenda) => {
+    const v = [];
+    for (const [k, ini] of [emenda - 6, emenda + 1].entries()) {
+      const p = path.join(pasta, `janela${k}.wav`);
+      ff("-ss", String(ini), "-t", "5", "-i", arquivo, p);
+      v.push(await medirVolume(FFMPEG, p));
+      fs.rmSync(p);
+    }
+    return Math.abs(v[0] - v[1]);
+  };
+  try {
+    const [a, b] = ["AAAAAAAAAAA", "BBBBBBBBBBB"].map((v) => path.join(pasta, `${v}.flac`));
+    ff("-f", "lavfi", "-i", "anoisesrc=c=pink:d=25:r=44100:seed=1:a=0.5", a);
+    ff("-f", "lavfi", "-i", "anoisesrc=c=pink:d=25:r=44100:seed=2:a=0.05", b);
+    const r = await montarAudio({
+      ffmpeg: FFMPEG,
+      trechos: [{ video: "AAAAAAAAAAA", inicio: 0, fim: null }, { video: "BBBBBBBBBBB", inicio: 0, fim: null }],
+      arquivos: new Map([["AAAAAAAAAAA", a], ["BBBBBBBBBBB", b]]),
+      pasta,
+      base: "saida",
+    });
+    assert.ok(r.ganhos[1] - r.ganhos[0] > 15, `ganhos ${r.ganhos}`);
+    const depois = await pulo(r.arquivo, r.emendas[0]);
+    assert.ok(depois < 1.5, `pulo de ${depois} dB`);
+    // sem igualar antes, só com o loudnorm no fim, o pulo aparece (o teste mede de verdade)
+    const semGanho = path.join(pasta, "sem.flac");
+    ff(...argsJuntar([a, b], filtroJuntar([25, 25]).filtro, semGanho).filter((x) => !["-hide_banner", "-y"].includes(x)));
+    const antes = await pulo(semGanho, 24.5);
+    assert.ok(antes > 6, `sem ganho: ${antes} dB`);
+  } finally {
+    fs.rmSync(pasta, { recursive: true, force: true });
+  }
+});
+
+test("N-53: erro no último passo não deixa o MP3 pela metade na pasta", { skip: !FFMPEG && "ffmpeg não instalado" }, async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "pregacao-audio-"));
+  try {
+    const a = path.join(pasta, "AAAAAAAAAAA.webm");
+    execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-filter_complex", "sine=f=440:d=5", "-c:a", "libopus", a]);
+    fs.writeFileSync(path.join(pasta, "saida.mp3"), "pela metade");
+    // um título com \0 faz o Node recusar o comando do MP3, depois de juntar
+    await assert.rejects(
+      montarAudio({ ffmpeg: FFMPEG, trechos: [{ video: "AAAAAAAAAAA", inicio: 0, fim: null }], arquivos: new Map([["AAAAAAAAAAA", a]]), pasta, base: "saida", meta: { titulo: "a\0b" } }),
     );
     assert.deepEqual(fs.readdirSync(pasta), ["AAAAAAAAAAA.webm"]);
   } finally {

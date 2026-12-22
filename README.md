@@ -907,7 +907,8 @@ podcast". São três partes:
      em várias partes; cerca de 5 s cada; se o YouTube recusar o download, tenta 3 vezes com 30 s de
      intervalo) e trata o áudio com o ffmpeg (`scripts/pregacao/audio.mjs`, `montarAudio`):
      1. corta cada trecho, em mono, 44,1 kHz, num FLAC temporário;
-     2. junta os trechos com **1 s de crossfade** (`acrossfade`; só quando há mais de um) e **só
+     2. com dois ou mais trechos, mede o volume de cada um (`ebur128`) e põe todos no mesmo
+        nível, para o volume não pular na emenda; junta os trechos com **1 s de crossfade** (`acrossfade`; só quando há mais de um) e **só
         depois** iguala o volume do áudio inteiro (`loudnorm`, depois de volta a 44,1 kHz) e faz o
         fade de entrada e de saída;
      3. **encurta as pausas longas** (`acharPausas`): o `silencedetect` acha o silêncio abaixo de

@@ -58,7 +58,7 @@ import { spawn } from "node:child_process";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "../../api/_lib/fonte.mjs";
 import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, esperaFecharMs } from "./cultos.mjs";
 const duracaoTexto = (ms) => (ms % 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.round((ms % 3600e3) / 60e3)} min` : `${ms / 3600e3} h`);
-import { montarAudio, trechosDe, filtroJuntar } from "./audio.mjs";
+import { montarAudio, trechosDe, filtroJuntar, codigoDeSaida } from "./audio.mjs";
 
 const PASTA = path.join(os.homedir(), ".pregacao-podcast");
 const TMP = path.join(PASTA, "tmp");
@@ -112,7 +112,7 @@ function rodarProg(cmd, args, { timeoutMs = 30 * 60e3 } = {}) {
       clearTimeout(t);
       if (estourou) reject(Object.assign(new Error(`${path.basename(cmd)} demorou mais de ${Math.round(timeoutMs / 60e3)} min e foi interrompido.`), { estourou: true }));
       else if (code === 0) resolve(out);
-      else reject(new Error(`${path.basename(cmd)} saiu com erro ${code}: ${err.trim().split("\n").slice(-3).join(" | ").slice(0, 400)}`));
+      else reject(new Error(`${path.basename(cmd)} saiu com erro ${codigoDeSaida(code)}: ${err.trim().split("\n").slice(-3).join(" | ").slice(0, 400)}`));
     });
   });
 }
@@ -340,6 +340,7 @@ async function gerarAudio(cfg, ffmpeg, p) {
     });
     if (r.pausas) log(`  → ${r.pausas} pausas longas encurtadas (${Math.round(r.tirado)} s a menos).`);
     if (r.emendas.length) log(`  → ${trechos.length} trechos juntados; emenda(s) em ${r.emendas.map((e) => `${Math.floor(e / 60)}:${String(e % 60).padStart(2, "0")}`).join(", ")} do áudio.`);
+    if (r.ganhos.some(Boolean)) log(`  → volume dos trechos igualado antes de juntar: ${r.ganhos.map((g) => `${g > 0 ? "+" : ""}${g} dB`).join(", ")}.`);
     const mb = fs.statSync(r.arquivo).size / 1e6;
     if (mb > 49.5) throw new Error(`O MP3 ficou grande demais (${mb.toFixed(1)} MB).`);
     return { arquivo: r.arquivo, mb, emendas: r.emendas };
