@@ -192,7 +192,11 @@ export async function GET(request) {
   const busca = new URL(request.url).search;
   if (busca === "?o=ao-vivo") return aoVivo();
   if (busca === "?o=saude") return saude();
-  if (busca === "?o=push") return cache({ chave: (process.env.ROTINA_TOKEN && chaves()?.publica) || "" }, 200, "public, max-age=3600, s-maxage=3600");
+  if (busca === "?o=push") {
+    const chave = (process.env.ROTINA_TOKEN && chaves()?.publica) || "";
+    const seg = chave ? 3600 : 60; // desligado: guarda pouco, para o botão aparecer logo depois de ligar
+    return cache({ chave }, 200, `public, max-age=${seg}, s-maxage=${seg}`);
+  }
   if (busca === "?o=biblia-versoes") return bibliaVersoes();
   if (busca.startsWith("?o=biblia&")) {
     const pedido = await pedidoValido(busca);
