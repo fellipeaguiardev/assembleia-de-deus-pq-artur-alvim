@@ -323,6 +323,19 @@ function addHighlightToCalendar() {
   const n = nextHighlight();
   if (!n) return;
   if (n.kind === "event") return addEventToCalendar(n.ev.id);
+  if (n.mudanca) {
+    // culto de uma data especial: só naquele dia, sem repetir
+    const dia = spISO(n.date);
+    return downloadICS({
+      uid: `culto-${dia}-${n.time.replace(":", "")}`,
+      title: n.title,
+      start: icsLocal(dia, n.time),
+      end: icsLocal(dia, n.time, serviceMinutes(n.day, { name: n.title, time: n.time })),
+      location: `${data.church.name} — ${data.church.address}`,
+      description: `${n.title} — ${mudancaDia(n.mudanca)}, às ${n.time}.`,
+      url: location.origin + "/cultos",
+    });
+  }
   const match = (i) => i.time === n.time && i.name === (n.baseName || n.title);
   const di = data.services.findIndex((d) => d.day === n.day && (d.items || []).some(match));
   if (di >= 0) addServiceToCalendar(di, data.services[di].items.findIndex(match), !!n.monthly);

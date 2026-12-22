@@ -667,10 +667,10 @@ function nextHighlightHTML() {
   </div>`;
   }
   const now = new Date();
-  const live = n.date <= now && now - n.date < 90 * 60000;
+  const live = !n.aConfirmar && n.date <= now && now - n.date < 90 * 60000;
   const isEvent = n.kind === "event";
   const maps = isEvent ? n.ev.mapsUrl || data.church.mapsUrl : data.church.mapsUrl;
-  const when = live ? "Acontecendo agora" : `${capitalize(relativeDayLabel(n.date))} · ${n.time || ""}`;
+  const when = live ? "Acontecendo agora" : `${capitalize(relativeDayLabel(n.date))} · ${n.aConfirmar ? "horário a confirmar" : n.time || ""}`;
   return `
   <div class="next-wrap container">
     <article class="next-card" data-reveal>
@@ -685,6 +685,7 @@ function nextHighlightHTML() {
         <div class="next-meta">
           <span class="${live ? "is-live" : ""}">${live ? '<i class="live-dot"></i>' : icon("clock", 16)} ${esc(when)}</span>
           ${n.location ? `<span>${icon("pin", 16)} ${esc(n.location)}</span>` : ""}
+          ${n.mudanca?.recado ? `<span>${icon("megaphone", 16)} ${esc(n.mudanca.recado)}</span>` : ""}
           ${n.with ? `<span>${icon("school", 16)} Com ${esc(movedLabel(n.with))}</span>` : ""}
         </div>
         <div class="next-actions">
@@ -694,7 +695,7 @@ function nextHighlightHTML() {
               ? `<button class="btn btn-ghost btn-sm" type="button" data-id="${esc(n.ev.id)}" data-onclick="openEventModal(this.dataset.id)">Ver detalhes</button>`
               : `<a class="btn btn-ghost btn-sm" href="/cultos">Ver programação</a>`
           }
-          <button class="btn btn-ghost btn-sm" type="button" data-onclick="addHighlightToCalendar()">${icon("calendar", 15)} ${isEvent ? "Adicionar à agenda" : n.monthly ? "Lembrar todo mês" : "Lembrar toda semana"}</button>
+          ${n.aConfirmar ? "" : `<button class="btn btn-ghost btn-sm" type="button" data-onclick="addHighlightToCalendar()">${icon("calendar", 15)} ${isEvent || n.mudanca ? "Adicionar à agenda" : n.monthly ? "Lembrar todo mês" : "Lembrar toda semana"}</button>`}
         </div>
       </div>
     </article>
@@ -703,10 +704,19 @@ function nextHighlightHTML() {
 
 function announcementsHTML() {
   const list = activeAnnouncements();
-  if (!list.length) return "";
+  // Mudança de culto nos próximos 7 dias (Painel → Cultos) entra sozinha, antes dos avisos.
+  const mudancas = mudancasDeCulto(SITE_SHARED.spToday(), 7);
+  if (!list.length && !mudancas.length) return "";
   return `
   <section class="block tight announce-block">
     <div class="container narrow" data-stagger>
+      ${mudancas
+        .map((m) => `
+        <div class="announce">
+          <span class="announce-icon">${icon("calendar", 18)}</span>
+          <p><strong>${esc(mudancaDia(m))}:</strong> ${esc(mudancaTexto(m))}</p>
+        </div>`)
+        .join("")}
       ${list
         .map((a) => {
           const color = /^#[0-9a-f]{3,8}$/i.test(a.color) ? a.color : "#E3A857";
@@ -982,6 +992,15 @@ function socialHTML() {
 /* ============================================================
    PÁGINAS INTERNAS
    ============================================================ */
+function mudancasDeCultoHTML() {
+  const lista = mudancasDeCulto();
+  if (!lista.length) return "";
+  return `<div class="schedule-day schedule-mudancas">
+        <h2>Mudanças nos próximos dias</h2>
+        ${lista.map((m) => `<div class="schedule-item"><span><strong>${esc(mudancaDia(m))}:</strong> ${esc(mudancaTexto(m))}</span></div>`).join("")}
+      </div>`;
+}
+
 function schedulePageHTML() {
   const next = nextScheduledService();
   return (
@@ -989,6 +1008,7 @@ function schedulePageHTML() {
     `
   <section class="block">
     <div class="container">
+      ${mudancasDeCultoHTML()}
       <h2 class="sr-only">Cultos da semana</h2>
       <div class="schedule-grid" data-stagger>
         ${data.services
@@ -999,7 +1019,7 @@ function schedulePageHTML() {
             ${serviceLines(d)
               .map((l) => {
                 const ii = d.items.indexOf(l.item);
-                const isNext = next && next.day === d.day && next.time === l.time && next.name === l.name;
+                const isNext = next && !next.mudanca && next.day === d.day && next.time === l.time && next.name === l.name;
                 const canCal = weekdayIndex(d.day) >= 0 && /^\d{1,2}:\d{2}$/.test(l.time || "");
                 const when = l.monthly ? l.note : l.note ? `semanal, ${l.note}` : "toda semana";
                 return `<div class="schedule-item ${isNext ? "is-next" : ""} ${l.monthly ? "is-monthly" : ""}">
@@ -1097,10 +1117,9 @@ function horaDaTransmissao(v) {
   const d = parseISODate(v.date);
   if (!d) return "";
   const titulo = normalizeText(v.title);
-  const dia = (data.services || []).find((s) => weekdayIndex(s.day) === d.getDay());
-  const culto = (dia?.items || []).find((i) => [i.name, i.monthly?.name].some((n) => n && titulo.includes(normalizeText(n))));
-  const hm = String(culto?.time || "").match(/^(\d{1,2}):(\d{2})/);
-  return hm ? `${hm[1].padStart(2, "0")}:${hm[2]}` : "";
+  const doDia = cultosDoDia(v.date).filter((c) => !c.cancelado);
+  const culto = doDia.find((c) => [c.name, c.baseName].some((n) => n && titulo.includes(normalizeText(n))));
+  return culto?.hm || "";
 }
 
 function videoAgendado(v, agora = new Date()) {

@@ -700,10 +700,84 @@ function toggleSection(i) {
 }
 
 /* ---- CULTOS ---- */
+/* Mudanças em datas especiais (data.cultosDatas, nas configurações do site): js/core.js,
+   mudancasDeCulto. As que já passaram há mais de 30 dias saem ao salvar. */
+const MUDANCA_TIPOS = { muda: "Muda o nome ou o horário", cancela: "Não vai ter o culto", extra: "Culto a mais neste dia" };
+
+function mudancasCultoAdminHTML() {
+  const lista = data.cultosDatas || [];
+  const cards = lista
+    .map((m, i) => {
+      const doDia = (data.services || []).filter((d) => m.data && weekdayIndex(d.day) === diaSemanaISO(m.data)).flatMap((d) => (d.items || []).map((it) => ({ time: it.time, name: serviceNameOn(it, new Date(m.data + "T12:00:00")) })));
+      const existe = m.tipo === "extra" || doDia.some((c) => c.time === m.culto);
+      const texto = m.data && existe ? mudancaTexto(m) : "";
+      const passou = m.data && m.data < SITE_SHARED.spToday();
+      const situacao = !m.data
+        ? "Escolha a data."
+        : passou
+          ? "Já passou: não aparece mais no site."
+          : m.tipo !== "extra" && !doDia.length
+            ? "Neste dia da semana não há culto na programação. Use “Culto a mais neste dia”."
+            : !existe
+              ? "Escolha qual culto."
+              : !mudancaCompleta(m)
+                ? m.tipo === "extra" ? "Escreva o nome do culto." : "Ainda não aparece no site: preencha o nome, o horário ou um recado."
+                : `No site: “${mudancaDia(m)}: ${texto}”`;
+      return `
+          <div class="admin-list-item" role="group" aria-label="Mudança ${i + 1}">
+            <div class="field-row compact">
+              ${field("Data", `<input type="date" value="${esc(m.data)}" onchange="mudancaCultoSet(${i},'data',this.value)">`)}
+              ${field("O que muda", `<select onchange="mudancaCultoSet(${i},'tipo',this.value)">${Object.entries(MUDANCA_TIPOS).map(([k, t]) => `<option value="${k}" ${m.tipo === k ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+              ${m.tipo === "extra" ? "" : field("Qual culto", `<select onchange="mudancaCultoSet(${i},'culto',this.value)"><option value="">Escolha…</option>${doDia.map((c) => `<option value="${esc(c.time)}" ${m.culto === c.time ? "selected" : ""}>${esc(c.time)} · ${esc(c.name)}</option>`).join("")}</select>`)}
+              ${m.tipo === "cancela" ? "" : field(m.tipo === "extra" ? "Nome do culto" : "Nome novo (vazio = o mesmo)", `<input type="text" maxlength="80" value="${esc(m.nome)}" placeholder="Ex.: Culto da Virada" onchange="mudancaCultoSet(${i},'nome',this.value)">`)}
+              ${m.tipo === "cancela" ? "" : field(m.tipo === "extra" ? "Horário" : "Horário novo (vazio = o mesmo)", `<input type="time" value="${esc(m.hora)}" ${m.confirmar ? "disabled" : ""} onchange="mudancaCultoSet(${i},'hora',this.value)">`)}
+              ${m.tipo === "cancela" ? "" : `<label class="check"><input type="checkbox" ${m.confirmar ? "checked" : ""} onchange="mudancaCultoSet(${i},'confirmar',this.checked)"> Horário a confirmar</label>`}
+              ${field("Recado (opcional)", `<input type="text" maxlength="160" value="${esc(m.recado)}" placeholder="Ex.: Traga um prato para a ceia." onchange="mudancaCultoSet(${i},'recado',this.value)">`)}
+            </div>
+            <button class="icon-btn" type="button" onclick="mudancaCultoRemover(${i})" aria-label="Excluir mudança ${i + 1}">🗑️</button>
+            <p class="field-hint mudanca-previa">${esc(situacao)}</p>
+          </div>`;
+    })
+    .join("");
+  return `
+      <div class="admin-card" id="mudancasCulto">
+        <div class="admin-card-head"><h3>Mudanças em datas especiais</h3></div>
+        <p class="field-hint">Para um dia só, sem mexer na programação da semana. Ex.: dia 31 tem Culto da Virada, ou na quinta o culto acaba mais cedo. O site avisa na página inicial nos 7 dias antes e volta ao normal sozinho.</p>
+        ${cards}
+        <button class="btn btn-ghost btn-sm" type="button" onclick="mudancaCultoAdicionar()">+ Adicionar data</button>
+      </div>`;
+}
+
+function mudancaCultoAdicionar() {
+  data.cultosDatas = [...(data.cultosDatas || []), { id: crypto.randomUUID(), data: "", tipo: "muda", culto: "", nome: "", hora: "", confirmar: false, recado: "" }];
+  renderAdmin(); // só grava quando a pessoa preencher algo
+  document.querySelector("#mudancasCulto .admin-list-item:last-of-type input")?.focus();
+}
+
+function mudancaCultoSet(i, key, val) {
+  const m = { ...data.cultosDatas[i], [key]: typeof val === "boolean" ? val : String(val).trim() };
+  if (key === "data" || key === "tipo") {
+    // um culto só naquele dia da semana: já escolhe
+    const doDia = (data.services || []).filter((d) => m.data && weekdayIndex(d.day) === diaSemanaISO(m.data)).flatMap((d) => d.items || []);
+    if (m.tipo === "extra") m.culto = "";
+    else if (!doDia.some((it) => it.time === m.culto)) m.culto = doDia.length === 1 ? doDia[0].time : "";
+  }
+  const limite = somaDiasISO(SITE_SHARED.spToday(), -30);
+  data.cultosDatas = data.cultosDatas.map((x, k) => (k === i ? m : x)).filter((x) => x === m || !x.data || x.data >= limite);
+  persist({ rerenderAdmin: true });
+}
+
+function mudancaCultoRemover(i) {
+  if (!confirm("Excluir esta mudança? O culto volta ao normal nesse dia.")) return;
+  data.cultosDatas = data.cultosDatas.filter((_, k) => k !== i);
+  persist({ rerenderAdmin: true });
+}
+
 function tabServices() {
   return `
     ${topbar("Horários dos cultos", `<button class="btn btn-primary btn-sm" type="button" onclick="addServiceDay()">+ Adicionar dia</button>`)}
     <p class="admin-note">Use o nome do dia da semana (Domingo, Segunda, Terça…). O site usa esses horários para mostrar o próximo culto na página inicial.</p>
+    ${mudancasCultoAdminHTML()}
     ${
       data.services.length
         ? data.services

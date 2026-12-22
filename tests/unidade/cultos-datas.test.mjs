@@ -21,6 +21,7 @@ ctx.globalThis = ctx;
 vm.createContext(ctx);
 vm.runInContext("var IS_LOCALHOST = false;", ctx);
 for (const f of ["js/compartilhado.js", "js/core.js"]) vm.runInContext(readFileSync(new URL(f, raiz), "utf8"), ctx, { filename: f });
+ctx.capitalize = (t) => (t ? t[0].toUpperCase() + t.slice(1) : ""); // js/site.js
 const js = (code) => vm.runInContext(code, ctx);
 
 // Programação real da igreja: EBD no domingo 09:00; no 3º domingo é Ceia e a lição vai para a terça.
@@ -70,4 +71,42 @@ test("recesso: a programação escreve 'em recesso, volta em 03/01' na linha da 
   aviso({ ativo: false });
   assert.equal(js("serviceLines(data.services[0])[0].note"), "exceto no 3º domingo do mês");
   assert.match(js("serviceLines(data.services[1])[0].extra"), /com a lição da EBD/);
+});
+
+/* ---------- Mudanças em datas especiais ---------- */
+const datas = (lista) => {
+  aviso();
+  js(`data.cultosDatas = ${JSON.stringify(lista)};`);
+};
+const textos = (de, dias) => js(`mudancasDeCulto("${de}", ${dias}).map((m) => mudancaDia(m) + ": " + mudancaTexto(m))`);
+const VIRADA = { id: "v", data: "2026-12-31", tipo: "muda", culto: "19:30", nome: "Culto da Virada", confirmar: true };
+
+test("data especial: Culto da Virada com horário a confirmar no lugar do culto da quinta", () => {
+  datas([VIRADA]);
+  const n = js('nextScheduledService(new Date("2026-12-31T20:00:00-03:00"))');
+  assert.deepEqual([n.name, n.aConfirmar, n.time], ["Culto da Virada", true, ""]);
+  assert.deepEqual([...textos("2026-12-24", 7)], ["Quinta-feira, 31/12: Culto da Virada com horário a confirmar (no lugar de Culto Público, 19:30)."]);
+  datas([{ ...VIRADA, confirmar: false, hora: "22:00", recado: "Traga a família." }]);
+  assert.equal(js('nextScheduledService(new Date("2026-12-31T20:00:00-03:00")).date.toISOString()'), "2027-01-01T01:00:00.000Z");
+  assert.deepEqual([...textos("2026-12-31", 0)], ["Quinta-feira, 31/12: Culto da Virada às 22:00 (no lugar de Culto Público, 19:30). Traga a família."]);
+  assert.equal(textos("2027-01-01", 60).length, 0); // passou o dia: some
+});
+
+test("data especial: culto cancelado sai do próximo culto; culto a mais entra", () => {
+  datas([{ id: "a", data: "2026-12-24", tipo: "cancela", culto: "19:30" }, { id: "b", data: "2026-12-25", tipo: "extra", nome: "Culto de Natal", hora: "10:00" }]);
+  assert.deepEqual(proximo("2026-12-24T12:00"), { nome: "Culto de Natal", quando: "2026-12-25T13:00:00.000Z", com: "" });
+  assert.deepEqual([...textos("2026-12-24", 7)], ["Quinta-feira, 24/12: não haverá Culto Público (19:30).", "Sexta-feira, 25/12: Culto de Natal às 10:00."]);
+});
+
+test("data especial: só o horário, só o recado, e incompleta (não conta)", () => {
+  const m = { id: "a", data: "2026-12-24", tipo: "muda", culto: "19:30" };
+  datas([{ ...m, hora: "18:00" }]);
+  assert.deepEqual([...textos("2026-12-24", 0)], ["Quinta-feira, 24/12: Culto Público às 18:00, e não às 19:30."]);
+  datas([{ ...m, recado: "Vai acabar mais cedo." }]);
+  assert.deepEqual([...textos("2026-12-24", 0)], ["Quinta-feira, 24/12: Culto Público às 19:30. Vai acabar mais cedo."]);
+  for (const x of [m, { ...m, culto: "", nome: "X" }, { ...m, tipo: "extra" }, { ...m, data: "lixo", nome: "X" }, null]) {
+    datas([x]);
+    assert.equal(textos("2026-12-01", 60).length, 0, JSON.stringify(x));
+    assert.equal(proximo("2026-12-24T12:00").nome, "Culto Público");
+  }
 });

@@ -104,6 +104,8 @@ const defaultData = {
   // ex.: recesso de fim de ano. "ate" (AAAA-MM-DD, opcional): a partir desse dia o aviso some sozinho.
   // "pausa": enquanto o aviso está no ar, some o cartão "Próxima lição"/"Lição de hoje".
   ebdAviso: { ativo: true, texto: "A EBD está em recesso de fim de ano e volta em janeiro. Até lá, continue firme na Palavra!", ate: "2027-01-03", pausa: true },
+  // Cultos em datas especiais (Painel → Cultos): mudancasDeCulto, mais abaixo.
+  cultosDatas: [],
   // Biblioteca dos Jovens (Painel → Biblioteca). Regras vindas da planilha da
   // biblioteca; os números são usados pelo painel ao emprestar e renovar.
   library: {
@@ -212,6 +214,7 @@ const SETTINGS_KEYS = [
   "firstVisit",
   "ebdSync",
   "ebdAviso",
+  "cultosDatas",
   "library",
   "podcastFeed",
 ];
@@ -544,35 +547,86 @@ function horaMinuto(t) {
 // Data e hora de Brasília como texto (para o cartão), em qualquer fuso do aparelho.
 const spFormata = (date, opts) => date.toLocaleDateString("pt-BR", { timeZone: SP_FUSO, ...opts });
 
-// Próximo horário de culto, calculado a partir da programação semanal.
-function nextScheduledService(now = new Date()) {
-  let best = null;
-  const hoje = spISO(now);
+/* ---------- Mudanças em datas especiais (Painel → Cultos) ----------
+   Um dia fora do normal, sem mexer na programação da semana:
+     { id, data: "2026-12-31", tipo, culto, nome, hora, confirmar, recado }
+   - tipo "cancela": naquele dia não tem o culto das "culto" (ex.: "19:30");
+   - tipo "muda": o culto das "culto" muda de nome e/ou de horário, ou só ganha um
+     recado (nome e hora vazios = os de sempre; sem nada preenchido, não conta);
+   - tipo "extra": um culto a mais.
+   confirmar: true = "horário a confirmar". Passou o dia, some do site sozinha. */
+const mudancaCompleta = (m) => {
+  const tem = (k) => !!String(m?.[k] || "").trim();
+  if (m?.tipo === "extra") return tem("nome");
+  return !!m && tem("culto") && (m.tipo === "cancela" || tem("nome") || tem("hora") || tem("recado") || m.confirmar === true);
+};
+function mudancasDeCulto(de = SITE_SHARED.spToday(), dias = 60) {
+  const ate = somaDiasISO(de, dias);
+  return (Array.isArray(data.cultosDatas) ? data.cultosDatas : [])
+    .filter((m) => m && /^\d{4}-\d{2}-\d{2}$/.test(m.data || "") && m.data >= de && m.data <= ate && mudancaCompleta(m))
+    .sort((a, b) => a.data.localeCompare(b.data) || String(a.hora || "99").localeCompare(String(b.hora || "99")));
+}
+
+// Os cultos de um dia do calendário (AAAA-MM-DD), já com a troca do mês, o recesso da
+// EBD e as mudanças da data. Quem foi cancelado vem com cancelado: true.
+function cultosDoDia(dia) {
+  const civil = new Date(dia + "T12:00:00"); // só para "que semana do mês é" (dia do calendário)
+  const mudancas = mudancasDeCulto(dia, 0);
+  const out = [];
   for (const d of data.services || []) {
-    const wd = weekdayIndex(d.day);
-    if (wd < 0) continue;
+    if (weekdayIndex(d.day) !== diaSemanaISO(dia)) continue;
     for (const it of d.items || []) {
       const hm = horaMinuto(it.time);
       if (!hm) continue;
-      let add = (wd - diaSemanaISO(hoje) + 7) % 7;
-      // Considera o culto "atual" até 90 min depois do início.
-      if (add === 0 && spInstante(hoje, hm).getTime() + 90 * 60000 < now.getTime()) add = 7;
-      // Recesso da EBD: pula os domingos sem aula (no dia da Ceia, o horário vale).
-      let dia, civil, name;
-      const semAula = () => isEbdService(name) && ebdEmPausa(dia);
-      const ultima = add + 7 * 7;
-      do {
-        dia = somaDiasISO(hoje, add);
-        civil = new Date(dia + "T12:00:00"); // só para "que semana do mês é" (dia do calendário)
-        name = serviceNameOn(it, civil);
-        add += 7;
-      } while (semAula() && add <= ultima);
-      if (semAula()) continue;
-      const date = spInstante(dia, hm);
-      if (!best || date < best.date) best = { date, name, baseName: it.name, monthly: name !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
+      const normal = serviceNameOn(it, civil);
+      const m = mudancas.find((x) => x.tipo !== "extra" && x.culto === it.time);
+      const c = { hm, name: normal, baseName: it.name, monthly: normal !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
+      if (m?.tipo === "cancela") Object.assign(c, { cancelado: true, mudanca: m });
+      else if (m) {
+        const novo = m.confirmar ? null : horaMinuto(m.hora) || hm;
+        Object.assign(c, { name: String(m.nome || "").trim() || normal, normal, hm: novo, time: novo || "", mudanca: m });
+      }
+      else if (isEbdService(normal) && ebdEmPausa(dia)) continue; // recesso: não tem aula
+      out.push(c);
     }
   }
-  return best;
+  for (const m of mudancas.filter((x) => x.tipo === "extra")) {
+    const novo = m.confirmar ? null : horaMinuto(m.hora);
+    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", mudanca: m });
+  }
+  return out;
+}
+
+// "Culto da Virada às 22:00 (no lugar de Culto Público, 19:30)."
+function mudancaTexto(m) {
+  const c = cultosDoDia(m.data).find((x) => x.mudanca === m);
+  if (!c) return "";
+  const recado = String(m.recado || "").trim();
+  const fim = recado ? ` ${recado}` : "";
+  if (c.cancelado) return `não haverá ${c.name} (${c.time}).${fim}`;
+  const hora = c.hm ? `às ${c.hm}` : "com horário a confirmar";
+  if (m.tipo === "extra") return `${c.name} ${hora}.${fim}`;
+  if (c.name !== c.normal) return `${c.name} ${hora} (no lugar de ${c.normal}, ${m.culto}).${fim}`;
+  return `${c.name} ${hora}${!c.hm || c.hm === horaMinuto(m.culto) ? "" : `, e não às ${m.culto}`}.${fim}`;
+}
+// "Quinta-feira, 31/12"
+const mudancaDia = (m) => capitalize(spFormata(spInstante(m.data, "12:00"), { weekday: "long", day: "2-digit", month: "2-digit" }));
+
+// Próximo culto: o primeiro dos próximos 60 dias que ainda não passou.
+function nextScheduledService(now = new Date()) {
+  const hoje = spISO(now);
+  for (let k = 0; k <= 60; k++) {
+    const dia = somaDiasISO(hoje, k);
+    const lista = cultosDoDia(dia)
+      .filter((c) => !c.cancelado)
+      // sem horário ainda: fica depois dos outros do dia
+      .map(({ hm, ...c }) => ({ ...c, date: spInstante(dia, hm || "23:59"), aConfirmar: !hm }))
+      // Considera o culto "atual" até 90 min depois do início.
+      .filter((c) => c.date.getTime() + 90 * 60000 >= now.getTime())
+      .sort((a, b) => a.date - b.date);
+    if (lista.length) return lista[0];
+  }
+  return null;
 }
 
 // Evento com horário que começou há mais de 90 min já não é o "próximo" (AUD-36).
@@ -601,6 +655,8 @@ function nextHighlight() {
       baseName: svc.baseName,
       monthly: svc.monthly,
       with: svc.with,
+      mudanca: svc.mudanca,
+      aConfirmar: svc.aConfirmar,
       time: svc.time,
       day: svc.day,
       location: data.church.name,
@@ -1098,6 +1154,7 @@ async function loadData() {
         firstVisit: { ...defaultData.firstVisit, ...(saved.firstVisit || {}) },
         ebdSync: { ...defaultData.ebdSync, ...(saved.ebdSync || {}) },
         ebdAviso: { ...defaultData.ebdAviso, ...(saved.ebdAviso || {}) },
+        cultosDatas: Array.isArray(saved.cultosDatas) ? saved.cultosDatas : [],
         library: { ...defaultData.library, ...(saved.library || {}) },
         socials: { ...defaultData.socials, ...(saved.socials || {}) },
         donations: { ...defaultData.donations, ...(saved.donations || {}) },
