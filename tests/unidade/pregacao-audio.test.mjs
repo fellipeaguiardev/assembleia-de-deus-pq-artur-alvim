@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { trechosDe, codigoDeSaida, lufsDe, ganhosPara, medirVolume, kbpsPara, argsCorte, argsJuntar, filtroJuntar, cortesDoSilencio, filtroPausas, emendasSemPausas, argsMp3, montarAudio, duracaoDe, ffprobeDe } from "../../scripts/pregacao/audio.mjs";
+import { trechosDe, conferirTrechos, codigoDeSaida, lufsDe, ganhosPara, medirVolume, kbpsPara, argsCorte, argsJuntar, filtroJuntar, cortesDoSilencio, filtroPausas, emendasSemPausas, argsMp3, montarAudio, duracaoDe, ffprobeDe } from "../../scripts/pregacao/audio.mjs";
 
 test("trechosDe: com trechos usa eles; sem, o vídeo da linha", () => {
   assert.deepEqual(trechosDe({ video_id: "A", inicio: 10, fim: null, trechos: [{ video: "A", inicio: 10 }, { video: "B", inicio: 0, fim: 60 }] }), [
@@ -15,6 +15,12 @@ test("trechosDe: com trechos usa eles; sem, o vídeo da linha", () => {
     { video: "B", inicio: 0, fim: 60 },
   ]);
   assert.deepEqual(trechosDe({ video_id: "A", inicio: 10, fim: 70, trechos: null }), [{ video: "A", inicio: 10, fim: 70 }]);
+});
+
+test("conferirTrechos (N-55): só número de verdade, até 24 h, com o fim depois do início", () => {
+  conferirTrechos([{ video: "A", inicio: 0, fim: null }, { video: "B", inicio: 10, fim: 86400 }]);
+  for (const t of [{ inicio: "10" }, { inicio: NaN }, { inicio: null }, { inicio: -1 }, { inicio: 86401 }, { inicio: 0, fim: 86401 }, { inicio: 50, fim: 50 }, { inicio: 0, fim: "60" }])
+    assert.throws(() => conferirTrechos([{ inicio: 0, fim: 5 }, t]), (e) => e.definitivo === true && /trecho 2 está com o tempo errado/.test(e.message), JSON.stringify(t));
 });
 
 test("codigoDeSaida (N-51): o código do Windows volta a ter sinal", () => {

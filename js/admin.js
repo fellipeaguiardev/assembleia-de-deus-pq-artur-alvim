@@ -1451,7 +1451,7 @@ function validarTrechos(lista, partes) {
     if (!partes.includes(t.video)) return `Escolha a parte do culto${n}.`;
     if (t.inicio === null) return `Digite onde a pregação começa${n} (ex.: 1:22:00).`;
     if (Number.isNaN(t.inicio) || Number.isNaN(t.fim)) return `Escreva o horário como no YouTube: 1:22:00${n}.`;
-    if (t.inicio > 99999 || (t.fim !== null && t.fim > 99999)) return `Horário grande demais${n}.`;
+    if (t.inicio > 86400 || (t.fim !== null && t.fim > 86400)) return `Horário grande demais${n}.`;
     if (t.fim !== null && t.fim <= t.inicio) return `O fim precisa ser depois do início${n}.`;
     const ant = lista[k - 1];
     if (ant && ant.video === t.video && (ant.fim === null || t.inicio < ant.fim)) return `Os trechos ${k} e ${k + 1} são da mesma parte e se sobrepõem.`;

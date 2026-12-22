@@ -61,6 +61,10 @@ test("N-01 + N-13/N-14: painel grava trechos certos; partes, emendas e trechos e
       upd("trechos", T([{ video: v, inicio: 100, fim: 900 }, { video: w, inicio: 0, fim: 60 }, { video: v, inicio: 500, fim: 1200 }]), "jsonb"),
       /pregacoes_trechos_check/,
     );
+    // N-55: o tempo vai até 24 h, como a duração da live
+    await assert.rejects(upd("trechos", T([{ video: v, inicio: 100, fim: 86401 }]), "jsonb"), /pregacoes_trechos_check/);
+    await assert.rejects(upd("trechos", T([{ video: v, inicio: 86401 }]), "jsonb"), /pregacoes_trechos_check/);
+    await upd("trechos", T([{ video: v, inicio: 100, fim: 86400 }]), "jsonb");
     // N-14: trecho de uma live que não é parte deste culto
     await assert.rejects(upd("trechos", T([{ video: v, inicio: 100, fim: 900 }, { video: id11("Z"), inicio: 0 }]), "jsonb"), /pregacoes_trechos_partes_check/);
     // ordem certa, sem sobreposição: passa

@@ -8,6 +8,7 @@
 --    em seguida, nesta ordem:
 --      20261221180000_partes_ocultas.sql
 --      20261222100000_pregacao_regras.sql
+--      20261222150000_pregacao_trechos_24h.sql
 --    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode, DEPOIS de
 -- 20261221120000_culto_em_partes.sql e de 20261218130000_pregacao_arquivar.sql

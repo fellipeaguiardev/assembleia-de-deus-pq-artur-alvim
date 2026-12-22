@@ -103,7 +103,7 @@ export function limparPregacao(o, { minMinutos = PREGACAO_MIN_MINUTOS } = {}) {
 export const MIN_TRECHO_S = 120; // parte com menos de 2 min de pregação não vira trecho (aparece no painel)
 const EMENDA_S = 120; // "perto do fim" de uma parte / "perto do começo" da seguinte
 const MAX_TRECHOS = 9; // como o banco (pregacao_trechos_ok)
-const TEMPO_MAX_S = 99999; // o banco aceita até 5 dígitos de segundos (27 h)
+const TEMPO_MAX_S = 86400; // 24 h, como o banco (pregacao_trechos_ok e videos.duracao)
 const NIVEL = { alta: 0, media: 1, baixa: 2 };
 export const menorConfianca = (lista) => lista.reduce((pior, c) => ((NIVEL[c] ?? 2) > (NIVEL[pior] ?? 2) ? c : pior), "alta");
 
@@ -160,7 +160,7 @@ export function juntarTrechos(o, { minMinutos = PREGACAO_MIN_MINUTOS } = {}) {
   }
   lista.sort((a, b) => a.parte - b.parte || a.inicio - b.inicio);
   // Só o que o banco aceita (pregacao_trechos_ok), senão pregacao_salvar recusa, nada
-  // fica gravado e o culto volta ao Gemini a cada hora (N-06): tempo de até 5 dígitos,
+  // fica gravado e o culto volta ao Gemini a cada hora (N-06): tempo de até 24 h,
   // dois trechos da mesma parte sem sobrepor (comparando com o último que ficou) e no
   // máximo 9 trechos.
   const aceitos = [];

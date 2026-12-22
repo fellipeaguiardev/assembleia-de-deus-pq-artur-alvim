@@ -2,6 +2,12 @@
 -- Pregação: regras mais firmes para partes, trechos, emendas e o áudio
 -- (2ª auditoria: N-12, N-13, N-14 e N-54)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (pregacao_trechos_ok).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261222150000_pregacao_trechos_24h.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode, DEPOIS de
 -- 20261221150000_pregacao_trechos_painel.sql. Pode rodar de novo: na
 -- segunda vez não muda nada. Nada muda para a equipe nem para o programa

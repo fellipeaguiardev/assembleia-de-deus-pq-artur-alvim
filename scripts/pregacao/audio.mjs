@@ -34,6 +34,7 @@ export const MAX_AUDIO_S = 12000;
 // Volume do podcast (LUFS) e o máximo que um trecho sobe ou desce para chegar nele.
 export const ALVO_LUFS = -16;
 export const GANHO_MAX_DB = 30;
+export const MAX_TEMPO_S = 86400; // tempo dentro da live: até 24 h, como videos.duracao (N-55)
 
 // Erro que não melhora tentando de novo (trecho vazio, pregação longa demais): o
 // programa conta as 3 tentativas de uma vez e avisa a equipe na hora.
@@ -45,6 +46,14 @@ const hm = (s) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60
 // Linha de public.pregacoes → trechos [{ video, inicio, fim }] (sem trechos: o vídeo da linha).
 export function trechosDe(p) {
   return Array.isArray(p?.trechos) && p.trechos.length ? p.trechos.map((t) => ({ video: t.video, inicio: t.inicio, fim: t.fim ?? null })) : [{ video: p.video_id, inicio: p.inicio, fim: p.fim ?? null }];
+}
+
+// Os tempos vão para a linha de comando do ffmpeg (-ss/-to): só número de verdade,
+// dentro de 24 h e com o fim depois do início. O banco já garante; é a segunda trava (N-55).
+export function conferirTrechos(trechos) {
+  const ok = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= MAX_TEMPO_S;
+  const ruim = trechos.findIndex((t) => !ok(t.inicio) || (t.fim != null && (!ok(t.fim) || t.fim <= t.inicio)));
+  if (ruim >= 0) throw definitivo(`O trecho ${ruim + 1} está com o tempo errado: confira o início e o fim no painel.`);
 }
 
 // Bitrate (kbps, múltiplo de 8, de 32 a 64) para caber em LIMITE_MB.
@@ -206,6 +215,7 @@ export async function montarAudio({ ffmpeg, ffprobe = ffprobeDe(ffmpeg), trechos
   const arquivo = path.join(pasta, `${base}.mp3`);
   let pronto = false;
   try {
+    conferirTrechos(trechos);
     for (const [k, t] of trechos.entries()) {
       const entrada = arquivos.get(t.video);
       if (!entrada) throw new Error(`Falta o áudio da live ${t.video}.`);

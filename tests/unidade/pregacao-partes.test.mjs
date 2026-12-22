@@ -236,8 +236,8 @@ test("juntarTrechos: sobreposição conferida com o último trecho que ficou (n�
   assert.deepEqual(r.trechos.map((t) => [t.inicio, t.fim]), [[100, 3000], [3100, 3600]]);
 });
 
-test("juntarTrechos: tempo acima de 99999 s fica de fora; no máximo 9 trechos (com aviso)", () => {
-  const fora = juntarTrechos({ partes: P.slice(0, 2), duracoes: [null, null], trechos: [{ parte: 1, inicio: 600, fim: 3000 }, { parte: 2, inicio: 100000, fim: 100500 }], confianca: "alta" });
+test("juntarTrechos: tempo acima de 24 h fica de fora; no máximo 9 trechos (com aviso)", () => {
+  const fora = juntarTrechos({ partes: P.slice(0, 2), duracoes: [null, null], trechos: [{ parte: 1, inicio: 600, fim: 3000 }, { parte: 2, inicio: 86401, fim: 86900 }], confianca: "alta" });
   assert.deepEqual(fora.trechos.map((t) => t.video), [P[0]]);
   assert.ok(fora.avisos.some((a) => /Parte 2: tempo fora do vídeo/.test(a)));
   const muitos = juntarTrechos({

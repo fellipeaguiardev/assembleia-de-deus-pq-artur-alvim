@@ -58,7 +58,7 @@ import { spawn } from "node:child_process";
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "../../api/_lib/fonte.mjs";
 import { agruparLives, cultosDoBanco, cultoFechou, janelaMin, esperaFecharMs } from "./cultos.mjs";
 const duracaoTexto = (ms) => (ms % 3600e3 ? `${Math.floor(ms / 3600e3)} h ${Math.round((ms % 3600e3) / 60e3)} min` : `${ms / 3600e3} h`);
-import { montarAudio, trechosDe, filtroJuntar, codigoDeSaida } from "./audio.mjs";
+import { montarAudio, trechosDe, filtroJuntar, conferirTrechos, codigoDeSaida } from "./audio.mjs";
 
 const PASTA = path.join(os.homedir(), ".pregacao-podcast");
 const TMP = path.join(PASTA, "tmp");
@@ -326,6 +326,7 @@ async function baixarAudio(cfg, id) {
 async function gerarAudio(cfg, ffmpeg, p) {
   const trechos = trechosDe(p);
   if (trechos.some((t) => t.inicio == null)) throw new Error("Sem o início da pregação.");
+  conferirTrechos(trechos); // antes de baixar
   const arquivos = new Map();
   try {
     for (const v of [...new Set(trechos.map((t) => t.video))]) arquivos.set(v, await baixarAudio(cfg, v));
