@@ -615,6 +615,11 @@ O botão **Sair** encerra a liberação da sessão na hora (função `admin_ence
   `node scripts/csp.mjs --mostrar` e troque os hashes no `vercel.json` (o `verificar` e o `publicar`
   avisam). O teste `tests/csp-estrita.spec.mjs` abre o site com essa política valendo. A proteção
   principal contra XSS continua sendo o escape (`esc`) de todo conteúdo dinâmico.
+  A `Report-Only` não manda relatório para lugar nenhum (sem `report-uri`/`report-to`), de
+  propósito: quem mede se ela barraria algo é esse teste, que roda a cada envio ao GitHub (Actions,
+  "Smoke test") e falha se o navegador recusar qualquer coisa. Um coletor de relatórios precisaria da 12ª (última) função do
+  plano grátis da Vercel e seria um endereço público recebendo envios de qualquer um. No navegador
+  de quem visita, as recusas só aparecem no console (N-35).
 - **Função `sync-youtube`** (Supabase Edge Function): só aceita o agendamento, que manda o header
   `x-cron-secret` igual ao segredo `CRON_SECRET` **do Supabase** (Edge Functions → Secrets; não é o
   mesmo `CRON_SECRET` da Vercel), ou um admin com a entrada liberada — quem responde é o banco,
