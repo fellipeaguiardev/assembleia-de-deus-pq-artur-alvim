@@ -1949,6 +1949,17 @@ body.has-player .site-footer {
   font-size: calc(14.5px * var(--fs));
   font-weight: 600;
 }
+/* Celular estreito: o "Copiar" desce para baixo da chave (N-42). Ao lado, ele
+   deixava ~100 px e o CNPJ quebrava em 3 linhas, difícil de conferir de olho. */
+@media (max-width: 420px) {
+  .copy-field {
+    flex-wrap: wrap;
+    padding: 10px 10px 10px 14px;
+  }
+  .copy-field > span {
+    flex: 1 0 100%;
+  }
+}
 .copy-btn {
   display: grid;
   min-height: 38px;

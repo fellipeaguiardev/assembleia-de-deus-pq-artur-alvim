@@ -16,7 +16,7 @@ for (const largura of [320, 360, 375, 390]) {
     await page.waitForFunction(() => typeof renderSite === "function" && typeof mapDonationType === "function");
     await page.evaluate((chave) => {
       data.donationTypes = [
-        mapDonationType({ id: "a", name: "Dízimos e Ofertas", pix_key: "62.769.500/0001-10", pix_name: "Igreja de teste", sort_order: 1 }),
+        mapDonationType({ id: "a", name: "Dízimos e Ofertas", pix_key: "11.222.333/0001-81", pix_name: "Igreja de teste", sort_order: 1 }),
         mapDonationType({ id: "b", name: "Campanha Templo Novo", pix_key: chave, pix_name: "Tesouraria", sort_order: 2 }),
       ];
       renderSite();
@@ -36,5 +36,11 @@ for (const largura of [320, 360, 375, 390]) {
     const chave = page.locator(".copy-field > span", { hasText: "tesouraria" });
     await expect(chave).toHaveText(CHAVE_LONGA);
     expect(await chave.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    // A chave em CNPJ fica numa linha só: o "Copiar" desce para baixo dela (N-42)
+    const cnpj = page.locator(".copy-field > span", { hasText: "11.222.333" });
+    const linhas = await cnpj.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || "20")));
+    expect(linhas, "a chave em CNPJ quebrou em mais de uma linha").toBe(1);
+    const [k, b] = await page.locator(".copy-field").first().evaluate((el) => [el.querySelector("span").getBoundingClientRect(), el.querySelector(".copy-btn").getBoundingClientRect()].map((r) => ({ top: r.top, bottom: r.bottom })));
+    expect(b.top).toBeGreaterThanOrEqual(k.bottom - 1);
   });
 }
