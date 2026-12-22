@@ -70,20 +70,35 @@ function versiculos(spec, max) {
   return [...out];
 }
 
+// [16,17,18,20] → "16-18,20" (igual ao compactVerseList de js/bible.js): a grafia
+// única de uma lista de versículos (N-09).
+export function versiculosCompactos(nums) {
+  const out = [];
+  [...nums].sort((a, b) => a - b).forEach((n) => {
+    const ult = out[out.length - 1];
+    if (ult && n === ult[1] + 1) ult[1] = n;
+    else out.push([n, n]);
+  });
+  return out.map(([a, b]) => (a === b ? String(a) : `${a}-${b}`)).join(",");
+}
+
 // Imagem do versículo (api/imagem.mjs). A versão do desenho (js/compartilhado.js)
 // vai no endereço: mudou o desenho, o WhatsApp e a Vercel não reaproveitam a antiga.
 const imagemUrl = (q) => `${SITE_URL}/api/imagem?${q}&v=${S.IMAGEM_VERSAO}`;
 
-// { texto, referencia } de /biblia/<slug>/<cap>/<versículos>, ou null.
+// { texto, referencia, cap, spec } de /biblia/<slug>/<cap>/<versículos>, ou null.
+// cap e spec voltam na grafia única ("03" → 3, "16-16" → "16", "18,16" → "16,18"):
+// o /api/imagem redireciona as outras grafias para ela (N-09).
 export async function versiculoDaBiblia(slug, capStr, spec) {
   const idx = await bibliaIndice();
   const book = idx.books.find((b) => b.slug === slug);
   const cap = Number(capStr);
   if (!book || !cap || cap > book.chapters || !spec) return null;
   const texto = (await bibliaLivro(book.code)).chapters[cap - 1] || [];
-  const vs = versiculos(spec, texto.length);
+  const vs = versiculos(spec, texto.length).sort((a, b) => a - b);
   if (!vs.length) return null;
-  return { texto: limpa(vs.map((v) => semCabecalho(texto[v - 1])).join(" ")), referencia: `${book.name} ${cap}:${spec}` };
+  const unica = versiculosCompactos(vs);
+  return { texto: limpa(vs.map((v) => semCabecalho(texto[v - 1])).join(" ")), referencia: `${book.name} ${cap}:${unica}`, cap, spec: unica };
 }
 
 // { texto, referencia, iso } da Palavra Diária do dia (nunca de um dia futuro).
@@ -123,14 +138,17 @@ async function metaBiblia(param) {
   const cap = /^\d{1,3}$/.test(capStr) ? Number(capStr) : 0;
   if (!cap || cap > book.chapters) return nao;
   const texto = (await bibliaLivro(book.code)).chapters[cap - 1] || [];
-  const vs = versiculos(spec, texto.length);
+  const vs = versiculos(spec, texto.length).sort((a, b) => a - b);
   // Versículo que não existe no capítulo (/biblia/joao/3/99): o site mostra o capítulo
   // com um aviso; para o Google e a prévia, é 404 (antes saía o texto do versículo 1).
   if (spec && !vs.length) return { ...nao, title: `${book.name} ${cap}: versículo não encontrado` };
   const corpo = vs.length ? vs.map((v) => semCabecalho(texto[v - 1])).join(" ") : semCabecalho(texto.find((t) => t != null)) || "";
-  const ref = `${book.name} ${cap}${vs.length ? ":" + spec : ""}`;
+  // Grafia única dos versículos ("016" → "16", "18,16" → "16,18"): é a mesma do
+  // /api/imagem, então a prévia não passa por redirecionamento (N-09).
+  const unica = versiculosCompactos(vs);
+  const ref = `${book.name} ${cap}${vs.length ? ":" + unica : ""}`;
   const imagem = vs.length
-    ? { imagem: imagemUrl(`biblia=${encodeURIComponent(`${book.slug}/${cap}/${spec}`)}`), imagemAlt: `${ref}: ${truncate(corpo, 180)}`, ...IMAGEM_VERSICULO }
+    ? { imagem: imagemUrl(`biblia=${encodeURIComponent(`${book.slug}/${cap}/${unica}`)}`), imagemAlt: `${ref}: ${truncate(corpo, 180)}`, ...IMAGEM_VERSICULO }
     : {};
   // Descrição curta (o Google corta perto de 155): a referência primeiro (AUD-110).
   return { title: ref, description: `${ref}: ${truncate(corpo, 130)} (Bíblia Livre)`, ...oficial, ...imagem };

@@ -36,3 +36,41 @@ test("AUD-11: /api/dados recusa parâmetro que não seja ?o=ao-vivo (recusa guar
     assert.match(r.headers.get("Cache-Control"), /s-maxage=3600/);
   }
 });
+
+// N-09: cada grafia do mesmo versículo era desenhada de novo. Agora as outras
+// grafias redirecionam (301, guardado na CDN) para a única, sem desenhar; o que
+// nem é grafia do site dá 404.
+const imagem = (q) => imagemGET(new Request(`https://x.test/api/imagem?${q}`));
+const destino = (r) => decodeURIComponent(new URL(r.headers.get("Location")).search);
+
+test("N-09: outra grafia do mesmo versículo redireciona para a única, sem desenhar", async () => {
+  const casos = [
+    [`biblia=joao/3/016&v=${v}`, `?biblia=joao/3/16&v=${v}`],
+    [`biblia=joao/03/16&v=${v}`, `?biblia=joao/3/16&v=${v}`],
+    [`biblia=joao/3/16-16&v=${v}`, `?biblia=joao/3/16&v=${v}`],
+    [`biblia=joao/3/16,16,16&v=${v}`, `?biblia=joao/3/16&v=${v}`],
+    [`biblia=joao/3/18,16-17&formato=story&v=${v}`, `?biblia=joao/3/16-18&formato=story&v=${v}`],
+    [`biblia=joao/3/16,17&v=${v}`, `?biblia=joao/3/16-17&v=${v}`],
+    [`biblia=joao/3/16-99&v=${v}`, `?biblia=joao/3/16-36&v=${v}`], // passa do fim do capítulo
+    [`v=${v}&biblia=joao%2F3%2F16`, `?biblia=joao/3/16&v=${v}`], // ordem dos parâmetros
+    [`formato=story&palavra=2026-12-01`, `?palavra=2026-12-01&formato=story`],
+  ];
+  for (const [q, certo] of casos) {
+    const r = await imagem(q);
+    assert.equal(r.status, 301, q);
+    assert.equal(destino(r), certo, q);
+    assert.match(r.headers.get("Cache-Control"), /s-maxage=31536000/, q);
+    assert.equal(new URL(r.headers.get("Location")).pathname, "/api/imagem", q);
+  }
+  // o destino já está na grafia única: não redireciona de novo (sem vaivém)
+  const r = await imagem(`biblia=joao%2F3%2F16-18&formato=story&v=${v}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("Content-Type"), "image/jpeg");
+  assert.match(r.headers.get("Content-Disposition"), /joao-3-16-18-status\.jpg/);
+});
+
+test("N-09: grafia que o site nunca gera e Palavra de antes de 2020 dão 404", async () => {
+  for (const q of [`biblia=joao/3/16,&v=${v}`, `biblia=joao/3/0016-0016&v=${v}`, `biblia=joao/3/,16&v=${v}`, `palavra=1901-01-01&v=${v}`, `palavra=2019-12-31`]) {
+    assert.equal((await imagem(q)).status, 404, q);
+  }
+});

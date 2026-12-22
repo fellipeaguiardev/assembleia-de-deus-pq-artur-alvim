@@ -131,6 +131,26 @@ export function consultaImagemOk(q) {
   return true;
 }
 
+// A grafia única do endereço (N-09): a mesma imagem não pode ter vários endereços,
+// porque cada um seria desenhado de novo (0,3 a 1,5 s de processamento). Ordem dos
+// parâmetros como o site gera (biblia ou palavra, formato, v) e o valor na grafia
+// única. Compara os valores já decodificados: "joao/3/16" e "joao%2F3%2F16" valem
+// os dois (assim um proxy que mude a codificação não cria um vaivém de redirecionamento).
+function consultaUnica(q, chave, valor) {
+  const ordem = [chave, "formato", "v"].filter((k) => q.has(k));
+  const certa = [...q.keys()].join() === ordem.join() && q.get(chave) === valor;
+  const texto = ordem.map((k) => `${k}=${encodeURIComponent(k === chave ? valor : q.get(k))}`).join("&");
+  return { certa, texto };
+}
+
+// Outra grafia do mesmo versículo (link antigo, "016", "16-16"): manda para a única,
+// sem desenhar. Fica guardado na CDN, então o vaivém também não gasta a função.
+const paraGrafiaUnica = (request, texto) =>
+  new Response(null, {
+    status: 301,
+    headers: { Location: `${new URL(request.url).origin}/api/imagem?${texto}`, "Cache-Control": "public, max-age=86400, s-maxage=31536000" },
+  });
+
 export async function GET(request) {
   const q = new URL(request.url).searchParams;
   if (!consultaImagemOk(q)) return naoAchei();
@@ -139,16 +159,23 @@ export async function GET(request) {
   let nome = "versiculo";
   if (q.has("palavra")) {
     const iso = q.get("palavra");
-    if (!globalThis.SITE_SHARED.isoValido(iso) || iso > hojeEmSP()) return naoAchei(); // dia que não existe (2026-02-31) ou futuro (AUD-99)
+    // dia que não existe (2026-02-31), futuro (AUD-99) ou antes da Palavra Diária
+    // existir (N-09: antes desenhava a de hoje com "1 de janeiro" no rótulo)
+    if (!globalThis.SITE_SHARED.isoValido(iso) || iso > hojeEmSP() || iso < globalThis.SITE_SHARED.PALAVRA_INICIO) return naoAchei();
+    const unica = consultaUnica(q, "palavra", iso);
+    if (!unica.certa) return paraGrafiaUnica(request, unica.texto);
     v = await versiculoDaPalavra(iso);
     if (v) v.rotulo = `Palavra Diária · ${diaPorExtenso(iso)}`;
     nome = `palavra-${iso}`;
   } else if (q.has("biblia")) {
     const m = String(q.get("biblia")).match(/^([a-z0-9-]{2,30})\/(\d{1,3})\/([\d,-]{1,24})$/);
-    if (!m) return naoAchei();
+    if (!m || !globalThis.SITE_SHARED.SPEC_OK.test(m[3])) return naoAchei();
     v = await versiculoDaBiblia(m[1], m[2], m[3]).catch(() => null);
-    if (v) v.rotulo = "Bíblia Sagrada";
-    nome = `${m[1]}-${m[2]}-${m[3].replace(/,/g, "_")}`;
+    if (!v?.texto) return naoAchei();
+    const unica = consultaUnica(q, "biblia", `${m[1]}/${v.cap}/${v.spec}`);
+    if (!unica.certa) return paraGrafiaUnica(request, unica.texto);
+    v.rotulo = "Bíblia Sagrada";
+    nome = `${m[1]}-${v.cap}-${v.spec.replace(/,/g, "_")}`;
   }
   if (!v?.texto) return naoAchei();
   const [fonts, logo] = await Promise.all([carregarFontes(), carregarBrasao()]);

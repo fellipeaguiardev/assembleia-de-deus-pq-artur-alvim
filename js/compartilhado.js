@@ -203,7 +203,7 @@
 
   g.SITE_SHARED = Object.freeze({
     SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
-    chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED,
+    chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED, PALAVRA_INICIO,
     esc, semAcento, soDigitos, crc16, pixPayload, agruparPartes,
   });
 })(typeof globalThis !== "undefined" ? globalThis : this);
