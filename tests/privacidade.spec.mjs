@@ -8,7 +8,7 @@ test("AUD-71/18/72: a política cita o que o site faz hoje, com a data nova", as
   });
   await page.goto("/privacidade");
   const legal = page.locator(".legal");
-  await expect(legal).toContainText("Atualizada em 21 de dezembro de 2026");
+  await expect(legal).toContainText("Atualizada em 22 de dezembro de 2026");
   for (const trecho of [
     "analisa a gravação pública das transmissões dos cultos", // AUD-18
     "responsável pela biblioteca", // AUD-71
@@ -20,6 +20,7 @@ test("AUD-71/18/72: a política cita o que o site faz hoje, com a data nova", as
     "Quem fica 24 meses sem pegar", // AUD-72
     "Esquecer meus dados", // AUD-70
     "registra que a caixa foi marcada", // AUD-123
+    "guardamos o endereço de entrega que o seu navegador cria", // avisos no celular
   ]) {
     await expect(legal, trecho).toContainText(trecho);
   }

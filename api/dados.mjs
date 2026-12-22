@@ -47,6 +47,8 @@
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
 import { statusDoCanal } from "./_lib/aovivo.mjs";
 import { versiculoDaPalavra } from "./_lib/paginas.mjs";
+import { chaves, notificar, pedidoDoAparelho } from "./_lib/push.mjs";
+import { origemDeFora } from "./_lib/site.mjs";
 import { pedidoValido, versoesDaConta, capitulo, SemCota } from "./_lib/biblia-api.mjs";
 
 const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at,culto,parte";
@@ -110,6 +112,22 @@ async function anotarAoVivo(ok, detalhe, inicio) {
 
 const SEM_DADOS = "A página do YouTube veio sem os dados do vídeo (tela de robô ou página mudada): o botão “Ao vivo” não acende.";
 
+// Começou a live: notificação "Estamos ao vivo" para quem pediu (api/_lib/push.mjs). O
+// banco garante uma por culto (push_reservar); aqui só evita perguntar a cada 30 s. Quem
+// chama este endereço a cada 5 min, mesmo sem visita, é o agendamento push-ao-vivo.
+// Transmissão de teste (com "teste" no título) não avisa ninguém.
+let jaAvisado = "";
+async function avisarAoVivo({ aoVivo: noAr, videoId, titulo }) {
+  if (!noAr || !videoId || videoId === jaAvisado || /\bteste?\b/i.test(titulo || "") || !chaves()) return;
+  jaAvisado = videoId;
+  try {
+    await notificar({ tema: "aovivo", chave: videoId, titulo: "Estamos ao vivo! 🔴", texto: String(titulo || "O culto começou. Venha participar.").slice(0, 120), url: "/videos" });
+  } catch (e) {
+    jaAvisado = ""; // o banco não respondeu: a próxima leitura tenta de novo
+    console.error("ao-vivo: notificação:", e.message);
+  }
+}
+
 async function aoVivo() {
   const inicio = Date.now();
   let canal;
@@ -120,6 +138,7 @@ async function aoVivo() {
     canal = String(data?.canal || "").trim();
     const { semDados, ...status } = await statusDoCanal(canal);
     if (!status.semCanal) await anotarAoVivo(!semDados, semDados ? SEM_DADOS : "", inicio);
+    await avisarAoVivo(status);
     return umMinuto({ ...status, conferidoEm: new Date().toISOString() }, 30, 15);
   } catch (e) {
     console.error("ao-vivo:", e.message);
@@ -173,6 +192,7 @@ export async function GET(request) {
   const busca = new URL(request.url).search;
   if (busca === "?o=ao-vivo") return aoVivo();
   if (busca === "?o=saude") return saude();
+  if (busca === "?o=push") return cache({ chave: (process.env.ROTINA_TOKEN && chaves()?.publica) || "" }, 200, "public, max-age=3600, s-maxage=3600");
   if (busca === "?o=biblia-versoes") return bibliaVersoes();
   if (busca.startsWith("?o=biblia&")) {
     const pedido = await pedidoValido(busca);
@@ -196,4 +216,25 @@ export async function GET(request) {
       },
     },
   );
+}
+
+// POST /api/dados?o=push — liga, troca ou desliga as notificações de um aparelho
+// ({ acao: "ligar" | "desligar", inscricao, temas }); js/notificacoes.js.
+export async function POST(request) {
+  const semCache = (status, corpo) => Response.json(corpo, { status, headers: { "Cache-Control": "no-store" } });
+  if (new URL(request.url).search !== "?o=push") return semCache(404, { error: "Não existe." });
+  if (!request.headers.get("origin") || origemDeFora(request)) return semCache(403, { error: "Origem não permitida." });
+  const bruto = await request.text().catch(() => "");
+  if (bruto.length > 4000) return semCache(413, { error: "Pedido grande demais." });
+  let corpo = null;
+  try {
+    corpo = JSON.parse(bruto);
+  } catch {}
+  try {
+    const r = await pedidoDoAparelho(corpo);
+    return semCache(r.status, r.body);
+  } catch (e) {
+    console.error("push:", e.message);
+    return semCache(503, { error: "Não deu agora. Tente de novo daqui a pouco." });
+  }
 }

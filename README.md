@@ -58,7 +58,12 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 
 - **Aparência:** cores, logo, foto e textos do topo e a frase da abertura.
 - **Página inicial:** liga, desliga e reordena as seções da home.
-- **Cultos:** dias e horários, com trocas mensais (ex.: Ceia do Senhor no 3º domingo).
+- **Cultos:** dias e horários, com trocas mensais (ex.: Ceia do Senhor no 3º domingo), e **mudanças em
+  datas especiais** (ex.: 31/12 tem Culto da Virada, ou numa quinta não vai ter culto): valem só naquele
+  dia, o site avisa na página inicial nos 7 dias antes e volta ao normal sozinho (`data.cultosDatas`,
+  `cultosDoDia` em `js/core.js`). Sem o horário ainda? Marque "Horário a confirmar".
+- **Notificação no celular** (aba Avisos): mensagem para quem ligou os avisos no site (veja
+  [Avisos no celular](#avisos-no-celular-notificações)).
 - **Eventos, avisos, notícias, vídeos e podcast:** com publicação agendada e fotos enviadas pelo celular.
 - **EBD:** trimestres e lições, com importação automática de títulos, datas e referências bíblicas, revisão e publicação.
 - **Biblioteca:** empréstimos com as regras da biblioteca (limite por pessoa, prazo, renovação, suspensão por atraso), fila de espera, mensagens prontas no WhatsApp, acervo com capas, leitores e exportação para planilha.
@@ -138,6 +143,7 @@ js/
   bible.js    leitor da Bíblia, referências ("Jo 3.16") e Palavra Diária
   listen.js   modo ouvir: leitura em voz alta com a voz do aparelho
   acessibilidade.js  painel Acessibilidade (letra, contraste, animações, Libras, legendas)
+  notificacoes.js  avisos no celular: a janela de ligar e desligar
   ebd.js      Escola Bíblica Dominical (páginas públicas)
   harpa.js    Harpa Cristã (índice e hinos)
   biblioteca.js  Biblioteca dos Jovens (acervo e pedidos)
@@ -1171,7 +1177,9 @@ O botão "Enviar o resumo agora" manda os dois.
   revista marcada na importação automática **sem trimestre** cobrindo o domingo.
 
 O resumo da semana também lista as **pregações esperando a equipe** (para conferir, com erro ou
-em rascunho no podcast).
+em rascunho no podcast). E, junto com o alerta diário, sai o **lembrete** de cada pregação que
+completou 2 dias parada (repete às sextas): o botão abre o painel já naquela live
+(`/admin?pregacao=<id>`; precisa da migration `20261222160000_pregacao_resumo_lembrete.sql`).
 
 O e-mail de alerta só sai quando a lista muda ou depois de 3 dias igual, e um último e-mail avisa
 quando tudo voltou ao normal. Se o site inteiro sair do ar, quem avisa é o monitor do GitHub
@@ -1236,13 +1244,38 @@ transmissão dentro do site.
   dizer `"aoVivo":true`). A saída mais firme, se precisar, é a API oficial do YouTube (chave
   gratuita no Google Cloud, consulta `videos.list` dos vídeos do feed).
 
+## Avisos no celular (notificações)
+
+Quem quiser toca em **Receber avisos** (página Cultos, menu do celular ou rodapé) e escolhe:
+**Estamos ao vivo** e/ou **Avisos e mudanças de culto**. A permissão do aparelho só é pedida depois
+do toque. No **iPhone** só funciona com o site instalado na Tela de Início (regra da Apple); no
+Safari comum, a janela mostra como instalar.
+
+- **"Estamos ao vivo" sai sozinha:** das 8h à meia-noite, a cada 5 min, o Supabase
+  (agendamento `push-ao-vivo`) abre `/api/dados?o=ao-vivo`; quando percebe a live, o servidor avisa
+  quem pediu. Uma vez por culto, no máximo uma a cada 4 h (live que cai e volta não avisa de novo).
+  Transmissão com "teste" no título não avisa ninguém.
+- **As da equipe:** Painel → **Avisos** → *Notificação no celular*, ou o botão **Avisar no celular** de
+  cada mudança em Painel → **Cultos**. No máximo 10 por dia, 30 s entre uma e outra.
+- **O que fica guardado:** o endereço de entrega que o navegador cria, as chaves para cifrar e a
+  escolha (`private.push_inscricoes`). Sem nome, telefone ou IP. O painel só vê quantos são.
+- **Código:** `js/notificacoes.js` (janela), `sw.js` (mostra), `api/_lib/push.mjs` (cifra e envia, sem
+  biblioteca; só para os serviços do Google, Apple, Mozilla e Microsoft), `tests/unidade/push.test.mjs`.
+- **Ligar (uma vez):** cole `supabase/migrations/20261222170000_notificacoes.sql` no SQL Editor, rode
+  `node scripts/push-chave.mjs` (cria a chave e guarda na Vercel como `PUSH_CHAVE_PRIVADA`, sem
+  mostrar) e publique. Sem a chave, os botões não aparecem. **Não troque a chave:** todos os
+  aparelhos teriam de abrir o site de novo para voltar a receber.
+
 ## Automações
 
 | O quê | Como funciona |
 | --- | --- |
 | Lives e vídeos do YouTube | O Supabase lê o canal a cada 10 min e adiciona os vídeos novos |
 | Botão "Ao vivo" vermelho | Enquanto a igreja transmite, o botão do topo fica vermelho e pulsando (veja "Ao vivo agora") |
-| Próximo culto na home | Calculado sozinho a partir dos horários cadastrados |
+| **Notificação "Estamos ao vivo"** | Sai sozinha quando a transmissão começa, para quem ligou os avisos (veja [Avisos no celular](#avisos-no-celular-notificações)) |
+| Próximo culto na home | Calculado sozinho a partir dos horários cadastrados e das mudanças em datas especiais |
+| **Lembrete de pregação parada** | Junto com o alerta diário: e-mail quando uma pregação completa 2 dias esperando a equipe, e de novo às sextas, com botão que abre direto na live |
+| **Resumo da pregação** | O Gemini escreve o resumo, os versículos e as perguntas ao achar a pregação; a equipe confere no painel antes de publicar |
 | Avisos e eventos | Somem sozinhos depois da data final |
 | Notícias e podcast agendados | Publique com data futura: aparecem sozinhos no dia |
 | **Notícias saem do site sozinhas** | No dia seguinte ao "Fica no site até" (vazio = 1 semana depois da data da notícia). Não são apagadas: ficam no painel como **Expirada** |

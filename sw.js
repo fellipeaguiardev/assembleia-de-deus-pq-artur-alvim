@@ -64,6 +64,7 @@ const SHELL = [
   "/js/harpa.js",
   "/js/biblioteca.js",
   "/js/acessibilidade.js",
+  "/js/notificacoes.js",
   "/js/main.js",
   "/data/bible/blivre/index.json",
   "/data/harpa/indice.json",
@@ -187,3 +188,36 @@ async function podar(cache) {
   const imagens = (await cache.keys()).filter((r) => !new URL(r.url).pathname.startsWith("/data/"));
   await Promise.all(imagens.slice(0, Math.max(0, imagens.length - CONTEUDO_MAX_IMAGENS)).map((r) => cache.delete(r)));
 }
+
+/* ---------- Notificações (js/notificacoes.js; quem envia: api/_lib/push.mjs) ---------- */
+self.addEventListener("push", (event) => {
+  if (ENDERECO_ANTIGO) return;
+  let d = {};
+  try {
+    d = event.data.json();
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(d.titulo || "AD Belém - Pq. Artur Alvim", {
+      body: d.texto || "",
+      icon: "/assets/img/icon-192.png",
+      lang: "pt-BR",
+      tag: d.tag || undefined,
+      data: { url: d.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin);
+  const destino = url.origin === self.location.origin ? url.href : self.location.origin; // só páginas do site
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async (abas) => {
+      // O painel aberto não é trocado de página (a equipe pode estar no meio de um texto).
+      const aba = abas.find((a) => !new URL(a.url).pathname.startsWith("/admin"));
+      if (!aba) return self.clients.openWindow(destino);
+      await aba.focus();
+      return aba.navigate(destino).catch(() => self.clients.openWindow(destino));
+    }),
+  );
+});

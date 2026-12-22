@@ -737,6 +737,78 @@ body.has-player .cookie-banner {
 body.can-install .install-btn {
   display: inline-flex !important;
 }
+
+/* ---------- Avisos no celular (js/notificacoes.js) ---------- */
+.notif-btn {
+  display: none !important;
+}
+body.can-notify .notif-btn {
+  display: inline-flex !important;
+}
+.notif-convite {
+  display: none;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--c-tint);
+}
+body.can-notify .notif-convite {
+  display: flex;
+}
+.notif-convite-icon {
+  color: var(--c-primary-ink);
+}
+.notif-convite > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.notif-convite strong {
+  color: var(--c-secondary-ink);
+}
+.notif-convite div span {
+  font-size: calc(13.5px * var(--fs));
+  color: var(--c-text-soft);
+}
+@media (max-width: 480px) {
+  .notif-convite {
+    flex-wrap: wrap;
+  }
+  .notif-convite .btn {
+    width: 100%;
+  }
+}
+.notif-opcoes {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.notif-opcoes label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.notif-opcoes input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--c-primary);
+}
+.notif-opcoes label span {
+  display: grid;
+  gap: 2px;
+}
+.notif-opcoes small {
+  font-size: calc(13.5px * var(--fs));
+  color: var(--c-text-soft);
+}
 .mobile-menu-foot {
   display: grid;
   gap: 10px;

@@ -36,6 +36,7 @@ import { syncQuarter, readSyncConfig, quartersToSync, rpc, SUPABASE_URL, SUPABAS
 import { canalDoVideo, CANAL_VALIDO } from "../_lib/aovivo.mjs";
 import { origemDeFora, sameSecret } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
+import { notificar } from "../_lib/push.mjs";
 import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, avaliarEbd, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, pregacoesParaLembrar, emailLembrete, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
 
 const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até 300 s no vercel.json, por causa da pregação)
@@ -48,6 +49,7 @@ const FREIOS = {
   alertas: ["botao-alerta", 60, 20],
   pregacao: ["gemini-painel", 60, 20], // conta vídeos: um culto em 3 partes gasta 3 (N-10)
   analisar: ["gemini-programa", 0, 20], // idem
+  notificar: ["push-painel", 30, 10], // notificação no celular escrita pela equipe
   avisar: ["email-programa", 0, 20],
   lembrete: ["cron-lembrete", 6 * 3600, 1], // idem
   cronResumo: ["cron-resumo", 6 * 3600, 1], // cron entregue duas vezes: um e-mail só (AUD-120)
@@ -291,6 +293,24 @@ async function pregacaoDoPrograma(request, chave) {
   }
 }
 
+/* ---------- Notificação no celular escrita no painel ---------- */
+const PAGINAS_PUSH = ["/", "/cultos", "/eventos", "/videos", "/podcast", "/noticias", "/ebd"];
+async function notificacaoDoPainel(request) {
+  const corpo = await request.json().catch(() => ({}));
+  const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+  const titulo = t(corpo?.titulo, 60);
+  const texto = t(corpo?.texto, 200);
+  if (!titulo || !texto) return json(400, { error: "Escreva o título e o texto." });
+  if (!(await frear("notificar"))) return json(429, { error: "Espere 30 segundos entre uma notificação e outra (no máximo 10 por dia)." });
+  try {
+    const r = await notificar({ tema: "avisos", chave: `painel-${Date.now()}`, titulo, texto, url: PAGINAS_PUSH.includes(corpo.url) ? corpo.url : "/", ttl: 24 * 3600 }, { prazoMs: 60000 });
+    return r ? json(200, { ok: true, ...r }) : json(503, { error: "As notificações estão desligadas: falta a chave PUSH_CHAVE_PRIVADA na Vercel." });
+  } catch (e) {
+    console.error("notificar:", e.message);
+    return json(e.missing ? 503 : 500, { error: e.missing ? "Falta rodar supabase/migrations/20261222170000_notificacoes.sql no Supabase." : "Não deu para enviar agora. Veja os logs da Vercel." });
+  }
+}
+
 async function rodar(tarefa, opcoes) {
   try {
     if (tarefa === "ebd") return await rotinaEbd();
@@ -322,13 +342,14 @@ export async function GET(request) {
 export async function POST(request) {
   if (origemDeFora(request)) return json(403, { error: "Origem não permitida." });
   const tarefa = tarefaDe(request);
-  if (!["resumo", "alertas", "pregacao"].includes(tarefa)) return json(404, { error: "Rotina desconhecida." });
+  if (!["resumo", "alertas", "pregacao", "notificar"].includes(tarefa)) return json(404, { error: "Rotina desconhecida." });
   const jwt = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (tarefa === "pregacao" && jwt.startsWith("preg_")) return pregacaoDoPrograma(request, jwt);
   if (!jwt || jwt.length > 4096) return json(401, { error: "Faça login no painel." });
   const isAdmin = await rpc("is_site_admin", {}, jwt).catch((e) => (e.status === 401 ? "expirou" : null));
   if (isAdmin === "expirou") return json(401, { error: "Sessão expirada. Entre de novo no painel." });
   if (isAdmin !== true) return json(403, { error: "Sem permissão. Confirme o acesso ao painel pelo e-mail." });
+  if (tarefa === "notificar") return notificacaoDoPainel(request);
   if (tarefa !== "pregacao" && !(await frear(tarefa))) return json(429, { error: CEDO[tarefa] });
   if (tarefa === "pregacao") {
     const corpo = await request.json().catch(() => ({}));

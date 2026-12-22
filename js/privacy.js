@@ -234,6 +234,7 @@ function privacyPageHTML() {
         <div role="row"><span role="cell">biblioteca-pedidos</span><span role="cell">Lembra quais livros você pediu neste aparelho</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">biblioteca-contato</span><span role="cell">O nome e o WhatsApp do pedido de livro, só se você marcar “Lembrar”; some depois de 30 dias ou em “Esquecer meus dados”</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">acessibilidade</span><span role="cell">Suas escolhas do painel Acessibilidade (tamanho da letra, contraste, animações, Libras e legendas)</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">notificacoes</span><span role="cell">Só se você ligar os avisos no celular: o que escolheu receber e o endereço de entrega criado pelo navegador</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">intro-vista</span><span role="cell">Lembra que a vinheta de abertura já foi mostrada, para não repetir a cada visita</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">intro-curta</span><span role="cell">Quando o site recarrega sozinho para atualizar, mostra a abertura curta em vez da vinheta (apagado logo em seguida)</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">ebd-off</span><span role="cell">Evita perguntar de novo pelas lições da EBD quando elas estão fora do ar (até fechar a aba)</span><span role="cell">Essencial</span></div>
@@ -261,6 +262,8 @@ function privacyPageHTML() {
       Se você escolher na Bíblia uma versão que vem da <strong>API.Bible</strong> (Sociedade Bíblica Americana, nos Estados Unidos), o seu navegador avisa
       a eles qual capítulo foi aberto, com dois números sorteados (aparelho e sessão), sem cookies: é a contagem de leituras que a licença dessas versões exige.
       Eles recebem o endereço IP e o navegador. Na Bíblia Livre, nada disso acontece.
+      Se você ligar os <strong>avisos no celular</strong>, guardamos o endereço de entrega que o seu navegador cria, as chaves para cifrar a mensagem e o que
+      você escolheu receber, sem nome nem telefone. Quem entrega é o serviço do próprio navegador (Google, Apple, Mozilla ou Microsoft), que não consegue ler o texto.
       As miniaturas (imagens) dos vídeos vêm dos servidores do YouTube, que recebem o endereço IP e o navegador de quem abre a página, sem cookies.
       As fontes de texto ficam no próprio site.
       Alguns desses serviços podem processar dados fora do Brasil, com as garantias previstas no art. 33 da LGPD.</p>
@@ -272,6 +275,7 @@ function privacyPageHTML() {
       meses sem pegar, renovar ou devolver livro tem o cadastro de leitor e o histórico de empréstimos apagados. A seu pedido, apagamos
       antes: ao excluir um leitor, os pedidos dele saem junto. A cópia nos e-mails internos da equipe segue o mesmo cuidado das mensagens
       do formulário.
+      O endereço dos avisos no celular é apagado quando você toca em “Desligar os avisos” ou quando o navegador informa que ele não existe mais.
       Os registros de entrada no painel são apagados depois de 30 dias. Dados de acesso técnicos seguem os prazos da hospedagem.</p>
 
       <h2>7. Seus direitos</h2>

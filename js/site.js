@@ -467,6 +467,7 @@ function headerHTML(route) {
     <div class="mobile-menu-foot">
       <a class="btn btn-ghost" href="/oracao">${icon("heart", 16)} Pedido de oração</a>
       <button class="btn btn-ghost install-btn" type="button" data-onclick="installApp()">${icon("arrow", 16)} Instalar o app</button>
+      <button class="btn btn-ghost notif-btn" type="button" data-onclick="notifAbrir()">${icon("bell", 16)} Receber avisos</button>
       <a class="btn btn-primary" href="${href(c.mapsUrl)}" target="_blank" rel="noopener">${icon("pin", 16)} Como chegar</a>
     </div>
   </div>`;
@@ -555,6 +556,7 @@ function footerHTML() {
         <button type="button" data-onclick="openCookiePreferences()">Preferências de cookies</button>
         <button type="button" data-onclick="openA11yPanel()">Acessibilidade</button>
         <button type="button" class="install-btn" data-onclick="installApp()">Instalar o app</button>
+        <button type="button" class="notif-btn" data-onclick="notifAbrir()">Receber avisos no celular</button>
       </nav>
     </div>
   </footer>`;
@@ -1032,6 +1034,7 @@ function schedulePageHTML() {
           )
           .join("")}
       </div>
+      ${notifConviteHTML()}
     </div>
   </section>` +
     locationHTML()

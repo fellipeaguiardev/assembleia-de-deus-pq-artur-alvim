@@ -738,6 +738,7 @@ function mudancasCultoAdminHTML() {
             </div>
             <button class="icon-btn" type="button" onclick="mudancaCultoRemover(${i})" aria-label="Excluir mudança ${i + 1}">🗑️</button>
             <p class="field-hint mudanca-previa">${esc(situacao)}</p>
+            ${texto && !passou && mudancaCompleta(m) ? `<button class="btn btn-ghost btn-sm" type="button" data-push-btn onclick="avisarMudanca(${i})">${icon("bell", 14)} Avisar no celular</button>` : ""}
           </div>`;
     })
     .join("");
@@ -2359,10 +2360,78 @@ async function removeNews(i) {
   renderSite();
 }
 
+/* ---- NOTIFICAÇÃO NO CELULAR (api/rotina/notificar → api/_lib/push.mjs) ---- */
+const PUSH_PAGINAS = [["/", "Página inicial"], ["/cultos", "Cultos"], ["/eventos", "Eventos"], ["/videos", "Vídeos"], ["/podcast", "Podcast"], ["/noticias", "Notícias"], ["/ebd", "EBD"]];
+const pushRascunho = { titulo: "", texto: "", url: "/" };
+
+function pushAdminHTML() {
+  setTimeout(pushQuantos, 0);
+  return `
+      <div class="admin-card" id="pushCard">
+        <div class="admin-card-head"><h3>Notificação no celular</h3></div>
+        <p class="field-hint">Chega na hora para quem tocou em “Receber avisos” no site. Use só para o que é importante. A de “Estamos ao vivo” sai sozinha quando a transmissão começa.</p>
+        <p class="field-hint" id="pushQuantos" role="status"></p>
+        <div class="field-row">
+          ${field("Título", `<input type="text" maxlength="60" value="${esc(pushRascunho.titulo)}" placeholder="Ex.: Culto da Virada" oninput="pushRascunho.titulo=this.value">`)}
+          ${field("Ao tocar, abre", `<select onchange="pushRascunho.url=this.value">${PUSH_PAGINAS.map(([v, n]) => `<option value="${v}" ${pushRascunho.url === v ? "selected" : ""}>${n}</option>`).join("")}</select>`)}
+          ${field("Texto", `<textarea maxlength="200" rows="2" oninput="pushRascunho.texto=this.value">${esc(pushRascunho.texto)}</textarea>`, true)}
+        </div>
+        <div class="admin-card-foot end"><button class="btn btn-primary btn-sm" type="button" data-push-btn onclick="pushEnviarRascunho()">${icon("bell", 14)} Enviar notificação</button></div>
+      </div>`;
+}
+
+async function pushQuantos() {
+  const { data: q, error } = await supabaseClient.rpc("push_quantos");
+  const el = document.getElementById("pushQuantos");
+  if (!el) return;
+  if (error) el.textContent = /find the function/i.test(error.message || "") ? "Ainda não está ligado: falta rodar supabase/migrations/20261222170000_notificacoes.sql no Supabase." : "Não deu para ver quantos aparelhos recebem agora.";
+  else el.textContent = `Hoje recebem: ${q.avisos} aparelho(s) os avisos e ${q.aovivo} o “Estamos ao vivo”.`;
+}
+
+async function pushEnviar({ titulo, texto, url }) {
+  if (!confirm(`Enviar agora para todos os celulares inscritos? Não dá para desfazer.\n\n${titulo}\n${texto}`)) return false;
+  if (!(await adminEnsureAccess())) return false;
+  const botoes = document.querySelectorAll("[data-push-btn]");
+  botoes.forEach((b) => (b.disabled = true));
+  showToast("Enviando…");
+  try {
+    const { data: s } = await supabaseClient.auth.getSession();
+    const res = await fetch("/api/rotina/notificar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${s?.session?.access_token || ""}` },
+      body: JSON.stringify({ titulo, texto, url }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
+    showToast(r.total ? `Notificação enviada para ${r.enviadas} de ${r.total} aparelho(s).` : "Ninguém ligou os avisos ainda: nada foi enviado.", r.falhas ? "error" : "success");
+    return true;
+  } catch (e) {
+    console.error("notificar:", e);
+    showToast(`Não deu para enviar: ${e.message}`, "error");
+    return false;
+  } finally {
+    botoes.forEach((b) => (b.disabled = false));
+  }
+}
+
+async function pushEnviarRascunho() {
+  const p = { titulo: pushRascunho.titulo.trim(), texto: pushRascunho.texto.trim(), url: pushRascunho.url };
+  if (!p.titulo || !p.texto) return showToast("Escreva o título e o texto.", "error");
+  if (!(await pushEnviar(p))) return;
+  Object.assign(pushRascunho, { titulo: "", texto: "", url: "/" });
+  if (document.getElementById("pushCard")) renderAdmin();
+}
+
+function avisarMudanca(i) {
+  const m = data.cultosDatas[i];
+  return pushEnviar({ titulo: mudancaDia(m), texto: capitalize(mudancaTexto(m)).slice(0, 200), url: "/cultos" });
+}
+
 /* ---- AVISOS ---- */
 function tabAnnouncements() {
   return `
     ${topbar("Avisos", `<button class="btn btn-primary btn-sm" type="button" onclick="addAnnouncement()">+ Novo aviso</button>`)}
+    ${pushAdminHTML()}
     ${
       data.announcements.length
         ? data.announcements
