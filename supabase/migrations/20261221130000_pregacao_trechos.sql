@@ -2,9 +2,17 @@
 -- Pregação em trechos: a pregação inteira num episódio só, mesmo
 -- dividida em duas (ou mais) lives (Fase 2)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (pregacao_trechos_ok, pregacao_estado, pregacao_salvar e pregacao_publicar).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261221180000_partes_ocultas.sql
+--      20261222100000_pregacao_regras.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode, DEPOIS de
--- 20261221120000_culto_em_partes.sql. Pode rodar de novo: na segunda vez
--- não muda nada. As pregações que já existem não mudam (trechos vazio =
+-- 20261221120000_culto_em_partes.sql e de 20261218130000_pregacao_arquivar.sql
+-- (pregacao_publicar grava a coluna no_podcast_desde, criada nela; N-37).
+-- Pode rodar de novo: na segunda vez não muda nada. As pregações que já existem não mudam (trechos vazio =
 -- tudo funciona exatamente como antes).
 --
 -- public.pregacoes ganha:
@@ -65,6 +73,9 @@ begin
 end;
 $$;
 revoke all on function private.pregacao_trechos_ok(jsonb) from public, anon, authenticated, service_role;
+-- O painel (authenticated) grava em pregacoes e a regra da tabela chama esta função
+-- com a permissão dele (N-01, corrigido em 20261221150000_pregacao_trechos_painel.sql).
+grant execute on function private.pregacao_trechos_ok(jsonb) to authenticated, service_role;
 
 alter table public.pregacoes add column if not exists trechos jsonb;
 alter table public.pregacoes add column if not exists partes text[] not null default '{}';

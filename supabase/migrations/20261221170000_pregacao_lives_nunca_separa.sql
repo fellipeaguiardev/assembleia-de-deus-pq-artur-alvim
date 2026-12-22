@@ -1,6 +1,12 @@
 -- ============================================================
 -- Culto em partes: o programa da pregação nunca embaralha nem separa partes
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (pregacao_lives).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261222110000_pregacao_lives_horario.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- pregacao_lives recebia o grupo da regra automática e o tratava como "o culto
 -- inteiro". Com um grupo menor que o culto que já existe (a equipe baixou a
 -- janela no painel, de 60 para 30 min), as partes que não vieram iam para o

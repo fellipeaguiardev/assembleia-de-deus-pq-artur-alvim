@@ -1,6 +1,14 @@
 -- ============================================================
 -- Culto em várias partes: as lives do mesmo culto ficam juntas (Fase 2)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (pregacao_lives, videos_juntar e videos_ordem).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261221160000_videos_ordem_parte_oculta.sql
+--      20261221180000_partes_ocultas.sql
+--      20261222110000_pregacao_lives_horario.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada. Não mexe nos vídeos que já existem (os campos novos
 -- começam vazios: tudo continua separado até alguém juntar).

@@ -45,3 +45,31 @@ test("N-18: visitante e logado sem TRUNCATE, TRIGGER e REFERENCES; o logado cont
   assert.equal(r.ok, true);
   await db.close();
 });
+
+// N-07: colar UMA migration nova de novo, sozinha, sobre o banco completo. Ou ela não
+// muda nada, ou o cabeçalho dela avisa "NÃO cole de novo sozinha" e lista as que
+// consertam; colando essas em seguida, o banco volta a ser o mesmo. Quando uma
+// migration nova trocar uma função de outra mais antiga, este teste aponta qual
+// cabeçalho precisa do aviso.
+test("N-07: cada migration nova colada sozinha não muda nada, ou avisa quais colar em seguida", { skip: NOVAS.length ? false : "sem migrations novas" }, async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { MIGRATIONS } = await import("../banco/montar.mjs");
+  const db = await montarBanco();
+  const base = await foto(db);
+  const problemas = [];
+  for (const f of NOVAS) {
+    const sql = fs.readFileSync(path.join(MIGRATIONS, f), "utf8");
+    const aviso = /NÃO cole de novo sozinha[\s\S]*?nesta ordem:\n((?:--\s+\d{14}_[a-z0-9_]+\.sql\n)+)/.exec(sql);
+    const depois = aviso ? [...aviso[1].matchAll(/\d{14}_[a-z0-9_]+\.sql/g)].map((m) => m[0]) : [];
+    await rodarArquivo(db, f);
+    const sozinha = await foto(db);
+    for (const g of depois) await rodarArquivo(db, g);
+    const final = await foto(db);
+    if (final !== base) problemas.push(`${f}: ${aviso ? "a lista do aviso não conserta tudo" : "muda o banco e não tem o aviso \"NÃO cole de novo sozinha\""}`);
+    else if (aviso && sozinha === base) problemas.push(`${f}: tem o aviso, mas colada sozinha não muda nada (tire o aviso)`);
+    if (final !== base) for (const g of NOVAS.filter((x) => x > f)) await rodarArquivo(db, g); // volta ao banco completo
+  }
+  await db.close();
+  assert.deepEqual(problemas, []);
+});

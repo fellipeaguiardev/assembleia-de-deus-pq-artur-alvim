@@ -2,6 +2,12 @@
 -- Biblioteca: "Quero este livro" sem revelar pedidos de outros e com
 -- limites mais justos (AUD-04, AUD-56, AUD-57)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (library_request).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261222130000_biblioteca_sem_pista.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada (o sal só é criado se ainda não existir).
 --

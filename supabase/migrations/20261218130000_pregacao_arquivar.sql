@@ -3,8 +3,8 @@
 -- ------------------------------------------------------------
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada. Precisa ter rodado antes 20261209120000_pregacao_rascunho.sql.
--- ⚠️ Depois de 20261221130000_pregacao_trechos.sql: se rodar este de novo, rode
---    aquele de novo em seguida (este recria a versão antiga de pregacao_publicar).
+-- Colada de novo depois de 20261221130000_pregacao_trechos.sql, não recria a
+-- versão antiga (4 argumentos) de pregacao_publicar (N-07 da 2ª auditoria).
 --
 -- Corrige pregacao_arquivar_antigas (o programa do PC chama uma vez por dia):
 --  1. Episódio que a equipe numerou (episode_number diferente de 0) para
@@ -30,6 +30,15 @@
 
 alter table public.pregacoes add column if not exists no_podcast_desde timestamptz;
 
+-- A versão de 4 argumentos só é criada se a de 5 (20261221130000_pregacao_trechos.sql)
+-- ainda não existe: colar esta de novo depois daquela não deixa duas versões, o que
+-- deixaria a chamada do programa ambígua e o podcast sem publicar (N-07).
+do $do$
+begin
+  if to_regprocedure('public.pregacao_publicar(text,text,text,text,integer[])') is not null then
+    return;
+  end if;
+  execute $sql$
 create or replace function public.pregacao_publicar(p_key text, p_video text, p_arquivo text, p_audio_url text)
 returns uuid
 language plpgsql
@@ -81,6 +90,10 @@ begin
   return v_ep;
 end;
 $$;
+  $sql$;
+  execute 'revoke all on function public.pregacao_publicar(text, text, text, text) from public, anon, authenticated, service_role';
+  execute 'grant execute on function public.pregacao_publicar(text, text, text, text) to anon, authenticated, service_role';
+end $do$;
 
 create or replace function public.pregacao_arquivar_antigas(p_key text, p_dias int default 90)
 returns jsonb
@@ -134,8 +147,6 @@ end;
 $$;
 
 -- Mesmas permissões de antes (o programa usa a chave pública + a chave dele).
-revoke all on function public.pregacao_publicar(text, text, text, text) from public, anon, authenticated, service_role;
-grant execute on function public.pregacao_publicar(text, text, text, text) to anon, authenticated, service_role;
 revoke all on function public.pregacao_arquivar_antigas(text, int) from public, anon, authenticated, service_role;
 grant execute on function public.pregacao_arquivar_antigas(text, int) to anon, authenticated, service_role;
 

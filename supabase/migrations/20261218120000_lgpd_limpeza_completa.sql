@@ -1,6 +1,12 @@
 -- ============================================================
 -- LGPD: a limpeza diária apaga tudo o que tem prazo e avisa se parar (AUD-15)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (private.lgpd_limpeza).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261218230000_lgpd_biblioteca_prazos.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada (a função e o agendamento ficam iguais).
 --

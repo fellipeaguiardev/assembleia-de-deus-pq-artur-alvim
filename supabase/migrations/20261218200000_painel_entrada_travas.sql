@@ -2,6 +2,12 @@
 -- Entrada no painel: "Não fui eu" trava a conta, freio por rede e "Sair" de verdade
 -- (AUD-05 e AUD-58)
 -- ------------------------------------------------------------
+-- ⚠️ NÃO cole de novo sozinha: migrations mais novas trocaram funções daqui
+--    (admin_access_request).
+--    Colar só esta voltaria as versões antigas. Se colar por engano, cole
+--    em seguida, nesta ordem:
+--      20261222120000_painel_nao_fui_eu.sql
+--    (N-07 da 2ª auditoria; tests/unidade/banco.test.mjs confere esta lista.)
 -- Cole no SQL Editor do Supabase e rode. Pode rodar de novo: na segunda
 -- vez não muda nada.
 --
