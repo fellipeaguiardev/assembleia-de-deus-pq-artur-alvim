@@ -199,6 +199,18 @@ test("pregacao_lives: confere a chave e recusa dados estranhos", async () => {
   await assert.rejects(lives([], [[id11("u"), "x'; drop--"]]), /PREGACAO_GRUPO/);
 });
 
+test("pregacao_lives: horário obrigatório e possível; o que já estava gravado não é apagado (N-15)", async () => {
+  const yt = id11("T");
+  await video(yt);
+  await lives([{ video: yt, inicio_em: "2026-12-20T21:00:00.000Z", duracao: 3600 }]);
+  for (const inicio_em of ["infinity", "200000-01-01T00:00:00Z", "2019-12-31T23:59:00Z", "2099-01-01T00:00:00Z", "", null, "2026-13-40T99:00:00Z"]) {
+    await assert.rejects(lives([{ video: yt, inicio_em, duracao: 3600 }]), /PREGACAO_LIVES/, String(inicio_em));
+  }
+  await assert.rejects(lives([{ video: yt, duracao: 3600 }]), /PREGACAO_LIVES/, "sem horário");
+  const h = (await db.query("select inicio_em from public.videos where youtube_id = $1", [yt])).rows[0];
+  assert.equal(new Date(h.inicio_em).toISOString(), "2026-12-20T21:00:00.000Z", "o horário certo continua lá");
+});
+
 /* ---------- Pregação em trechos ---------- */
 const salvar = (video, dados) => db.query("select public.pregacao_salvar($1, $2, $3::jsonb) s", [CHAVE, video, JSON.stringify(dados)]).then((r) => r.rows[0].s);
 const P1 = id11("1");
