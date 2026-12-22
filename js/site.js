@@ -489,9 +489,20 @@ function toggleMobileMenu(open) {
   menu.setAttribute("aria-hidden", String(!open));
   document.querySelector(".hamburger")?.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("mobile-menu-open", open);
-  // Com o menu aberto, a página por trás sai do Tab e do leitor de tela (AUD-31).
-  // O #mobileMenu fica fora do header, então continua ativo.
-  document.querySelectorAll("#siteRoot > header, #siteRoot > main, #siteRoot > footer").forEach((el) => (el.inert = open));
+  // Com o menu aberto, tudo o que fica escondido atrás dele sai do Tab e do leitor
+  // de tela (AUD-31, N-08): o "Pular para o conteúdo", o header, o main, o footer
+  // e os players do podcast e do "Ouvir", que ficam no body. O #mobileMenu fica de
+  // fora. Só devolve ao normal o que o próprio menu travou: o player fechado
+  // continua inerte.
+  document.querySelectorAll("#siteRoot > :not(#mobileMenu), #podcastPlayer, #listenBar").forEach((el) => {
+    if (open && !el.inert) {
+      el.inert = true;
+      el.dataset.inerteMenu = "1";
+    } else if (!open && el.dataset.inerteMenu) {
+      el.inert = false;
+      delete el.dataset.inerteMenu;
+    }
+  });
   if (open) {
     const foca = () => menu.querySelector(".mobile-link.active, .mobile-link")?.focus({ preventScroll: true });
     foca();
