@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 export { rpc } from "./fonte.mjs";
 import { LOGO_CID, LOGO_URL, LOGO_ATTACHMENT } from "./pedido-oracao.mjs";
-import { SITE_URL } from "./site.mjs";
+import { SITE_URL, redeDoIp } from "./site.mjs";
 import "../../js/compartilhado.js";
 export { SITE_URL };
 export const sha256 = (t) => createHash("sha256").update(String(t), "utf8").digest("hex");
@@ -51,7 +51,7 @@ export function infoDoPedido(headers, sal) {
     cidade,
     pais: h("x-vercel-ip-country").slice(0, 2),
     ip: mascararIp(ip),
-    rede: ip ? sha256(`${sal}|${ip}`).slice(0, 16) : "",
+    rede: ip ? sha256(`${sal}|${redeDoIp(ip)}`).slice(0, 16) : "", // IPv6 pela rede /64 (N-19)
   };
 }
 

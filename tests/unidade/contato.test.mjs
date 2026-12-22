@@ -112,3 +112,21 @@ test("limite geral: 503 e a equipe fica sabendo (anotado)", async () => {
   // o aviso "raro" sai no máximo a cada 10 min por instância (pode já ter saído neste processo)
   assert.ok(alvos().length <= 2);
 });
+
+test("N-19: endereços IPv6 da mesma rede /64 contam como um só (no banco e no freio da memória)", async () => {
+  const hashes = [];
+  banco = (fn, corpo) => {
+    if (fn === "contato_pode_enviar") hashes.push(corpo.p_ip_hash);
+    return fn === "contato_pode_enviar" ? "ok" : null;
+  };
+  for (const ip of ["2804:14c:5b:7::1", "2804:14c:5b:7:aaaa:bbbb:cccc:dddd", "2804:014c:005b:0007::99"]) {
+    assert.equal((await pedido({}, { headers: { "x-real-ip": ip } })).status, 200, ip);
+  }
+  assert.equal(new Set(hashes).size, 1, "a mesma rede vai com o mesmo código");
+  await pedido({}, { headers: { "x-real-ip": "2804:14c:5b:8::1" } }); // outra rede /64
+  assert.equal(new Set(hashes).size, 2);
+  // freio da memória (5 em 10 min): a 6ª mensagem da mesma rede é barrada, mesmo trocando o fim do endereço
+  for (const fim of ["2", "3"]) await pedido({}, { headers: { "x-real-ip": `2804:14c:5b:7::${fim}` } });
+  const r = await pedido({}, { headers: { "x-real-ip": "2804:14c:5b:7::ffff" } });
+  assert.equal(r.status, 429);
+});

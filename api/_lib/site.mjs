@@ -49,4 +49,24 @@ export function sameSecret(a, b) {
   return x.length > 0 && x.length === y.length && timingSafeEqual(x, y);
 }
 
+// Endereço para os limites "por endereço" (contato, painel): um aparelho com IPv6
+// recebe uma rede /64 inteira e pode trocar de endereço à vontade. Por isso o IPv6
+// conta pela rede (os 4 primeiros grupos), como já faz a biblioteca no banco (N-19).
+// "2804:14c:5b::1" e "2804:14c:5b:0:aaaa::9" → "2804:14c:5b:0::/64". IPv4 (e o
+// IPv4 escrito como IPv6, "::ffff:203.0.113.7") fica como está.
+export function redeDoIp(ip) {
+  let s = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  const v4 = s.match(/^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (v4) return v4[1];
+  if (!s.includes(":") || !/^[0-9a-f:.]+$/.test(s)) return s;
+  const [ini, fim, ...resto] = s.split("::");
+  if (resto.length) return s; // mais de um "::": não é endereço; conta como veio
+  const a = ini ? ini.split(":") : [];
+  const b = fim !== undefined && fim ? fim.split(":") : [];
+  const grupos = fim === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  const rede = grupos.slice(0, 4).map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16).toString(16) : g));
+  while (rede.length < 4) rede.push("0");
+  return `${rede.join(":")}::/64`;
+}
+
 export const REMETENTE = process.env.NOTIFY_FROM || "AD Belém - Parque Artur Alvim <site@adbelemparquealvim.org.br>";

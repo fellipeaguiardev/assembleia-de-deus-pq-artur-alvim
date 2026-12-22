@@ -24,6 +24,16 @@ test("AUD-05: IP mascarado e rede embaralhada (muda com o sal, igual para o mesm
   assert.equal(infoDoPedido(cab({}), "sal").rede, "");
 });
 
+test("N-19: no painel, a rede do IPv6 é a /64 (o mesmo aparelho trocando o fim do endereço conta junto)", () => {
+  const a = infoDoPedido(cab({ "x-forwarded-for": "2804:14c:5b:7::1" }), "sal");
+  const b = infoDoPedido(cab({ "x-forwarded-for": "2804:14c:5b:7:aaaa:bbbb:cccc:dddd" }), "sal");
+  const c = infoDoPedido(cab({ "x-forwarded-for": "2804:14c:5b:8::1" }), "sal");
+  assert.equal(a.rede, b.rede);
+  assert.notEqual(a.rede, c.rede);
+  // IPv4 continua endereço por endereço
+  assert.notEqual(infoDoPedido(cab({ "x-forwarded-for": "203.0.113.9" }), "sal").rede, infoDoPedido(cab({ "x-forwarded-for": "203.0.113.10" }), "sal").rede);
+});
+
 test("mascararIp: IPv6, já mascarado e lixo", () => {
   assert.equal(mascararIp("2804:14c:5b81:9a00::1"), "2804:14c:5b81::…");
   assert.equal(mascararIp("203.0.113.x"), "203.0.113.x");

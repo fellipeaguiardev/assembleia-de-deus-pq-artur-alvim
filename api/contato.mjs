@@ -20,7 +20,7 @@
 // caber nos 30 s da função (vercel.json, AUD-65).
 // ============================================================
 import { createHash, randomUUID } from "node:crypto";
-import { origemDeFora, REMETENTE } from "./_lib/site.mjs";
+import { origemDeFora, REMETENTE, redeDoIp } from "./_lib/site.mjs";
 import { rpc } from "./_lib/fonte.mjs";
 import { buildPrayerEmail, FORM_TYPES as TYPES, LOGO_CID, LOGO_URL, clean, cleanTexto } from "./_lib/pedido-oracao.mjs";
 
@@ -121,7 +121,8 @@ export async function POST(request) {
   const data = { nome: str(d.nome, 80), contato: str(d.contato, 120), tipo: TYPES.includes(d.tipo) ? d.tipo : TYPES[0], mensagem: cleanTexto(d.mensagem, 2000) };
   if (data.mensagem.length < 3) return json(400, { error: "Escreva a sua mensagem." });
   if (d.consentimento !== "sim") return json(400, { error: "Falta a autorização de uso dos dados." });
-  const ip = request.headers.get("x-real-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "?";
+  // IPv6 conta pela rede /64: um aparelho tem milhares de endereços (N-19)
+  const ip = redeDoIp(request.headers.get("x-real-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim()) || "?";
   if (tooMany(ip)) return json(429, { error: "Muitas mensagens seguidas. Tente de novo daqui a alguns minutos." });
   const { vez, ipHash, semLimite } = await limiteNoBanco(ip);
   if (vez === "ip") return json(429, { error: "Muitas mensagens seguidas. Tente de novo daqui a alguns minutos." });
