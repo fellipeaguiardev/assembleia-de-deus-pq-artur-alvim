@@ -625,6 +625,25 @@
   }
 }
 
+/* Versões da API.Bible (direitos autorais): sem seleção de texto e sem impressão.
+   O toque no versículo continua marcando (para o link da passagem). */
+.bible-protegida .bible-verses {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.bible-print-aviso {
+  display: none;
+}
+@media print {
+  .bible-protegida .bible-verses {
+    display: none !important;
+  }
+  .bible-protegida .bible-print-aviso {
+    display: block;
+  }
+}
+
 /* Salmo 119: letra hebraica no início de cada bloco de 8 versículos */
 .bible-ps-letter {
   display: block;

@@ -227,7 +227,8 @@ function privacyPageHTML() {
         <div role="row"><span role="cell">site-data-cache</span><span role="cell">Cópia das informações públicas (cultos, eventos) para o site abrir sem internet</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">podcast-pos-*, podcast-velocidade</span><span role="cell">Lembra onde você parou em cada episódio e a velocidade escolhida</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">harpa-favoritos</span><span role="cell">Os hinos da Harpa que você marcou como favoritos</span><span role="cell">Essencial</span></div>
-        <div role="row"><span role="cell">bible-prefs, bible-last</span><span role="cell">Tamanho da letra, tema escuro e o último capítulo lido na Bíblia</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">bible-prefs, bible-last</span><span role="cell">Tamanho da letra, tema escuro, a versão escolhida e o último capítulo lido na Bíblia</span><span role="cell">Essencial</span></div>
+        <div role="row"><span role="cell">fums-d, fums-s</span><span role="cell">Só se você escolher uma versão da Bíblia que vem da API.Bible (NVT, NAA, ARC…): números sorteados, sem ligação com você, para a contagem anônima de leituras que a licença exige</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">listen-prefs, listen-pos</span><span role="cell">Velocidade, voz e onde você parou no modo ouvir (o texto é lido pela voz do próprio aparelho, nada é enviado)</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">ebd-cache-v1, ebd-daily</span><span role="cell">Cópia das lições da EBD já abertas, para ler sem internet, e as leituras diárias que você marcou</span><span role="cell">Essencial</span></div>
         <div role="row"><span role="cell">biblioteca-pedidos</span><span role="cell">Lembra quais livros você pediu neste aparelho</span><span role="cell">Essencial</span></div>
@@ -257,6 +258,9 @@ function privacyPageHTML() {
       que você digita no site passa por ele; no plano gratuito, o Google pode usar o material recebido para melhorar os próprios
       produtos, e pessoas podem revisá-lo) e, quando você permite, <strong>YouTube/Google</strong> e <strong>Spotify</strong>. Se você ligar o tradutor de Libras no painel
       Acessibilidade, o <strong>VLibras</strong> (Governo Federal, vlibras.gov.br) recebe o texto em que você tocar, para fazer a tradução.
+      Se você escolher na Bíblia uma versão que vem da <strong>API.Bible</strong> (Sociedade Bíblica Americana, nos Estados Unidos), o seu navegador avisa
+      a eles qual capítulo foi aberto, com dois números sorteados (aparelho e sessão), sem cookies: é a contagem de leituras que a licença dessas versões exige.
+      Eles recebem o endereço IP e o navegador. Na Bíblia Livre, nada disso acontece.
       As miniaturas (imagens) dos vídeos vêm dos servidores do YouTube, que recebem o endereço IP e o navegador de quem abre a página, sem cookies.
       As fontes de texto ficam no próprio site.
       Alguns desses serviços podem processar dados fora do Brasil, com as garantias previstas no art. 33 da LGPD.</p>

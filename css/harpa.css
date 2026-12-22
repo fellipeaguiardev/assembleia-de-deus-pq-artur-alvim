@@ -295,6 +295,18 @@
   color: var(--c-text);
   transition: background-color 0.15s ease;
 }
+/* Versões que abrem aqui no site (API.Bible): botão com a mesma cara do link */
+button.bible-version {
+  width: 100%;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bible-version[aria-current="true"] {
+  border-color: var(--c-primary);
+  background: var(--c-tint);
+}
 .bible-version b {
   display: inline-grid;
   place-items: center;

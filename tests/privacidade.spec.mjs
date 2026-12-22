@@ -8,7 +8,7 @@ test("AUD-71/18/72: a política cita o que o site faz hoje, com a data nova", as
   });
   await page.goto("/privacidade");
   const legal = page.locator(".legal");
-  await expect(legal).toContainText("Atualizada em 18 de dezembro de 2026");
+  await expect(legal).toContainText("Atualizada em 21 de dezembro de 2026");
   for (const trecho of [
     "analisa a gravação pública das transmissões dos cultos", // AUD-18
     "responsável pela biblioteca", // AUD-71

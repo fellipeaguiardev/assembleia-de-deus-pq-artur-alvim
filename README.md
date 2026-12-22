@@ -33,7 +33,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 | | |
 | --- | --- |
 | **Cultos e agenda** | Programação semanal com o **próximo culto calculado sozinho** (inclusive a Ceia do Senhor no 3º domingo do mês, quando a lição da EBD passa para o Culto de Ensino de terça; o aviso "na terça após o 3º domingo do mês, com a lição da EBD" só aparece na segunda e na terça depois desse domingo, até 23:59 de Brasília: `movedNoteActive` em `js/core.js`), eventos, avisos e notícias. Qualquer culto ou evento vai para a agenda do celular (.ics / Google Agenda) com um toque. |
-| **Bíblia Sagrada** | Bíblia completa no site (Bíblia Livre), busca por livro ou referência ("Jo 3.16", "Sl 23"), seleção de versículos para copiar, compartilhar ou gerar link, tamanho de letra e tema escuro, "continuar de onde parei" e leitura offline. O botão **Outras versões** abre a mesma passagem na ARC, ARA, NVI, NTLH, BKJ e outras. |
+| **Bíblia Sagrada** | Bíblia completa no site (Bíblia Livre), busca por livro ou referência ("Jo 3.16", "Sl 23"), seleção de versículos para copiar, compartilhar ou gerar link, tamanho de letra e tema escuro, "continuar de onde parei" e leitura offline. O botão **Outras versões** troca para até 3 versões da API.Bible (NVT, NAA, ARC…) aqui mesmo, ou abre a passagem no Bíblia Online. |
 | **Palavra Diária** | Um versículo por dia para meditar, com os dias anteriores. |
 | **Modo ouvir** | Lê em voz alta a Bíblia, a lição da EBD, a Palavra Diária e as notícias com a voz do próprio aparelho, com velocidade, destaque do trecho e continuação no próximo capítulo. |
 | **Escola Bíblica Dominical** | Lição da semana de cada revista (Adultos, Jovens…), trimestres, texto áureo e leitura em classe com o texto bíblico, leitura diária para marcar, pontos principais, perguntas e link para a lição completa. |
@@ -83,7 +83,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 O `.gitignore` deixa de fora tudo o que é segredo ou dado da igreja:
 
 - **Chaves e senhas**: ficam só nas variáveis de ambiente da Vercel (`RESEND_API_KEY`, `NOTIFY_TO`,
-  `EBD_SYNC_TOKEN`, `CRON_SECRET`, `ADMIN_ACCESS_TOKEN`, `NEWS_SYNC_TOKEN`, `GEMINI_API_KEY`). A única chave no código é a **publicável** do Supabase, que é
+  `EBD_SYNC_TOKEN`, `CRON_SECRET`, `ADMIN_ACCESS_TOKEN`, `NEWS_SYNC_TOKEN`, `GEMINI_API_KEY`, `API_BIBLE_KEY`). A única chave no código é a **publicável** do Supabase, que é
   pública por natureza (veja "Segurança").
 - **Cópias de segurança do banco** (`supabase/backups/`), o projeto ligado ao CLI do Supabase
   (`supabase/.temp/`) e os ids do projeto na Vercel (`.vercel/`, `scripts/vercel-projeto.json`).
@@ -286,6 +286,31 @@ notícias institucionais.
 - **Banco**: `supabase/migrations/20261019120000_noticias_sede.sql` (colunas `source_id`, `source_url`,
   `source_name` e `dismissed` em `news`, e a função `news_sede_apply`, protegida pela chave do
   servidor). **Variável na Vercel**: `NEWS_SYNC_TOKEN` (no banco fica só o SHA-256).
+
+## Outras versões da Bíblia (API.Bible)
+
+Até 3 versões com direitos autorais (escolhidas no painel da API.Bible, plano Starter grátis e
+não comercial) abrem dentro do leitor. Código: `api/_lib/biblia-api.mjs` (servidor, caminhos
+`/api/dados?o=biblia-versoes` e `/api/dados?o=biblia&v=NVT&c=JOH.3`) e "Versões pela API.Bible"
+em `js/bible.js`.
+
+- **Chave:** `API_BIBLE_KEY` na Vercel (*Settings → Environment Variables*, Production). Sem ela,
+  o site fica como antes (só Bíblia Livre e os links do Bíblia Online). Usa também `ROTINA_TOKEN`
+  para o freio do dia.
+- **Quais versões aparecem:** as que a conta liberar, entre NVT, NAA, ARC, ARA e NTLH
+  (`VERSOES_SITE`). As da Biblica (NVI, OL, ONBV) ficam de fora de propósito: o contrato delas
+  pede aprovação prévia de cada recurso novo do site.
+- **Consultas:** cada capítulo fica 20 dias no cache da Vercel (+1 dia renovando; os termos pedem
+  no máximo 30) e há um freio de 150 consultas por dia no banco (`rotina_uso_ok`, ação
+  `biblia-api`). Passou disso, o capítulo abre na Bíblia Livre com um aviso até o dia seguinte.
+- **O que os termos pedem e o site faz nessas versões:** sem "Ouvir", sem imagem, sem copiar ou
+  compartilhar o texto (o link continua), sem seleção de texto, sem impressão e sem leitura
+  offline; aviso de direitos autorais, site da editora e link para api.bible em toda página;
+  contagem anônima de leituras (FUMS: imagem de 1 pixel em fums.api.bible com dois números
+  sorteados, `fums-d`/`fums-s`, descrita na política de privacidade). A Palavra Diária, as
+  imagens de versículo, a busca e as referências da EBD continuam na Bíblia Livre.
+- **Se a conta acabar:** tirar `API_BIBLE_KEY` da Vercel e publicar; os termos dão 72 horas. O
+  cache da Vercel some com uma publicação nova.
 
 ## Palavra Diária e Modo ouvir
 

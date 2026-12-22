@@ -17,9 +17,10 @@ const BIBLE = { id: "blivre", index: null, bySlug: new Map(), byCode: new Map(),
 
 /* ---------- Outras versões ----------
    ARC, ARA, NVI, NTLH, BKJ… têm direitos autorais das editoras (SBB,
-   Biblica, BV Books, Abba Press…). O site não copia esses textos: abre a
-   mesma passagem no Bíblia Online, que publica essas versões com
-   autorização. Aqui dentro a leitura continua na Bíblia Livre (CC BY). */
+   Biblica, BV Books, Abba Press…). O site não copia esses textos: até 3
+   delas vêm da API.Bible, com licença (veja "Versões pela API.Bible"
+   abaixo), e as outras abrem no Bíblia Online, que publica essas versões
+   com autorização. A Bíblia Livre (CC BY) continua sendo a principal. */
 const BIBLE_OTHER_VERSIONS = [
   ["arc", "ARC", "Almeida Revista e Corrigida"],
   ["ara", "ARA", "Almeida Revista e Atualizada"],
@@ -43,8 +44,71 @@ function rememberBibleVersion(v) {
   saveBiblePrefs({ ...biblePrefs(), ver: v });
 }
 
+/* ---------- Versões pela API.Bible ----------
+   Plano grátis e não comercial da API.Bible (api/_lib/biblia-api.mjs). Os
+   termos pedem, e o site faz, só nessas versões:
+   - nada de "Ouvir", imagem para status, copiar ou compartilhar o texto (o
+     texto não pode virar áudio nem imagem, e a cópia tem de ser dificultada);
+     o link da passagem continua;
+   - sem leitura offline: o capítulo vem do servidor a cada vez (o service
+     worker não guarda /api/);
+   - aviso de direitos autorais, site da editora e link para a API.Bible em
+     toda página;
+   - impressão bloqueada;
+   - contagem anônima de leituras (FUMS): uma imagem de 1 pixel pedida a
+     fums.api.bible com o código da resposta e dois números sorteados (aparelho
+     e sessão), sem cookies e sem nada que identifique a pessoa.
+   A escolha da versão fica neste navegador (biblePrefs().versao). Se a versão
+   não abrir (sem internet, limite do dia), o capítulo abre na Bíblia Livre. */
+let bibleApiVersoesP = null;
+function bibleVersoesApi() {
+  bibleApiVersoesP ||= fetch("/api/dados?o=biblia-versoes")
+    .then((r) => (r.ok ? r.json() : { versoes: [] }))
+    .then((d) => (Array.isArray(d?.versoes) ? d.versoes.filter((v) => /^[A-Z]{2,5}$/.test(v?.sigla || "")) : []))
+    .catch(() => {
+      bibleApiVersoesP = null;
+      return [];
+    });
+  return bibleApiVersoesP;
+}
+
+async function bibleCapituloApi(sigla, code, chapter) {
+  const r = await fetch(`/api/dados?o=biblia&v=${encodeURIComponent(sigla)}&c=${encodeURIComponent(code)}.${chapter}`);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json();
+  if (!Array.isArray(d?.blocos) || !d.blocos.some((b) => b.n)) throw new Error("capítulo vazio");
+  return d;
+}
+
+function bibleFumsId(store, key) {
+  try {
+    let id = store.getItem(key);
+    if (!id) store.setItem(key, (id = crypto.randomUUID()));
+    return id;
+  } catch {
+    return crypto.randomUUID?.() || String(Math.random()).slice(2);
+  }
+}
+
+function bibleFums(token) {
+  if (!token || IS_LOCALHOST) return;
+  const q = new URLSearchParams({ t: token, dId: bibleFumsId(localStorage, "fums-d"), sId: bibleFumsId(sessionStorage, "fums-s") });
+  const img = new Image();
+  img.referrerPolicy = "no-referrer";
+  img.src = `https://fums.api.bible/f3?${q}`;
+}
+
+function bibleEscolherVersao(sigla) {
+  const p = biblePrefs();
+  if (sigla) p.versao = sigla;
+  else delete p.versao;
+  saveBiblePrefs(p);
+  closeModal();
+  initBibleView(routeParam(currentRoute()));
+}
+
 // fromSelection: usa os versículos marcados; senão, o capítulo (ou o trecho do endereço).
-function openBibleVersions(fromSelection = false) {
+async function openBibleVersions(fromSelection = false) {
   const root = document.getElementById("bibleRoot");
   const book = BIBLE.byCode.get(root?.dataset.book);
   if (!book) return;
@@ -52,11 +116,29 @@ function openBibleVersions(fromSelection = false) {
   const spec = fromSelection ? compactVerseList(selectedVerses().map((s) => s.n)) : root.dataset.verses || "";
   const label = `${book.name} ${chapter}${spec ? ":" + spec : ""}`;
   const last = biblePrefs().ver;
-  const list = [...BIBLE_OTHER_VERSIONS].sort((a, b) => (b[0] === last) - (a[0] === last));
+  const noSite = await bibleVersoesApi();
+  const atual = root.dataset.versao || "";
+  const siglasNoSite = new Set(noSite.map((v) => v.sigla));
+  const list = [...BIBLE_OTHER_VERSIONS].filter(([, abbr]) => !siglasNoSite.has(abbr)).sort((a, b) => (b[0] === last) - (a[0] === last));
+  const aqui = [{ sigla: "", nome: "Bíblia Livre", abbr: "BLIVRE" }, ...noSite.map((v) => ({ ...v, abbr: v.sigla }))];
   openModal(
     `<div class="modal-pad bible-versions">
       <span class="eyebrow">Ler em outra versão</span>
       <h2>${esc(label)}</h2>
+      ${
+        noSite.length
+          ? `<p class="bible-versions-lead">Aqui no site:</p>
+      <div class="bible-versions-list">
+        ${aqui
+          .map(
+            (v) =>
+              `<button class="bible-version" type="button" data-onclick="bibleEscolherVersao('${esc(v.sigla)}')"${v.sigla === atual ? ' aria-current="true"' : ""}><b>${esc(v.abbr)}</b><span>${esc(v.nome)}${v.sigla === atual ? "<small>Você está lendo esta</small>" : ""}</span></button>`,
+          )
+          .join("")}
+      </div>
+      <p class="bible-versions-lead">Em outro site:</p>`
+          : ""
+      }
       <p class="bible-versions-lead">Escolha a versão. A passagem abre no site <strong>Bíblia Online</strong>, que publica estas traduções com autorização das editoras.</p>
       <div class="bible-versions-list">
         ${list
@@ -66,7 +148,11 @@ function openBibleVersions(fromSelection = false) {
           )
           .join("")}
       </div>
-      <p class="bible-versions-note">Aqui no site o texto é o da Bíblia Livre, de licença livre. As outras versões têm direitos autorais das editoras e, por isso, não são copiadas para cá.</p>
+      <p class="bible-versions-note">${
+        noSite.length
+          ? `A Bíblia Livre tem licença livre e funciona sem internet. ${noSite.map((v) => v.sigla).join(", ")} vêm da API.Bible, com autorização das editoras, e precisam de internet.`
+          : "Aqui no site o texto é o da Bíblia Livre, de licença livre. As outras versões têm direitos autorais das editoras e, por isso, não são copiadas para cá."
+      }</p>
     </div>`,
     { label: "Ler em outra versão" },
   );
@@ -262,10 +348,23 @@ async function initBibleView(param) {
     // Capítulo só com algarismos: "3.5", "3e1" ou "03x" não abrem o capítulo 3 (AUD-97).
     const chapter = /^\d{1,3}$/.test(chapterStr) ? Number(chapterStr) : 0;
     if (!chapter || chapter > book.chapters) return renderBibleNotFound(root, book);
+    const sigla = biblePrefs().versao;
+    let falhou = "";
+    if (sigla) {
+      try {
+        const api = await bibleCapituloApi(sigla, book.code, chapter);
+        if (token !== bibleViewToken) return;
+        return renderBibleChapter(root, book, chapter, [], verses, [], api);
+      } catch (e) {
+        console.warn("Bíblia (API.Bible):", e.message);
+        if (token !== bibleViewToken) return;
+        falhou = sigla;
+      }
+    }
     const [data, titulos] = await Promise.all([bibleBook(book.code), bibleTitles(book.code)]);
     if (token !== bibleViewToken) return;
     const doCapitulo = (Array.isArray(titulos) ? titulos : []).filter((t) => t[0] === chapter);
-    renderBibleChapter(root, book, chapter, data.chapters[chapter - 1] || [], verses, doCapitulo);
+    renderBibleChapter(root, book, chapter, data.chapters[chapter - 1] || [], verses, doCapitulo, null, falhou);
   } catch (e) {
     console.error("Bíblia:", e);
     if (token !== bibleViewToken) return;
@@ -289,6 +388,20 @@ function bibleCreditHTML(comTitulos = false) {
     comTitulos
       ? `<p class="bible-credit">Os subtítulos não fazem parte do texto bíblico: servem para guiar a leitura e foram traduzidos da
     <a href="https://berean.bible/" target="_blank" rel="noopener">Berean Standard Bible</a> (domínio público).
+    <button class="bible-tit-toggle" type="button" data-onclick="bibleToggleTitles()">${biblePrefs().titulos === false ? "Mostrar subtítulos" : "Esconder subtítulos"}</button></p>`
+      : ""
+  }`;
+}
+
+function bibleCreditApiHTML(api) {
+  const temTitulos = api.blocos.some((b) => b.t);
+  return `<p class="bible-credit">Texto bíblico: <strong>${esc(api.nome)}</strong> (${esc(api.sigla)}). ${esc(api.copyright || "Todos os direitos reservados.")}
+    ${api.site ? `<a href="${esc(api.site)}" target="_blank" rel="noopener">Site da editora</a> · ` : ""}Texto fornecido pela <a href="https://api.bible" target="_blank" rel="noopener">API.Bible</a>.
+    Por causa dos direitos autorais, esta versão não pode ser copiada, impressa, ouvida em voz alta nem virar imagem aqui no site. Para isso, use a
+    <button class="bible-tit-toggle" type="button" data-onclick="bibleEscolherVersao('')">Bíblia Livre</button>.</p>
+  ${
+    temTitulos
+      ? `<p class="bible-credit">Os subtítulos não fazem parte do texto bíblico.
     <button class="bible-tit-toggle" type="button" data-onclick="bibleToggleTitles()">${biblePrefs().titulos === false ? "Mostrar subtítulos" : "Esconder subtítulos"}</button></p>`
       : ""
   }`;
@@ -434,8 +547,15 @@ function neighborChapter(book, chapter, dir) {
   return next ? { book: next, chapter: 1 } : null;
 }
 
-function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []) {
+// api: capítulo de uma versão da API.Bible ({ sigla, nome, copyright, site, blocos, fums }), ou null.
+// falhou: sigla da versão que não abriu (mostra a Bíblia Livre com um aviso).
+function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = [], api = null, falhou = "") {
   const prefs = biblePrefs();
+  if (api) {
+    // Na versão da API, "verses" vira a lista pela numeração dela (o último número manda).
+    verses = [];
+    for (const b of api.blocos) if (b.n) verses[b.n - 1] = b.x;
+  }
   // versículo → subtítulos que começam nele
   const tituloPorVerso = new Map();
   for (const [, v, t] of titulos) tituloPorVerso.set(v, [...(tituloPorVerso.get(v) || []), t]);
@@ -463,48 +583,65 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
       : "<span></span>";
 
   root.innerHTML = `
-    <div class="bible-reader" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}"${prefs.titulos === false ? ' data-titulos="nao"' : ""} style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
+    <div class="bible-reader${api ? " bible-protegida" : ""}" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}"${prefs.titulos === false ? ' data-titulos="nao"' : ""} style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
       <div class="bible-bar">
         <div class="container bible-bar-inner">
           <a class="bible-title-btn" href="/biblia/${book.slug}" aria-label="${esc(book.name)} ${chapter}, escolher outro capítulo">${esc(book.name)} ${chapter} ${icon("grid", 15)}</a>
           <div class="bible-bar-actions">
             ${prev ? `<a class="icon-btn" href="/biblia/${prev.book.slug}/${prev.chapter}" aria-label="Capítulo anterior">${icon("left", 18)}</a>` : ""}
             ${next ? `<a class="icon-btn" href="/biblia/${next.book.slug}/${next.chapter}" aria-label="Próximo capítulo">${icon("right", 18)}</a>` : ""}
-            ${listenButtonHTML("icon")}
+            ${api ? "" : listenButtonHTML("icon")}
             <button class="icon-btn bible-size-btn" type="button" data-onclick="bibleFont(-1)" aria-label="Diminuir a letra">A<small>−</small></button>
             <button class="icon-btn bible-size-btn" type="button" data-onclick="bibleFont(1)" aria-label="Aumentar a letra">A<small>+</small></button>
             <button class="icon-btn" type="button" data-onclick="bibleTheme()" aria-label="Alternar tema escuro" aria-pressed="${prefs.theme === "escuro"}">${icon(prefs.theme === "escuro" ? "sun" : "moon", 17)}</button>
           </div>
         </div>
       </div>
-      <article class="container bible-text" data-listen-root data-listen-title="${esc(book.name)} ${chapter}"${next ? ` data-listen-next="/biblia/${next.book.slug}/${next.chapter}"` : ""}>
-        <h1 class="bible-chapter-title" data-listen data-listen-text="${esc(book.name)}, capítulo ${chapter}."><span>${esc(book.name)}</span> ${chapter}</h1>
+      <article class="container bible-text"${api ? "" : ` data-listen-root data-listen-title="${esc(book.name)} ${chapter}"${next ? ` data-listen-next="/biblia/${next.book.slug}/${next.chapter}"` : ""}`}>
+        <h1 class="bible-chapter-title"${api ? "" : ` data-listen data-listen-text="${esc(book.name)}, capítulo ${chapter}."`}><span>${esc(book.name)}</span> ${chapter}</h1>
+        ${falhou ? `<p class="bible-aviso" role="status">${icon("book", 16)} <span>Não foi possível abrir a ${esc(falhou)} agora. Abaixo, o capítulo na Bíblia Livre.</span></p>` : ""}
         ${versoFaltando ? `<p class="bible-aviso" role="status">${icon("book", 16)} <span>Versículo não encontrado: ${esc(book.name)} ${chapter} vai do versículo 1 ao ${verses.length}. Veja o capítulo inteiro abaixo.</span></p>` : ""}
         <div class="bible-ver-row">
-          <span class="bible-ver-current">Versão: <strong>Bíblia Livre</strong></span>
-          <a class="bible-ver-btn" href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
-          <button class="bible-ver-btn" type="button" data-onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small>ARA · NVI · NTLH</small></button>
+          <span class="bible-ver-current">Versão: <strong>${api ? `${esc(api.nome)} (${esc(api.sigla)})` : "Bíblia Livre"}</strong></span>
+          ${api ? `<button class="bible-ver-btn" type="button" data-onclick="bibleEscolherVersao('')">${icon("book", 15)} Voltar à Bíblia Livre</button>` : ""}
+          <a class="bible-ver-btn"${api ? " hidden" : ""} href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
+          <button class="bible-ver-btn" type="button" data-onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small class="bible-ver-siglas">ARA · NVI · NTLH</small></button>
         </div>
+        ${api ? `<p class="bible-print-aviso">A ${esc(api.sigla)} não pode ser impressa por causa dos direitos autorais. Para imprimir, troque para a Bíblia Livre.</p>` : ""}
         <p class="bible-verses" data-onclick="toggleVerse(event)" data-onkeydown="toggleVerseTecla(event)">
-          ${verses
+          ${
+            api
+              ? api.blocos
+                  .map((b) =>
+                    b.t
+                      ? `<span class="bible-sec" role="heading" aria-level="2">${esc(b.t)}</span>`
+                      : `<span class="v${highlight.has(b.n) ? " hl" : ""}" id="v${b.n}" data-v="${b.n}" role="button" tabindex="0" aria-pressed="false"><sup>${b.n}</sup>${esc(b.x)}</span> `,
+                  )
+                  .join("")
+              : verses
             .map((t, i) => {
               if (t == null) return "";
               const { heading, text } = splitVerseHeading(t);
               const secoes = (tituloPorVerso.get(i + 1) || []).map((s) => `<span class="bible-sec" role="heading" aria-level="2">${esc(s)}</span>`).join("");
               return `${secoes}${heading ? `<span class="bible-ps-letter" role="heading" aria-level="2">${esc(heading)}</span>` : ""}<span class="v${highlight.has(i + 1) ? " hl" : ""}" id="v${i + 1}" data-v="${i + 1}" data-listen role="button" tabindex="0" aria-pressed="false"><sup>${i + 1}</sup>${esc(text)}</span> `;
             })
-            .join("")}
+            .join("")
+          }
         </p>
         <nav class="bible-nav" aria-label="Capítulos">${navLink(prev, "prev")}${navLink(next, "next")}</nav>
-        ${bibleCreditHTML(titulos.length > 0)}
+        ${api ? bibleCreditApiHTML(api) : bibleCreditHTML(titulos.length > 0)}
       </article>
       <div class="bible-selection" id="bibleSelection" role="region" aria-label="Versículos selecionados">
         <span class="bible-sel-label" id="bibleSelLabel"></span>
         <div class="bible-sel-actions">
-          <button type="button" data-onclick="bibleSelectionAction('copy')" aria-label="Copiar" aria-keyshortcuts="Alt+C">${icon("copy", 16)}<span>Copiar</span></button>
+          ${
+            api
+              ? `<button type="button" data-onclick="bibleSelectionAction('link')" aria-label="Copiar link" aria-keyshortcuts="Alt+C">${icon("link", 16)}<span>Link</span></button>`
+              : `<button type="button" data-onclick="bibleSelectionAction('copy')" aria-label="Copiar" aria-keyshortcuts="Alt+C">${icon("copy", 16)}<span>Copiar</span></button>
           <button type="button" data-onclick="bibleSelectionAction('share')" aria-label="Compartilhar">${icon("share", 16)}<span>Compartilhar</span></button>
           <button type="button" data-onclick="bibleSelectionAction('link')" aria-label="Copiar link">${icon("link", 16)}<span>Link</span></button>
-          ${IS_LOCALHOST ? "" : `<button type="button" data-onclick="bibleSelectionAction('image')" aria-label="Imagem para status">${icon("image", 16)}<span>Imagem</span></button>`}
+          ${IS_LOCALHOST ? "" : `<button type="button" data-onclick="bibleSelectionAction('image')" aria-label="Imagem para status">${icon("image", 16)}<span>Imagem</span></button>`}`
+          }
           <button type="button" data-onclick="openBibleVersions(true)" aria-label="Versões: ler em outra versão">${icon("book", 16)}<span>Versões</span></button>
           <button type="button" data-onclick="clearVerseSelection()" aria-label="Limpar seleção">${icon("x", 16)}</button>
         </div>
@@ -514,6 +651,13 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
   root.dataset.book = book.code;
   root.dataset.chapter = String(chapter);
   root.dataset.verses = verseSpec || "";
+  root.dataset.versao = api ? api.sigla : "";
+  if (api) bibleFums(api.fums);
+  else bibleVersoesApi().then((vs) => {
+    // Botão "Outras versões": mostra as siglas que abrem aqui no site, quando houver.
+    const el = root.querySelector(".bible-ver-siglas");
+    if (el && vs.length && root.dataset.chapter === String(chapter)) el.textContent = vs.map((v) => v.sigla).join(" · ");
+  });
   if (first) {
     requestAnimationFrame(() => {
       const alvo = document.getElementById("v" + first);
@@ -523,7 +667,8 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
   } else {
     settleTop();
   }
-  listenContentReady(); // "Modo ouvir": continua no próximo capítulo, se estava tocando
+  if (api) listenContentFailed(); // versão sem "Ouvir": a continuação para aqui
+  else listenContentReady(); // "Modo ouvir": continua no próximo capítulo, se estava tocando
 }
 
 /* ---------- Seleção de versículos ----------
@@ -550,12 +695,14 @@ function toggleVerse(e) {
   updateVerseSelection();
   const label = document.getElementById("bibleSelLabel")?.textContent;
   if (!selectedVerses().length) announce("Seleção limpa");
-  else if (abria)
+  else if (abria) {
+    const acoes = document.querySelector(".bible-protegida") ? "Link e Versões" : "Copiar, Compartilhar e Link";
     announce(
       e.type === "keydown"
-        ? `Selecionado: ${label}. Alt+C vai para Copiar, Compartilhar e Link. Esc limpa a seleção.`
-        : `Selecionado: ${label}. Copiar, Compartilhar e Link ficam na barra no fim da página.`,
+        ? `Selecionado: ${label}. Alt+C vai para ${acoes}. Esc limpa a seleção.`
+        : `Selecionado: ${label}. ${acoes} ficam na barra no fim da página.`,
     );
+  }
   else announce(`Selecionado: ${label}`);
 }
 
@@ -627,6 +774,7 @@ async function bibleSelectionAction(kind) {
   const spec = compactVerseList(sel.map((s) => s.n));
   const label = `${book.name} ${root.dataset.chapter}:${spec}`;
   const url = `${location.origin}/biblia/${book.slug}/${root.dataset.chapter}/${spec}`;
+  if (root.dataset.versao && kind !== "link") return; // versão da API.Bible: só o link
   const text = `${sel.map((s) => (sel.length > 1 ? `${s.n} ${s.text}` : s.text)).join(" ")}\n— ${label} (BLIVRE)`;
   if (kind === "image") return abrirImagemVersiculo(`biblia=${encodeURIComponent(`${book.slug}/${root.dataset.chapter}/${spec}`)}`, label);
   try {
