@@ -68,3 +68,44 @@ test("'Sair' encerra a liberação da sessão na hora", async () => {
   assert.equal(antes, "permitido");
   assert.equal(depois, "encerrado");
 });
+
+// N-16: uma entrada liberada antes (por engano) não continua gravando depois do "Não fui eu".
+async function statusDaSessao(sessao) {
+  await db.exec(`select set_config('teste.uid', '${USER}', false), set_config('teste.jwt', '{"session_id":"${sessao}"}', false);`);
+  await db.exec("set role authenticated;");
+  try {
+    return (await db.query("select public.admin_session_status() s")).rows[0].s;
+  } finally {
+    await db.exec("reset role; select set_config('teste.uid', '', false), set_config('teste.jwt', '', false);");
+  }
+}
+
+test("N-16: 'Não fui eu' encerra as outras entradas abertas da conta", async () => {
+  await limpa();
+  const [tA, tB, tC] = [randomUUID(), randomUUID(), randomUUID()];
+  const [sA, sB, sC] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [s, t] of [[sA, tA], [sB, tB], [sC, tC]]) await db.query("select public.admin_access_request($1, $2, $3, $4, '{}'::jsonb)", [CHAVE, USER, s, hex(t)]);
+  await db.query("select public.admin_access_decide($1, $2, true)", [CHAVE, hex(tA)]); // liberada por engano
+  assert.equal(await statusDaSessao(sA), "permitido");
+  const d = (await db.query("select public.admin_access_decide($1, $2, false) r", [CHAVE, hex(tB)])).rows[0].r;
+  assert.equal(d.status, "negado");
+  assert.equal(d.encerradas, 2, "a liberada e a que esperava");
+  assert.equal(await statusDaSessao(sA), "encerrado", "a liberada antes não grava mais");
+  // durante a trava, "Liberar" no e-mail da terceira entrada também não passa
+  const c = (await db.query("select public.admin_access_decide($1, $2, true) r", [CHAVE, hex(tC)])).rows[0].r;
+  assert.equal(c.ok, false);
+  assert.equal(c.status ?? c.motivo, "encerrado");
+  // e a sessão A, pedindo de novo, encontra a conta travada
+  assert.equal((await pede("rede-a", sA)).motivo, "bloqueado");
+});
+
+test("N-16: 'Liberar' durante a trava é recusado", async () => {
+  await limpa();
+  const [tA, tB] = [randomUUID(), randomUUID()];
+  await db.query("select public.admin_access_request($1, $2, $3, $4, '{}'::jsonb)", [CHAVE, USER, randomUUID(), hex(tA)]);
+  await db.query("select public.admin_access_decide($1, $2, false)", [CHAVE, hex(tA)]);
+  // pedido que entrou "por fora" da trava (ex.: criado antes do Não fui eu e ainda pendente)
+  await db.query("insert into private.admin_access (user_id, session_id, token_hash, expires_at) values ($1, $2, $3, now() + interval '20 minutes')", [USER, randomUUID(), hex(tB)]);
+  const r = (await db.query("select public.admin_access_decide($1, $2, true) r", [CHAVE, hex(tB)])).rows[0].r;
+  assert.deepEqual([r.ok, r.motivo], [false, "bloqueado"]);
+});

@@ -109,6 +109,28 @@ test("AUD-120: vindo de \"Não fui eu\", a página mostra só o bloquear", async
   }
 });
 
+test("N-16: depois do \"Não fui eu\", a página conta as outras entradas encerradas; liberar na trava explica", async () => {
+  process.env.ADMIN_ACCESS_TOKEN = "chave-de-teste-do-painel-com-mais-de-32-caracteres";
+  const fetchOriginal = globalThis.fetch;
+  let resposta;
+  globalThis.fetch = async () => new Response(JSON.stringify(resposta), { status: 200 });
+  const enviar = async (acao) => {
+    const { POST } = await import("../../api/admin-aprovar.mjs");
+    const corpo = `t=${"a".repeat(43)}&acao=${acao}`;
+    return (await POST(new Request("https://x.test/api/admin-aprovar", { method: "POST", body: corpo }))).text();
+  };
+  try {
+    resposta = { ok: true, status: "negado", email: "admin@exemplo.invalid", encerradas: 2 };
+    assert.match(await enviar("negar"), /Outras 2 entradas desta conta que estavam abertas também foram encerradas/);
+    resposta = { ok: true, status: "negado", email: "admin@exemplo.invalid", encerradas: 0 };
+    assert.doesNotMatch(await enviar("negar"), /também foi encerrada|também foram encerradas/);
+    resposta = { ok: false, motivo: "bloqueado" };
+    assert.match(await enviar("liberar"), /Conta travada/);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+});
+
 // Rotas de api/rotina com o banco, o YouTube e o Gemini de mentira.
 async function comFetch(responder, fn) {
   const original = globalThis.fetch;
