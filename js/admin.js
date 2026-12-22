@@ -415,6 +415,7 @@ function renderAdmin() {
   const keepScroll = main && main.dataset.tab === adminTab ? main.scrollTop : 0;
 
   const abas = adminAbas();
+  if (pregacaoDoLink && abas.some((t) => t.id === "videos")) adminTab = "videos";
   if (!abas.some((t) => t.id === adminTab)) adminTab = abas[0].id;
   const cur = abas.find((t) => t.id === adminTab) || abas[0];
   el.innerHTML = `
@@ -443,6 +444,7 @@ function renderAdmin() {
   newMain.scrollTop = keepScroll;
   el.querySelectorAll(".scroll-strip").forEach(setupScrollStrip);
   if (adminTab === "ministries") refreshMinistryAdminPhotos();
+  irParaPregacao();
 }
 
 // Celular: as seções ficam num menu ("Seção: Biblioteca ▾") em vez da faixa lateral.
@@ -1315,6 +1317,43 @@ async function preencherPeloCartaz(i) {
 const pregacoes = {}; // id do vídeo → { carregando } | { erro } | resultado do Gemini
 let pregRows = null; // id do vídeo → linha de public.pregacoes (null: ainda não leu)
 let pregSemTabela = false;
+let pregLidas = false; // a leitura da tabela terminou
+
+// O e-mail abre o painel direto na live: /admin?pregacao=<id do vídeo> (api/_lib/rotina.mjs).
+// Vale uma vez: depois de chegar lá, o endereço volta a ser /admin.
+let pregacaoDoLink = /^[\w-]{11}$/.exec(new URLSearchParams(location.search).get("pregacao") || "")?.[0] || "";
+function irParaPregacao() {
+  if (!pregacaoDoLink || !pregLidas || adminTab !== "videos") return;
+  const alvo = document.getElementById(`video-${pregacaoDoLink}`);
+  pregacaoDoLink = "";
+  history.replaceState(history.state, "", "/admin");
+  if (!alvo) return showToast("Não achei essa live no painel.", "error");
+  requestAnimationFrame(() => {
+    (alvo.querySelector(".pregacao-box") || alvo).scrollIntoView({ block: "start" });
+    alvo.querySelector(".pregacao-box input, input")?.focus({ preventScroll: true });
+  });
+}
+
+/* Resumo da pregação (pregacoes.resumo, migration 20261222160000): o Gemini escreve, a
+   equipe corrige aqui, e o banco copia para o episódio. No painel, uma linha por item. */
+const pregTemResumo = () => Object.values(pregRows || {}).some((r) => "resumo" in r);
+const linhasDe = (txt, max, n) => String(txt || "").split("\n").map((x) => x.trim().slice(0, n)).filter(Boolean).slice(0, max);
+function lerResumoForm(i) {
+  const v = (k) => document.getElementById(`preg-${k}-${i}`)?.value ?? "";
+  const texto = v("resumo").replace(/\s+/g, " ").trim().slice(0, 1500);
+  return texto ? { texto, versiculos: linhasDe(v("versiculos"), 8, 60), perguntas: linhasDe(v("perguntas"), 5, 240) } : null;
+}
+const resumoIgual = (a, b) => ["texto", "versiculos", "perguntas"].every((k) => JSON.stringify(a?.[k] || "") === JSON.stringify(b?.[k] || ""));
+function resumoPregacaoHTML(i, r) {
+  if (!pregTemResumo()) return "";
+  return `<details class="preg-resumo" ${r?.texto ? "open" : ""}>
+        <summary>Resumo para o site ${r?.texto ? "" : "(vazio)"}</summary>
+        <p class="field-hint">Escrito pelo Gemini a partir da pregação: leia antes de publicar. Aparece quando alguém abre o episódio. Apague o texto para não mostrar.</p>
+        ${field("Resumo", `<textarea id="preg-resumo-${i}" rows="5" maxlength="1500">${esc(r?.texto || "")}</textarea>`, true)}
+        ${field("Versículos citados (um por linha)", `<textarea id="preg-versiculos-${i}" rows="3" placeholder="Isaías 64:8">${esc((r?.versiculos || []).join("\n"))}</textarea>`, true)}
+        ${field("Perguntas para conversar em família (uma por linha)", `<textarea id="preg-perguntas-${i}" rows="3">${esc((r?.perguntas || []).join("\n"))}</textarea>`, true)}
+      </details>`;
+}
 
 async function carregarPregacoes() {
   if (pregRows) return;
@@ -1327,6 +1366,7 @@ async function carregarPregacoes() {
     for (const r of rows || []) pregRows[r.video_id] = r;
     limparAudiosAntigos(rows || []);
   }
+  pregLidas = true;
   if (adminTab === "videos") renderAdmin();
 }
 
@@ -1402,7 +1442,7 @@ function guardarRascunhoPregacao(i, trechos) {
   const id = data.videos[i]?.youtube_id;
   if (!id) return;
   const val = (k) => document.getElementById(`preg-${k}-${i}`)?.value ?? "";
-  pregRascunho[id] = { trechos, pregador: val("pregador"), texto: val("texto"), tema: val("tema") };
+  pregRascunho[id] = { trechos, pregador: val("pregador"), texto: val("texto"), tema: val("tema"), ...(document.getElementById(`preg-resumo-${i}`) && { resumo: lerResumoForm(i) }) };
 }
 
 function adicionarTrechoPregacao(i) {
@@ -1470,9 +1510,9 @@ function pregacaoHTML(v, i) {
     : "";
   const novo = r && !r.erro ? r : null; // resultado do Gemini ainda não gravado
   if (!row && !novo && !r?.erro) return "";
-  const d0 = novo ? { inicio: novo.inicio, fim: novo.fim, pregador: novo.pregador, tema: novo.tema, texto: novo.texto_biblico } : row || {};
+  const d0 = novo ? { inicio: novo.inicio, fim: novo.fim, pregador: novo.pregador, tema: novo.tema, texto: novo.texto_biblico, resumo: novo.resumo || row?.resumo } : row || {};
   const rasc = pregRascunho[id];
-  const d = rasc ? { ...d0, pregador: rasc.pregador, texto: rasc.texto, tema: rasc.tema } : d0;
+  const d = rasc ? { ...d0, pregador: rasc.pregador, texto: rasc.texto, tema: rasc.tema, ...("resumo" in rasc && { resumo: rasc.resumo }) } : d0;
   const yt = (seg) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${Math.max(0, seg)}s`;
   let situacao = "";
   // Áudio pronto, mas o episódio ainda em rascunho: a equipe confere e publica.
@@ -1507,6 +1547,7 @@ function pregacaoHTML(v, i) {
         ${field("Tema (vira o título do episódio)", `<input type="text" id="preg-tema-${i}" maxlength="160" value="${esc(d.tema || "")}">`, true)}
       </div>
       ${conferir && !emPartes ? `<p class="field-hint pregacao-res">${conferir}</p>` : ""}
+      ${resumoPregacaoHTML(i, d.resumo)}
       <div class="item-actions">
         ${emRascunho ? `<button class="btn btn-primary btn-sm" type="button" onclick="publicarPregacao(${i})">${icon("check", 14)} Publicar no podcast</button>` : ""}
         <button class="btn ${emRascunho ? "btn-ghost" : "btn-primary"} btn-sm" type="button" onclick="salvarPregacao(${i})">${esc(rotulo)}</button>
@@ -1575,6 +1616,7 @@ async function salvarPregacao(i) {
     status,
     ...(partes.length > 1 || row?.trechos || row?.partes?.length ? { trechos, partes: partes.length > 1 ? partes : [] } : {}),
     ...(status === "fila" && { tentativas: 0, detalhe: "" }),
+    ...(document.getElementById(`preg-resumo-${i}`) && { resumo: lerResumoForm(i) }),
     ...(novo && { confianca: novo.confianca || "", como: novo.como_identificou || "" }),
     atualizado_em: new Date().toISOString(),
   };
@@ -1603,7 +1645,8 @@ async function publicarPregacao(i) {
   const naTela = lerTrechosForm(i).map((t) => ({ video: t.video, inicio: lerHms(t.ini), fim: lerHms(t.fim) }));
   const mudou =
     [["pregador", row.pregador], ["tema", row.tema], ["texto", row.texto], ["ini", row.inicio == null ? "" : hmsDe(row.inicio)], ["fim", row.fim == null ? "" : hmsDe(row.fim)]].some(([k, antes]) => campo(k) != null && campo(k) !== String(antes || "")) ||
-    (naTela.length > 0 && !trechosIguais(naTela, salvos));
+    (naTela.length > 0 && !trechosIguais(naTela, salvos)) ||
+    (!!document.getElementById(`preg-resumo-${i}`) && !resumoIgual(lerResumoForm(i), row.resumo));
   if (mudou) return showToast("Você mudou algum campo: toque em “Salvar” antes de publicar.", "error");
   if (!row.pregador && !confirm("Ainda falta o nome do pregador. Publicar assim mesmo?")) return;
   if (!(await dbWrite(db("podcasts").update({ status: "Publicado" }).eq("id", ep.id), "Publicado no podcast!", "Não foi possível publicar."))) return;
@@ -1690,7 +1733,7 @@ function tabVideos() {
         ? data.videos
             .map(
               (v, i) => `
-      <div class="admin-card admin-card-media">
+      <div class="admin-card admin-card-media" id="video-${esc(v.youtube_id || i)}">
         ${ytThumb(v.youtubeUrl) ? `<span class="admin-thumb" style="${bgImage(ytThumb(v.youtubeUrl))}"></span>` : `<span class="admin-thumb empty">${icon("youtube", 22)}</span>`}
         <div class="field-row">
           ${v.source === "auto" ? `<span class="badge-inline is-auto field full">Importado automaticamente do YouTube</span>` : ""}

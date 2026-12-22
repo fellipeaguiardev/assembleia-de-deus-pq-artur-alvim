@@ -659,3 +659,42 @@
   font-weight: 500;
   opacity: 0.75;
 }
+
+/* Resumo da pregação na janela do episódio (mostrarResumo em js/podcast.js) */
+.episode-resumo {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--c-line);
+  color: var(--c-text-soft);
+  font-size: calc(15.5px * var(--fs));
+  line-height: 1.7;
+}
+.episode-resumo h4 {
+  margin: 16px 0 6px;
+  font-size: calc(17px * var(--fs));
+  color: var(--c-primary-ink);
+}
+.episode-resumo h4:first-child {
+  margin-top: 0;
+}
+.episode-resumo ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.episode-versiculos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.episode-versiculos > * {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--c-tint);
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+.episode-resumo small {
+  display: block;
+  margin-top: 14px;
+  color: var(--c-text-faint);
+}

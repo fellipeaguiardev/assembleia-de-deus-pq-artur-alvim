@@ -210,12 +210,50 @@ export function trechosDaPregacao(p) {
   return { trechos, partes, parte, emPartes, juntou, texto, emendas, minutos, primeiro: trechos[0], ultimo: trechos[trechos.length - 1] };
 }
 
+// Abre o painel direto na live (js/admin.js, irParaPregacao).
+const painelDaPregacao = (video) => `${SITE_URL}/admin${/^[\w-]{11}$/.test(video || "") ? `?pregacao=${video}` : ""}`;
+
+/* ---------- Lembrete de pregação parada ----------
+   lista = rotina_pregacoes_paradas: [{ video_id, titulo, culto_em, situacao, desde, episodio }].
+   Sai no dia em que alguma completa 2 dias parada e toda sexta, com todas as que
+   esperam há 2 dias ou mais. Nos outros dias, nada (não vira spam). */
+const LEMBRETE_DIAS = 2;
+const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+export function pregacoesParaLembrar(lista, agora = new Date()) {
+  const diaSP = (d) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(d)));
+  const paradas = (lista || [])
+    .filter((x) => x?.desde && !Number.isNaN(new Date(x.desde).getTime()))
+    .map((x) => ({ ...x, dias: Math.round((diaSP(agora) - diaSP(x.desde)) / DIA_MS) }))
+    .filter((x) => x.dias >= LEMBRETE_DIAS)
+    .sort((a, b) => b.dias - a.dias);
+  return paradas.some((x) => x.dias === LEMBRETE_DIAS) || diaDaSemanaSP(agora) === 5 ? paradas : [];
+}
+
+export function emailLembrete(paradas) {
+  const n = paradas.length;
+  const oque = { conferir: "o Gemini não teve certeza: confira o começo e o fim", erro: "o áudio não saiu: tente gerar de novo", rascunho: "o áudio está pronto: ouça e publique" };
+  const acao = { conferir: "Conferir", erro: "Abrir", rascunho: "Ouvir e publicar" };
+  const nome = (x) => `${x.episodio || x.titulo || "Live"}${x.culto_em ? ` (${diaMesSP(x.culto_em)})` : ""}`;
+  const titulo = n === 1 ? "Uma pregação está esperando você" : `${n} pregações estão esperando você`;
+  const corpo = secao(
+    "No podcast, falta a equipe",
+    itens(paradas.map((x) => `<strong>${esc(nome(x))}</strong><br>${esc(capital(oque[x.situacao] || x.situacao))}. Parada há ${x.dias} dias.<br><div style="margin-top:8px;">${botao(painelDaPregacao(x.video_id), acao[x.situacao] || "Abrir", C.navy)}</div>`)) +
+      `<p style="margin:12px 0 0;font-size:14px;color:${C.soft};">O botão abre o painel direto na live. Se não for para publicar, toque em “Não publicar” e este lembrete para.</p>`,
+  );
+  const rodape = RODAPE_TEXTO("Lembrete automático: sai 2 dias depois de a pregação ficar parada e às sextas, enquanto não for resolvida.");
+  return {
+    subject: n === 1 ? `Lembrete: pregação esperando no painel: ${nome(paradas[0])}` : `Lembrete: ${n} pregações esperando no painel`,
+    html: moldura({ titulo, subtitulo: "Enquanto ninguém confere, elas não aparecem no site.", corpo, rodape: esc(rodape) }),
+    text: `${titulo}. Enquanto ninguém confere, não aparece no site.\n\n${paradas.map((x) => `- ${nome(x)}: ${oque[x.situacao] || x.situacao}. Parada há ${x.dias} dias.\n  ${painelDaPregacao(x.video_id)}`).join("\n")}\n\nSe não for para publicar, toque em "Não publicar" no painel e este lembrete para.\n\n${rodape}`,
+  };
+}
+
 // p = linha de public.pregacoes (pregacao_ler), com episodio_titulo.
 export function emailPregacao(p) {
   const tr = trechosDaPregacao(p);
   const yt = (seg, video = tr.primeiro.video) => `https://www.youtube.com/watch?v=${encodeURIComponent(video || p.video_id)}${seg != null ? `&t=${Math.max(0, seg - 15)}s` : ""}`;
   const live = p.titulo || "a live";
-  const painel = `${SITE_URL}/admin`;
+  const painel = painelDaPregacao(p.video_id);
   const ondeCorrigir = `no painel, aba Vídeos, na live “${live}”${tr.emPartes ? " (Parte 1)" : ""}.`;
   const trecho = tr.texto;
   // A transmissão caiu durante a pregação: o áudio junta as partes; a equipe ouve a emenda.
@@ -238,6 +276,7 @@ export function emailPregacao(p) {
       caixa("ok", `O áudio ficou pronto e está <strong>em rascunho</strong> no podcast: ninguém ouve no site ainda.<br>Episódio: <strong>${esc(p.episodio_titulo || "")}</strong>.<br>${esc(trecho)}${linkPequeno(yt(tr.primeiro.inicio), "Conferir o início")}${linkPequeno(fimSeg != null ? yt(fimSeg - 15, fimVideo) : "", "Conferir o fim")}`),
       emendaTxt ? caixa("aviso", esc(emendaTxt)) : "",
       semPregador ? caixa("aviso", `O Gemini não identificou o <strong>pregador</strong>. Digite o nome ${esc(ondeCorrigir)}`) : "",
+      p.resumo?.texto ? `<p style="margin:0;font-size:14px;line-height:1.6;color:${C.text};"><strong>Resumo feito pelo Gemini</strong> (vai aparecer no episódio; confira e corrija no painel):<br>${esc(p.resumo.texto)}</p>` : "",
       `<p style="margin:12px 0 0;font-size:14px;color:${C.soft};">Ouça o começo e o fim do áudio. Se estiver certo, ${esc(ondeCorrigir.replace(/\.$/, ""))}, toque em <strong>“Publicar no podcast”</strong>. Se o início ou o fim estiverem errados, corrija os tempos e toque em “Salvar”: o computador gera o áudio de novo.</p>`,
       `<p style="margin:14px 0 0;">${ouvir ? `${botao(ouvir, "Ouvir o áudio")} &nbsp; ` : ""}${botao(painel, "Conferir e publicar", C.navy)}</p>`,
     ];
@@ -248,6 +287,9 @@ Conferir o início no YouTube: ${yt(tr.primeiro.inicio)}
 ${emendaTxt ? `${emendaTxt}
 ` : ""}${semPregador ? `
 O Gemini não identificou o pregador. Digite o nome ${ondeCorrigir}
+` : ""}${p.resumo?.texto ? `
+Resumo feito pelo Gemini (vai aparecer no episódio; confira e corrija no painel):
+${p.resumo.texto}
 ` : ""}
 Ouça o começo e o fim. Se estiver certo, ${ondeCorrigir.replace(/\.$/, "")}, toque em "Publicar no podcast". Se o início ou o fim estiverem errados, corrija os tempos e toque em "Salvar": o computador gera o áudio de novo.
 ${ouvir ? `Ouvir o áudio: ${ouvir}\n` : ""}Painel: ${painel}`;

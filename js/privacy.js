@@ -206,7 +206,7 @@ function privacyPageHTML() {
         a velocidade escolhida ficam só no seu aparelho.</li>
         <li><strong>Transmissões dos cultos:</strong> os cultos são transmitidos ao vivo no canal público da igreja no YouTube e
         podem mostrar quem está no templo. Depois da transmissão, para montar o episódio de áudio da pregação, a gravação pública
-        é analisada pelo Google Gemini (veja a seção 5), que indica onde a pregação começa e termina. Se você não quer aparecer nas
+        é analisada pelo Google Gemini (veja a seção 5), que indica onde a pregação começa e termina e escreve um resumo dela, conferido pela equipe antes de ir para o site. Se você não quer aparecer nas
         transmissões, fale com a equipe.</li>
       </ul>
 
@@ -254,7 +254,7 @@ function privacyPageHTML() {
       (áudio de episódios do podcast, quando você aperta play, e algumas capas dos episódios), <strong>Open Library</strong> (Internet
       Archive, capas de livros que a equipe escolhe para a biblioteca; podem vir direto de lá, que recebe o endereço IP e o navegador,
       sem cookies), <strong>Google Gemini</strong> (lê os cartazes de eventos e os banners de notícias que a equipe envia no painel, para
-      preencher os dados, e analisa a gravação pública das transmissões dos cultos no YouTube para achar o trecho da pregação; nada do
+      preencher os dados, e analisa a gravação pública das transmissões dos cultos no YouTube para achar o trecho da pregação e resumir a mensagem; nada do
       que você digita no site passa por ele; no plano gratuito, o Google pode usar o material recebido para melhorar os próprios
       produtos, e pessoas podem revisá-lo) e, quando você permite, <strong>YouTube/Google</strong> e <strong>Spotify</strong>. Se você ligar o tradutor de Libras no painel
       Acessibilidade, o <strong>VLibras</strong> (Governo Federal, vlibras.gov.br) recebe o texto em que você tocar, para fazer a tradução.

@@ -1268,3 +1268,16 @@ p.gate-note {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* Vídeos: resumo da pregação (abre e fecha) */
+.preg-resumo {
+  margin: 12px 0;
+}
+.preg-resumo summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.preg-resumo .field {
+  margin-top: 10px;
+}

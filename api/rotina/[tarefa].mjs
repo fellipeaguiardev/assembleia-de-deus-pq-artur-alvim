@@ -36,7 +36,7 @@ import { syncQuarter, readSyncConfig, quartersToSync, rpc, SUPABASE_URL, SUPABAS
 import { canalDoVideo, CANAL_VALIDO } from "../_lib/aovivo.mjs";
 import { origemDeFora, sameSecret } from "../_lib/site.mjs";
 import { acharPregacao, ErroPregacao } from "../_lib/pregacao.mjs";
-import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, avaliarEbd, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
+import { lerPainel, lerBibliotecaPara, registrarRotina, problemas, decidirAlerta, avaliarEbd, emailResumo, emailBiblioteca, emailAlerta, emailPregacao, pregacoesParaLembrar, emailLembrete, enviarEmail, destinatarios, mensagemSegura, podeUsar } from "../_lib/rotina.mjs";
 
 const TIME_BUDGET_MS = 45000; // a EBD para por aqui (a função pode rodar até 300 s no vercel.json, por causa da pregação)
 
@@ -49,6 +49,7 @@ const FREIOS = {
   pregacao: ["gemini-painel", 60, 20], // conta vídeos: um culto em 3 partes gasta 3 (N-10)
   analisar: ["gemini-programa", 0, 20], // idem
   avisar: ["email-programa", 0, 20],
+  lembrete: ["cron-lembrete", 6 * 3600, 1], // idem
   cronResumo: ["cron-resumo", 6 * 3600, 1], // cron entregue duas vezes: um e-mail só (AUD-120)
 };
 // vezes: quantos usos o pedido gasta (o Gemini assiste cada parte do culto: N-10).
@@ -189,6 +190,28 @@ async function rotinaResumo() {
   return { status: 200, body: { ok: true, assunto: email.subject, para: to.length, biblioteca } };
 }
 
+/* ---------- Lembrete de pregação parada ----------
+   Junto do aviso diário: 2 dias depois de ficar esperando, e toda sexta enquanto não
+   resolver (pregacoesParaLembrar). Falha aqui não derruba o aviso diário. */
+async function lembrarPregacoes(p) {
+  try {
+    // sem a migration 20261222160000: usa a lista do resumo da semana (sem o link direto)
+    const lista = await rpc("rotina_pregacoes_paradas", { p_key: process.env.ROTINA_TOKEN }).catch((e) => {
+      if (!e.missing) throw e;
+      return (p.pregacoes_esperando || []).map((x) => ({ ...x, desde: x.culto_em }));
+    });
+    const paradas = pregacoesParaLembrar(lista);
+    if (!paradas.length || !(await frear("lembrete"))) return 0;
+    const email = emailLembrete(paradas);
+    await enviarEmail({ to: destinatarios(), ...email });
+    console.log("lembrete da pregação enviado:", email.subject);
+    return paradas.length;
+  } catch (e) {
+    console.error("lembrete da pregação:", e.message);
+    return 0;
+  }
+}
+
 /* ---------- Alertas ---------- */
 async function rotinaAlertas({ teste = false } = {}) {
   const p = await lerPainel();
@@ -201,6 +224,7 @@ async function rotinaAlertas({ teste = false } = {}) {
     await enviarEmail({ to, ...email, subject: `[Teste] ${email.subject}` });
     return { status: 200, body: { ok: true, teste: true, para: to.length, problemas: lista.map((x) => x.titulo) } };
   }
+  await lembrarPregacoes(p);
   if (!d.enviar) {
     console.log("alertas:", lista.length ? `${lista.length} problema(s), já avisados` : "nada a avisar");
     return { status: 200, body: { ok: true, enviado: false, problemas: lista.map((x) => x.titulo) } };
@@ -245,6 +269,8 @@ async function pregacaoDoPrograma(request, chave) {
       const culto = new Date(corpo.culto_em || "");
       const dados = { ...r, titulo: String(corpo.titulo || "").slice(0, 200), culto_em: Number.isNaN(culto.getTime()) ? "" : culto.toISOString() };
       const status = await salvarPregacao(chave, video, dados, r);
+      // O resumo é um extra: se não gravar (migration 20261222160000 por rodar), a pregação segue.
+      if (r.resumo) await rpc("pregacao_resumo_gravar", { p_key: chave, p_video: video, p_resumo: r.resumo }).catch((e) => console.warn(`pregacao (programa): ${video}: resumo não gravado:`, e.message));
       const onde = r.trechos?.length ? r.trechos.map((t) => `${t.video} ${t.inicio}–${t.fim ?? "fim"}`).join(" + ") : `${r.inicio}–${r.fim}`;
       console.log(`pregacao (programa): ${video}${partes.length > 1 ? ` (${partes.length} partes)` : ""} → ${status} (${onde}, ${r.confianca})`);
       return json(200, { ...r, status });

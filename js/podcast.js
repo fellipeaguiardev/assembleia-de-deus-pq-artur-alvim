@@ -243,10 +243,31 @@ function openPodcastModal(id) {
             <div class="episode-source" id="episodeSource">${episodeSourceHTML(p, sources[0].id)}</div>`
           : `<p class="episode-soon">${icon("clock", 16)} Conteúdo disponível em breve.</p>`
       }
+      <div id="episodeResumo"></div>
       ${p.description ? `<div class="episode-desc">${esc(p.description).replace(/\n/g, "<br>")}</div>` : ""}
     </div>`,
     { className: "modal-episode", label: p.title },
   );
+  mostrarResumo(p.id);
+}
+
+/* Resumo da pregação (podcasts.resumo, migration 20261222160000): escrito pelo Gemini,
+   conferido pela equipe no painel. Só é lido ao abrir o episódio; sem ele (ou sem a
+   coluna, ou sem internet), a janela fica como sempre. */
+async function mostrarResumo(id) {
+  const { data: linha, error } = await db("podcasts").select("resumo").eq("id", id).maybeSingle();
+  const r = linha?.resumo;
+  const onde = document.getElementById("episodeResumo");
+  if (error || !r?.texto || !onde || !document.querySelector(`.episode-modal [data-id="${CSS.escape(String(id))}"]`)) return;
+  const caminhos = await bibleIndex().then(() => (r.versiculos || []).map((v) => parseBibleRef(v))).catch(() => []);
+  const versiculos = (r.versiculos || []).map((v, k) => (caminhos[k] ? `<a href="${esc(bibleRefPath(caminhos[k]))}">${esc(v)}</a>` : `<span>${esc(v)}</span>`));
+  onde.innerHTML = `<div class="episode-resumo">
+      <h4>Resumo da pregação</h4>
+      <p>${esc(r.texto)}</p>
+      ${versiculos.length ? `<h4>Versículos citados</h4><p class="episode-versiculos">${versiculos.join("")}</p>` : ""}
+      ${r.perguntas?.length ? `<h4>Para conversar em família</h4><ol>${r.perguntas.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>` : ""}
+      <small>Resumo feito com ajuda de inteligência artificial. Ouça a pregação completa.</small>
+    </div>`;
 }
 
 function switchEpisodeSource(btn) {
