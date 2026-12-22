@@ -256,7 +256,7 @@ test.describe("AUD-92 e AUD-93", () => {
     await preparar(page);
     await page.goto("/biblia/joao/3");
     await expect(page.getByRole("link", { name: /^João 3, escolher outro capítulo$/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /^Ler na ARC/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Ler na NVI/ })).toBeVisible();
   });
 
   test("Passagem não encontrada tem h1", async ({ page }) => {

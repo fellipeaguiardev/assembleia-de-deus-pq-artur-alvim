@@ -582,6 +582,8 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
       ? `<a class="bible-nav-link ${dir}" href="/biblia/${n.book.slug}/${n.chapter}">${dir === "prev" ? icon("left", 18) : ""}<span><small>${dir === "prev" ? "Anterior" : "Próximo"}</small>${esc(n.book.name)} ${n.chapter}</span>${dir === "next" ? icon("right", 18) : ""}</a>`
       : "<span></span>";
 
+  // Atalho "Ler na NVI": a ARC já abre aqui no site (API.Bible); a NVI só no Bíblia Online
+  // (a licença da Biblica não serve para o site).
   root.innerHTML = `
     <div class="bible-reader${api ? " bible-protegida" : ""}" data-theme="${prefs.theme === "escuro" ? "escuro" : "claro"}"${prefs.titulos === false ? ' data-titulos="nao"' : ""} style="--bible-size:${BIBLE_SIZES[prefs.size] || 19}px">
       <div class="bible-bar">
@@ -604,7 +606,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
         <div class="bible-ver-row">
           <span class="bible-ver-current">Versão: <strong>${api ? `${esc(api.nome)} (${esc(api.sigla)})` : "Bíblia Livre"}</strong></span>
           ${api ? `<button class="bible-ver-btn" type="button" data-onclick="bibleEscolherVersao('')">${icon("book", 15)} Voltar à Bíblia Livre</button>` : ""}
-          <a class="bible-ver-btn"${api ? " hidden" : ""} href="${esc(otherVersionUrl("arc", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('arc')" aria-label="Ler na ARC (Almeida Revista e Corrigida): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na ARC</a>
+          <a class="bible-ver-btn" href="${esc(otherVersionUrl("nvi", book, chapter, verseSpec || ""))}" target="_blank" rel="noopener" data-onclick="rememberBibleVersion('nvi')" aria-label="Ler na NVI (Nova Versão Internacional): ${esc(book.name)} ${chapter}, abre o site Bíblia Online">${icon("external", 15)} Ler na NVI</a>
           <button class="bible-ver-btn" type="button" data-onclick="openBibleVersions()">${icon("book", 15)} Outras versões <small class="bible-ver-siglas">ARA · NVI · NTLH</small></button>
         </div>
         ${api ? `<p class="bible-print-aviso">A ${esc(api.sigla)} não pode ser impressa por causa dos direitos autorais. Para imprimir, troque para a Bíblia Livre.</p>` : ""}
