@@ -9,13 +9,22 @@
 import { rpc } from "../_lib/fonte.mjs";
 
 const notFound = () => new Response("Capa não encontrada", { status: 404, headers: { "Cache-Control": "public, max-age=300" } });
+// Endereço que o site não gera: recusa guardada na CDN, sem consultar o banco.
+const recusa = () => new Response("Capa não encontrada", { status: 404, headers: { "Cache-Control": "public, max-age=300, s-maxage=86400" } });
+
+// Só o endereço que o banco grava em cover_url (library_set_cover): o id do livro,
+// "-" e a data com 14 dígitos (AAAAMMDDHHMMSS), sem nada depois do "?". Antes,
+// qualquer sufixo ou "?x=" virava um endereço novo na CDN e cada um buscava até
+// 600 KB no banco (N-09).
+const CAPA = /^\/api\/capa-livro\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d{14}\.jpg$/;
 
 export async function GET(request) {
-  const m = /\/api\/capa-livro\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-\d{1,20})?\.jpg$/i.exec(new URL(request.url).pathname);
-  if (!m) return notFound();
+  const url = new URL(request.url);
+  const m = url.search ? null : CAPA.exec(url.pathname);
+  if (!m) return recusa();
   let rows;
   try {
-    rows = await rpc("library_cover", { p_book: m[1].toLowerCase() });
+    rows = await rpc("library_cover", { p_book: m[1] });
   } catch (e) {
     console.error("capa-livro:", e.message);
     return new Response("Indisponível", { status: 503, headers: { "Cache-Control": "no-store" } });

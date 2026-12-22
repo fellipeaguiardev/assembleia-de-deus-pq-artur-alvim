@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import "../../api/_lib/paginas.mjs"; // carrega o SITE_SHARED (IMAGEM_VERSAO)
 import { consultaImagemOk, GET as imagemGET } from "../../api/imagem.mjs";
 import { GET as dadosGET } from "../../api/dados.mjs";
+import { GET as capaGET } from "../../api/capa-livro/[arquivo].mjs";
 
 const v = globalThis.SITE_SHARED.IMAGEM_VERSAO;
 const ok = (s) => consultaImagemOk(new URLSearchParams(s));
@@ -72,5 +73,29 @@ test("N-09: outra grafia do mesmo versículo redireciona para a única, sem dese
 test("N-09: grafia que o site nunca gera e Palavra de antes de 2020 dão 404", async () => {
   for (const q of [`biblia=joao/3/16,&v=${v}`, `biblia=joao/3/0016-0016&v=${v}`, `biblia=joao/3/,16&v=${v}`, `palavra=1901-01-01&v=${v}`, `palavra=2019-12-31`]) {
     assert.equal((await imagem(q)).status, 404, q);
+  }
+});
+
+test("N-09: /api/capa-livro aceita só o endereço que o banco grava (sem consultar o banco nas recusas)", async () => {
+  const id = "0b6f3c2e-1d2a-4c3b-9e8f-7a6b5c4d3e2f";
+  const original = globalThis.fetch;
+  let chamou = 0;
+  globalThis.fetch = async () => {
+    chamou++;
+    throw new Error("não devia chamar o banco");
+  };
+  try {
+    for (const p of [`${id}.jpg`, `${id}-1.jpg`, `${id}-123456789012345.jpg`, `${id}-20261207120000.jpg?x=1`, `${id.toUpperCase()}-20261207120000.jpg`, `${id}-20261207120000.png`]) {
+      const r = await capaGET(new Request(`https://x.test/api/capa-livro/${p}`));
+      assert.equal(r.status, 404, p);
+      assert.match(r.headers.get("Cache-Control"), /s-maxage=86400/, p);
+    }
+    assert.equal(chamou, 0);
+    // o formato certo vai ao banco (aqui o fetch falso falha: 503, não guardado)
+    const r = await capaGET(new Request(`https://x.test/api/capa-livro/${id}-20261207120000.jpg`));
+    assert.equal(chamou, 1);
+    assert.equal(r.status, 503);
+  } finally {
+    globalThis.fetch = original;
   }
 });
