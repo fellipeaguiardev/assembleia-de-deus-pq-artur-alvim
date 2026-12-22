@@ -10,6 +10,7 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 export const MIGRATIONS = path.resolve(AQUI, "../../supabase/migrations");
@@ -63,4 +64,26 @@ export async function foto(db) {
     agendamentos: await q(`select jobname, schedule, md5(command) cmd from cron.job order by 1`),
     indices: await q(`select schemaname, tablename, indexname, indexdef from pg_indexes where schemaname in ('public','private') order by 1,2,3`),
   });
+}
+
+// Entra no painel como a equipe entra de verdade (N-36): conta em auth.users e em
+// admins, pedido liberado pelo "É você?" do e-mail, sessão no JWT e o papel
+// authenticated, com o portão de verdade (is_site_admin). Assim um teste pega
+// o que o dono do banco não pega, como a falta de permissão do N-01.
+// Devolve sair(), que volta ao dono do banco.
+export async function entrarNoPainel(db, { papel = "total" } = {}) {
+  const hex = (t) => createHash("sha256").update(t).digest("hex");
+  const [uid, sessao, token, chave] = [randomUUID(), randomUUID(), randomUUID(), randomBytes(32).toString("hex")];
+  await db.query("insert into private.admin_access_key (id, key_hash) values (1, $1) on conflict (id) do update set key_hash = excluded.key_hash", [hex(chave)]);
+  await db.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [uid, `painel-${uid.slice(0, 8)}@exemplo.invalid`]);
+  await db.query("insert into public.admins (user_id, papel) values ($1, $2)", [uid, papel]);
+  await db.query("select public.admin_access_request($1, $2, $3, $4, '{}'::jsonb)", [chave, uid, sessao, hex(token)]);
+  const d = (await db.query("select public.admin_access_decide($1, $2, true) r", [chave, hex(token)])).rows[0].r;
+  if (d?.status !== "permitido") throw new Error("entrarNoPainel: a liberação não passou");
+  await db.query("select set_config('teste.uid', $1, false), set_config('teste.jwt', $2, false)", [uid, JSON.stringify({ session_id: sessao })]);
+  await db.exec("set role authenticated;");
+  return async function sair() {
+    await db.exec("reset role;");
+    await db.query("select set_config('teste.uid', '', false), set_config('teste.jwt', '', false)");
+  };
 }
