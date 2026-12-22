@@ -90,11 +90,20 @@ test("N-09: /api/capa-livro aceita só o endereço que o banco grava (sem consul
       assert.equal(r.status, 404, p);
       assert.match(r.headers.get("Cache-Control"), /s-maxage=86400/, p);
     }
+    // parâmetro inventado, também junto do "arquivo" que a Vercel põe, ou "arquivo" diferente do caminho
+    for (const q of [`?arquivo=${id}-20261207120000.jpg&x=1`, `?arquivo=${id}-20261207120001.jpg`, `?arquivo=${id}-20261207120000.jpg&arquivo=outro`]) {
+      const r = await capaGET(new Request(`https://x.test/api/capa-livro/${id}-20261207120000.jpg${q}`));
+      assert.equal(r.status, 404, q);
+    }
     assert.equal(chamou, 0);
-    // o formato certo vai ao banco (aqui o fetch falso falha: 503, não guardado)
+    // o formato certo vai ao banco (aqui o fetch falso falha: 503, não guardado),
+    // com ou sem o "?arquivo=" que a Vercel acrescenta nas rotas [arquivo]
     const r = await capaGET(new Request(`https://x.test/api/capa-livro/${id}-20261207120000.jpg`));
     assert.equal(chamou, 1);
     assert.equal(r.status, 503);
+    const r2 = await capaGET(new Request(`https://x.test/api/capa-livro/${id}-20261207120000.jpg?arquivo=${id}-20261207120000.jpg`));
+    assert.equal(chamou, 2);
+    assert.equal(r2.status, 503);
   } finally {
     globalThis.fetch = original;
   }

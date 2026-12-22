@@ -13,14 +13,18 @@ const notFound = () => new Response("Capa não encontrada", { status: 404, heade
 const recusa = () => new Response("Capa não encontrada", { status: 404, headers: { "Cache-Control": "public, max-age=300, s-maxage=86400" } });
 
 // Só o endereço que o banco grava em cover_url (library_set_cover): o id do livro,
-// "-" e a data com 14 dígitos (AAAAMMDDHHMMSS), sem nada depois do "?". Antes,
+// "-" e a data com 14 dígitos (AAAAMMDDHHMMSS), sem parâmetro inventado. Antes,
 // qualquer sufixo ou "?x=" virava um endereço novo na CDN e cada um buscava até
-// 600 KB no banco (N-09).
+// 600 KB no banco (N-09). O único parâmetro aceito é o "arquivo" que a própria
+// Vercel acrescenta (o nome do arquivo, [arquivo].mjs), igual ao fim do caminho.
 const CAPA = /^\/api\/capa-livro\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d{14}\.jpg$/;
 
 export async function GET(request) {
   const url = new URL(request.url);
-  const m = url.search ? null : CAPA.exec(url.pathname);
+  const q = url.searchParams;
+  const nome = url.pathname.split("/").pop();
+  const soOArquivo = [...q.keys()].every((k) => k === "arquivo") && q.getAll("arquivo").every((a) => a === nome);
+  const m = soOArquivo ? CAPA.exec(url.pathname) : null;
   if (!m) return recusa();
   let rows;
   try {
