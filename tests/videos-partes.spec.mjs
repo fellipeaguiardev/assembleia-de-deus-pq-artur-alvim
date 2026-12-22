@@ -84,6 +84,32 @@ test("a janela tem Parte 1 · Parte 2 e o botão da próxima parte", async ({ pa
   await expect(p1).toBeFocused();
 });
 
+test("trocar de parte mostra a descrição dela e avisa o leitor de tela; o título fica o do culto (N-25, N-41)", async ({ page }) => {
+  await abrirVideos(page);
+  await page.locator("#videosList .video-card").first().click();
+  const dialog = page.getByRole("dialog");
+  const titulo = dialog.locator("h3");
+  await expect(titulo).toHaveText("Culto da Família - 20 de dezembro de 2026");
+  // a Parte 1 não tem descrição: nada de mostrar a da Parte 2
+  await expect(dialog.locator("#parteDesc")).toBeHidden();
+  await expect(dialog.locator("#parteAnuncio")).toHaveText("");
+
+  await dialog.getByRole("button", { name: "Parte 2", exact: true }).click();
+  await expect(dialog.locator("#parteDesc")).toHaveText("Pregação sobre a esperança");
+  await expect(dialog.locator("#parteDesc")).toBeVisible();
+  await expect(titulo).toHaveText("Culto da Família - 20 de dezembro de 2026");
+  await expect(dialog.locator("#parteAnuncio")).toHaveText("Tocando a Parte 2 de 2.");
+
+  await dialog.getByRole("button", { name: "Parte 1", exact: true }).click();
+  await expect(dialog.locator("#parteDesc")).toBeHidden();
+  await expect(dialog.locator("#parteAnuncio")).toHaveText("Tocando a Parte 1 de 2.");
+
+  // aberta direto na Parte 2 (ex.: link da Parte 2): já mostra a descrição dela
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => openVideoModal("p2"));
+  await expect(page.getByRole("dialog").locator("#parteDesc")).toHaveText("Pregação sobre a esperança");
+});
+
 test("quando a Parte 1 termina: conta 5 s e segue; Cancelar para; mensagem de outro site é ignorada", async ({ page }) => {
   await abrirVideos(page);
   await page.locator("#videosList .video-card").first().click();
@@ -94,7 +120,7 @@ test("quando a Parte 1 termina: conta 5 s e segue; Cancelar para; mensagem de ou
   await expect(dialog.getByText(/começa em/)).toHaveCount(0);
 
   await page.evaluate(() => videoParteTerminou());
-  await expect(dialog.getByRole("status")).toHaveText(/A Parte 2 começa em \d s/);
+  await expect(dialog.locator(".partes-segue")).toHaveText(/A Parte 2 começa em \d s/);
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialog.getByText(/começa em/)).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Assistir a Parte 2" })).toBeFocused();

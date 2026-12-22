@@ -2008,6 +2008,21 @@ function proximaParteHTML() {
   return `<div class="partes-acoes"><button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir a Parte ${i + 2}</button></div>`;
 }
 
+// Descrição da parte que está tocando (N-25): o título continua o do culto.
+function parteDescHTML() {
+  const d = videoPartes.partes[videoPartes.i].description;
+  return d ? esc(d) : "";
+}
+
+// Frase curta para o leitor de tela, numa região viva dentro da janela (a de fora,
+// #srStatus, pode ser ignorada com a janela modal aberta). Nasce vazia (AUD-115).
+function anunciarParte(texto) {
+  const el = document.getElementById("parteAnuncio");
+  if (!el) return;
+  el.textContent = "";
+  setTimeout(() => (el.textContent = texto), 80);
+}
+
 function openPartesModal(partes, i = 0) {
   pararPartes();
   videoPartes = { partes, i: Math.max(0, i), escuta: null, conta: null, ouviu: false };
@@ -2021,7 +2036,8 @@ function openPartesModal(partes, i = 0) {
       <p class="partes-aviso">A transmissão caiu e voltou: este culto ficou em ${partes.length} partes.</p>
       <div class="filter-row partes-botoes" id="parteBotoes" role="group" aria-label="Partes do culto">${partesBotoesHTML()}</div>
       <div id="parteProxima" aria-live="polite">${proximaParteHTML()}</div>
-      ${v.description ? `<p class="video-desc">${esc(v.description)}</p>` : ""}
+      <p class="video-desc" id="parteDesc"${parteDescHTML() ? "" : " hidden"}>${parteDescHTML()}</p>
+      <p class="sr-only" id="parteAnuncio" role="status"></p>
     </div>`,
     { className: "modal-media", label: `${v.title}, em ${partes.length} partes` },
   );
@@ -2041,7 +2057,14 @@ function videoParte(id) {
   frame.innerHTML = parteFrameHTML(videoPartes.partes[k], !!frame.querySelector("iframe"));
   document.getElementById("parteBotoes").innerHTML = partesBotoesHTML();
   document.getElementById("parteProxima").innerHTML = proximaParteHTML();
+  const desc = document.getElementById("parteDesc");
+  if (desc) {
+    desc.innerHTML = parteDescHTML();
+    desc.hidden = !desc.innerHTML;
+  }
   document.querySelector(`#parteBotoes [data-id="${CSS.escape(String(id))}"]`)?.focus({ preventScroll: true });
+  // Diz que o vídeo trocou (N-41): o "pressionado" do botão sozinho não diz isso
+  anunciarParte(`Tocando a Parte ${k + 1} de ${videoPartes.partes.length}.`);
   escutarParte();
 }
 
