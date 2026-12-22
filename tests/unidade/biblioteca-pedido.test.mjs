@@ -32,16 +32,17 @@ const pedidosAbertos = async (livro = LIVRO) =>
   (await db.query("select count(*)::int n from public.library_requests where book_id = $1 and status in ('novo','fila','avisado')", [livro])).rows[0].n;
 const limparIps = () => db.exec("delete from private.biblioteca_pedido_ip; delete from public.library_requests;");
 
-test("AUD-04: pedido repetido responde igual a um pedido novo (sem revelar)", async () => {
+test("AUD-04 / N-17: pedido repetido responde igual a um pedido novo de outra pessoa (sem revelar)", async () => {
   await limparIps();
   const novo = await pedir({ ip: "200.1.1.1" });
   assert.deepEqual(novo, { ok: true, kind: "emprestimo" });
+  // O livro agora tem 1 pedido (o site mostra essa contagem para todos). Daqui em
+  // diante, qualquer telefone recebe "fila": o da própria pessoa e o de outra.
   const repetido = await pedir({ ip: "200.1.1.2" });
-  assert.deepEqual(repetido, novo, "mesma resposta: não dá para saber que já existia");
-  assert.equal(await pedidosAbertos(), 1, "não duplica");
-  // Outra pessoa pedindo o mesmo livro entra na fila
   const outra = await pedir({ tel: "11977776666", nome: "João Teste", ip: "200.1.1.3" });
-  assert.deepEqual(outra, { ok: true, kind: "fila" });
+  assert.deepEqual(repetido, { ok: true, kind: "fila" });
+  assert.deepEqual(outra, repetido, "mesma resposta: não dá para saber de quem é o pedido da fila");
+  assert.equal(await pedidosAbertos(), 2, "o repetido não duplica; o da outra pessoa entra");
 });
 
 test("AUD-04/57: limite por endereço vem antes e conta também o repetido (5 por hora)", async () => {
@@ -92,4 +93,6 @@ test("4 pedidos em aberto por telefone continua valendo", async () => {
   const { rows } = await db.query("select id from public.library_books where title like 'Extra %' order by title");
   for (let i = 0; i < 4; i++) assert.equal((await pedir({ livro: rows[i].id, ip: `192.0.2.${i}` })).ok, true);
   assert.match((await pedir({ livro: rows[4].id, ip: "192.0.2.99" })).erro, /LIB_MUITOS/);
+  // N-17: com 4 em aberto, pedir de novo um livro que JÁ pediu responde igual a um livro novo
+  assert.match((await pedir({ livro: rows[0].id, ip: "192.0.2.98" })).erro, /LIB_MUITOS/);
 });
