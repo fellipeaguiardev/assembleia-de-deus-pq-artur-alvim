@@ -740,7 +740,7 @@ function latestVideoHTML() {
           <span class="eyebrow">${esc(v.category)}${v.date ? " · " + fmtDate(v.date) : ""}${partes ? " · " + partes : ""}</span>
           <h3>${esc(v.title)}</h3>
           ${v.description ? `<p class="video-desc clamp-3">${esc(v.description)}</p>` : ""}
-          <button class="btn btn-accent btn-sm" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)">${icon("play", 14)} Assistir</button>
+          <button class="btn btn-primary btn-sm" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)">${icon("play", 14)} Assistir</button>
         </div>
       </article>` : ""}
     </div>
@@ -2015,10 +2015,11 @@ function proximaParteHTML() {
     // O leitor de tela ouve a frase uma vez só, em anunciarParte().
     return `<p class="partes-segue">A Parte ${i + 2} começa em <strong id="parteConta">${conta}</strong> s.</p>
       <div class="partes-acoes">
-        <button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir agora</button>
+        <button class="btn btn-primary btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir agora</button>
         <button class="btn btn-ghost btn-sm" type="button" data-onclick="videoCancelarSeguir()">Cancelar</button>
       </div>`;
-  return `<div class="partes-acoes"><button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir a Parte ${i + 2}</button></div>`;
+  // Azul cheio (N-39): o azul-claro do acento parecia botão desligado ao lado dos "Parte"
+  return `<div class="partes-acoes"><button class="btn btn-primary btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir a Parte ${i + 2}</button></div>`;
 }
 
 // Descrição da parte que está tocando (N-25): o título continua o do culto.
