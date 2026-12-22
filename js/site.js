@@ -733,7 +733,7 @@ function latestVideoHTML() {
       ${sectionHead("Fique por dentro", "Última transmissão", `<a class="btn btn-ghost btn-sm" href="/videos">Ver todos os vídeos</a>`)}
       ${prox ? proximaTransmissaoHTML(prox) : ""}
       ${v ? `<article class="latest-video" data-reveal>
-        <button class="thumb" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)" aria-label="${esc(String(v.title || "").trim())}, assistir">
+        <button class="thumb" type="button" data-id="${esc(v.id)}" data-onclick="openVideoModal(this.dataset.id)" aria-label="${esc(String(v.title || "").trim())}${partes ? `, em ${partes}` : ""}, assistir">
           ${ytThumbImg(v.youtubeUrl)}<span class="play-btn">${icon("play", 26)}</span>
         </button>
         <div class="info">
@@ -1951,10 +1951,17 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-function openVideoModal(id) {
+function openVideoModal(id, jaBuscou = false) {
   const v = data.videos.find((x) => String(x.id) === String(id));
   if (!v) return;
   if (videoAgendado(v)) return openScheduledModal(v);
+  // Culto em partes aberto do início, que só tem os 12 vídeos mais recentes: uma
+  // parte pode ter ficado de fora da lista (N-49). Busca a lista completa antes
+  // (espera no máximo 1,5 s; sem internet, abre com as partes que tem).
+  if (v.culto && !jaBuscou && !fullLists.has("videos")) {
+    Promise.race([ensureFullList("videos"), new Promise((r) => setTimeout(r, 1500))]).then(() => openVideoModal(id, true));
+    return;
+  }
   const partes = v.culto ? SITE_SHARED.agruparPartes(data.videos.filter((x) => x.culto === v.culto))[0].partes : [v];
   if (partes.length > 1) return openPartesModal(partes, partes.indexOf(v));
   const vid = ytId(v.youtubeUrl);

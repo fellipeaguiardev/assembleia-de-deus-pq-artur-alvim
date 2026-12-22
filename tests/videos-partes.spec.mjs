@@ -108,6 +108,7 @@ test("trocar de parte mostra a descrição dela e avisa o leitor de tela; o tít
 
   // aberta direto na Parte 2 (ex.: link da Parte 2): já mostra a descrição dela
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.evaluate(() => openVideoModal("p2"));
   await expect(page.getByRole("dialog").locator("#parteDesc")).toHaveText("Pregação sobre a esperança");
 });
@@ -193,6 +194,28 @@ test("início: 'Última transmissão' mostra o culto em partes", async ({ page }
   }, VIDEOS);
   expect(html).toContain("· 2 partes");
   expect(html).toContain('data-id="p1"');
+  // o botão da miniatura diz que são partes, como o card de /videos (N-49)
+  expect(html).toContain('aria-label="Culto da Família - 20 de dezembro de 2026, em 2 partes, assistir"');
+});
+
+test("início: com a lista curta, a Parte 1 de fora não some da janela: busca a lista completa antes (N-49)", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => typeof openVideoModal === "function" && storageReady === true);
+  await page.evaluate((lista) => {
+    // a lista curta (12) só pegou a Parte 2; a completa tem as duas
+    data.videos = lista.filter((v) => v.id === "p2");
+    fullLists.delete("videos");
+    window.ensureFullList = async () => {
+      data.videos = lista;
+      fullLists.add("videos");
+      return true;
+    };
+    openVideoModal("p2");
+  }, VIDEOS);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAttribute("aria-label", /em 2 partes/);
+  await expect(dialog.getByRole("button", { name: "Parte 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: "Parte 1", exact: true })).toBeVisible();
 });
 
 test("painel: selo 'Parte 1 de 2', juntar/separar/setas chamam as funções do banco", async ({ page }) => {
