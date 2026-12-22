@@ -36,10 +36,18 @@
 // automática (rotina_saude, migration 20261218233000), sem detalhe nenhum. O
 // GitHub confere 1 vez por dia (.github/workflows/vigia.yml): se o aviso diário
 // parar, abre um aviso por um caminho que não depende do Resend (AUD-25).
+//
+// GET /api/dados?o=biblia-versoes — versões da API.Bible liberadas para a conta
+// da igreja ({ versoes: [{ sigla, nome }] }; vazio sem API_BIBLE_KEY).
+// GET /api/dados?o=biblia&v=NVT&c=JOH.3 — um capítulo numa dessas versões
+// (_lib/biblia-api.mjs). Fica 21 dias no cache da Vercel: os termos pedem cópia
+// com no máximo 30 dias. Sem cota do dia, a resposta é 503 e o site mostra a
+// Bíblia Livre.
 // ============================================================
 import { SUPABASE_URL, SUPABASE_KEY, rpc } from "./_lib/fonte.mjs";
 import { statusDoCanal } from "./_lib/aovivo.mjs";
 import { versiculoDaPalavra } from "./_lib/paginas.mjs";
+import { pedidoValido, versoesDaConta, capitulo, SemCota } from "./_lib/biblia-api.mjs";
 
 const VIDEOS = "id,title,youtube_url,youtube_id,category,date,description,source,created_at,culto,parte";
 const NEWS = "id,title,slug,summary,content,cover_image,published_at,author,featured,published,created_at,source_id,source_url,source_name,dismissed,expires_at";
@@ -133,13 +141,43 @@ async function saude() {
   }
 }
 
+const cache = (corpo, status, valor) => Response.json(corpo, { status, headers: { "Cache-Control": valor } });
+
+async function bibliaVersoes() {
+  try {
+    const versoes = (await versoesDaConta()).map(({ sigla, nome }) => ({ sigla, nome }));
+    return cache({ versoes }, 200, versoes.length ? "public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400" : "public, max-age=600, s-maxage=3600");
+  } catch (e) {
+    console.error("biblia-versoes:", e.message);
+    return cache({ versoes: [] }, 200, "public, max-age=60, s-maxage=300");
+  }
+}
+
+async function bibliaCapitulo(pedido) {
+  try {
+    const cap = await capitulo(pedido);
+    if (!cap) return cache({ error: "Versão indisponível." }, 404, "public, max-age=600, s-maxage=3600");
+    // 1 h no navegador + até 20 dias na Vercel (+1 dia renovando): nunca passa de 30 dias.
+    return cache(cap, 200, "public, max-age=3600, s-maxage=1728000, stale-while-revalidate=86400");
+  } catch (e) {
+    if (e instanceof SemCota) return cache({ error: "Limite do dia." }, 503, "public, max-age=300, s-maxage=600");
+    console.error("biblia:", e.message);
+    return cache({ error: "Indisponível agora." }, e.status === 404 ? 404 : 502, "public, max-age=0, s-maxage=60");
+  }
+}
+
 export async function GET(request) {
-  // Só "/api/dados" puro, "?o=ao-vivo" ou "?o=saude": com qualquer outro parâmetro a CDN não acharia
+  // Só "/api/dados" puro, "?o=ao-vivo", "?o=saude" ou a Bíblia (formato exato): com qualquer outro parâmetro a CDN não acharia
   // a cópia guardada e o servidor refaria as consultas (ou iria ao YouTube) a cada
   // endereço novo (AUD-11). A recusa fica guardada por 1 hora.
   const busca = new URL(request.url).search;
   if (busca === "?o=ao-vivo") return aoVivo();
   if (busca === "?o=saude") return saude();
+  if (busca === "?o=biblia-versoes") return bibliaVersoes();
+  if (busca.startsWith("?o=biblia&")) {
+    const pedido = await pedidoValido(busca);
+    if (pedido) return bibliaCapitulo(pedido);
+  }
   if (busca && busca !== "?") return Response.json({ error: "Parâmetro não aceito." }, { status: 400, headers: { "Cache-Control": "public, max-age=3600, s-maxage=3600" } });
   const lista = Object.entries(consultas());
   const palavraP = versiculoDaPalavra()
