@@ -1147,7 +1147,9 @@ function videoMatches(v, words) {
 }
 
 function videosPageHTML() {
-  const cats = ["Todos", ...new Set(data.videos.map((v) => v.category).filter(Boolean))];
+  // Os chips vêm da categoria que o card mostra (a da Parte 1, N-24): uma categoria
+  // que só existe numa Parte 2 não vira chip que dá lista vazia.
+  const cats = ["Todos", ...new Set(SITE_SHARED.agruparPartes(data.videos).map((g) => g.rep.category).filter(Boolean))];
   if (!cats.includes(activeVideoFilter)) activeVideoFilter = "Todos";
   videoQuery = (new URLSearchParams(location.search).get("q") || "").slice(0, 80);
   videosShown = VIDEOS_POR_VEZ;
@@ -1176,11 +1178,17 @@ function videosPageHTML() {
 
 const videoWords = () => normalizeText(videoQuery).split(/\s+/).filter(Boolean);
 // Um item por culto: as lives do mesmo culto (a transmissão caiu) viram um card só,
-// com a categoria da Parte 1; a busca acha palavras de qualquer parte.
+// com a categoria da Parte 1. A busca olha o texto de todas as partes juntas: uma
+// palavra pode estar na Parte 1 e a outra na Parte 2 (N-24).
+const textoDasPartes = (partes) => ({
+  title: partes.map((v) => v.title).join(" "),
+  description: partes.map((v) => v.description || "").join(" "),
+  category: partes.map((v) => v.category || "").join(" "),
+});
 const filteredVideos = () => {
   const words = videoWords();
   return SITE_SHARED.agruparPartes(data.videos).filter(
-    (g) => (activeVideoFilter === "Todos" || g.rep.category === activeVideoFilter) && g.partes.some((v) => videoMatches(v, words)),
+    (g) => (activeVideoFilter === "Todos" || g.rep.category === activeVideoFilter) && videoMatches(textoDasPartes(g.partes), words),
   );
 };
 const partesTexto = (n) => (n > 1 ? `${n} partes` : "");

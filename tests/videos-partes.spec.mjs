@@ -47,6 +47,22 @@ test("um card por culto, com o selo '2 partes'; a busca acha palavra da Parte 2"
   await expect(cards.first().locator(".partes-tag")).toHaveText(/2 partes/);
 });
 
+test("filtro e busca olham o culto inteiro: chip só da categoria do card; palavras de partes diferentes acham (N-24)", async ({ page }) => {
+  await abrirVideos(page);
+  await page.evaluate((lista) => {
+    data.videos = lista.map((v) => (v.id === "p2" ? { ...v, category: "Pregações" } : v.id === "p1" ? { ...v, description: "Louvor e avisos" } : v));
+    renderSite();
+  }, VIDEOS);
+  // "Pregações" só existe na Parte 2: o card mostra "Cultos", então não há chip que dê lista vazia
+  await expect(page.locator(".filter-row .filter-chip", { hasText: "Pregações" })).toHaveCount(0);
+  await expect(page.locator(".filter-row .filter-chip", { hasText: "Cultos" })).toHaveCount(1);
+  // "louvor" está na Parte 1 e "esperança" na Parte 2
+  await page.fill("#videoSearch", "louvor esperança");
+  const cards = page.locator("#videosList .video-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first().locator(".partes-tag")).toHaveText(/2 partes/);
+});
+
 test("a janela tem Parte 1 · Parte 2 e o botão da próxima parte", async ({ page }) => {
   await abrirVideos(page);
   await page.locator("#videosList .video-card").first().click();
