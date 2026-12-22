@@ -218,6 +218,14 @@ test("painel: pregação em trechos na Parte 1 (+ adicionar parte, Remover, Salv
   // sobreposição na mesma parte: não grava
   const erro = await page.evaluate(() => validarTrechos([{ video: "AAAAAAAAAAA", inicio: 100, fim: 500 }, { video: "AAAAAAAAAAA", inicio: 400, fim: 900 }], ["AAAAAAAAAAA", "BBBBBBBBBBB"]));
   expect(erro).toMatch(/mesma parte e se sobrepõem/);
+  // fora de sequência (trechos 1 e 3, com outra parte no meio): também não grava (N-14)
+  const erro2 = await page.evaluate(() =>
+    validarTrechos(
+      [{ video: "AAAAAAAAAAA", inicio: 100, fim: 500 }, { video: "BBBBBBBBBBB", inicio: 0, fim: 60 }, { video: "AAAAAAAAAAA", inicio: 300, fim: 900 }],
+      ["AAAAAAAAAAA", "BBBBBBBBBBB"],
+    ),
+  );
+  expect(erro2).toBe("Os trechos 1 e 3 são da mesma parte e se sobrepõem.");
 
   await p1.locator("#preg-tf-1-1").fill("0:30:00");
   await p1.getByRole("button", { name: "Gerar o áudio" }).dispatchEvent("click");

@@ -1455,6 +1455,9 @@ function validarTrechos(lista, partes) {
     if (t.fim !== null && t.fim <= t.inicio) return `O fim precisa ser depois do início${n}.`;
     const ant = lista[k - 1];
     if (ant && ant.video === t.video && (ant.fim === null || t.inicio < ant.fim)) return `Os trechos ${k} e ${k + 1} são da mesma parte e se sobrepõem.`;
+    // Mesma parte, fora de sequência (trechos 1 e 3): também não podem se sobrepor (N-14, igual ao banco).
+    const outro = lista.slice(0, k).findIndex((o) => o.video === t.video && t.inicio < (o.fim ?? Infinity) && o.inicio < (t.fim ?? Infinity));
+    if (outro >= 0) return `Os trechos ${outro + 1} e ${k + 1} são da mesma parte e se sobrepõem.`;
   }
   return "";
 }

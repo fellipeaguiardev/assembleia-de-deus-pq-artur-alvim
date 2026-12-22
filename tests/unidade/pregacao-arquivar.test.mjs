@@ -7,7 +7,7 @@ import { montarBanco } from "../banco/montar.mjs";
 
 let db;
 const CHAVE = randomBytes(32).toString("hex"); // chave de teste, só neste banco local
-const URL_OK = (nome) => `https://abcdefghij.supabase.co/storage/v1/object/public/images/${nome}`;
+const URL_OK = (nome) => `https://rtludbkopxbhiwlwycid.supabase.co/storage/v1/object/public/images/${nome}`;
 
 before(async () => {
   db = await montarBanco();
@@ -62,6 +62,8 @@ test("AUD-08: pregacao_publicar só aceita o Storage do próprio projeto e grava
   await db.query("insert into public.pregacoes (video_id, titulo, culto_em, inicio, status) values ('DDDDDDDDDDD', 'Culto', now(), 60, 'fila')");
   const nome = (await db.query("select public.pregacao_vale($1, 'DDDDDDDDDDD') as n", [CHAVE])).rows[0].n;
   await assert.rejects(db.query("select public.pregacao_publicar($1, 'DDDDDDDDDDD', $2, $3)", [CHAVE, nome, `https://golpe.example.com/${nome}`]), /PREGACAO_URL/);
+  // Storage de OUTRO projeto do Supabase também não (N-12)
+  await assert.rejects(db.query("select public.pregacao_publicar($1, 'DDDDDDDDDDD', $2, $3)", [CHAVE, nome, `https://outroprojeto123.supabase.co/storage/v1/object/public/images/${nome}`]), /PREGACAO_URL/);
   await db.query("select public.pregacao_publicar($1, 'DDDDDDDDDDD', $2, $3)", [CHAVE, nome, URL_OK(nome)]);
   const p = (await db.query("select status, no_podcast_desde from public.pregacoes where video_id = 'DDDDDDDDDDD'")).rows[0];
   assert.equal(p.status, "pronta");

@@ -13,7 +13,7 @@ import { montarBanco } from "../banco/montar.mjs";
 
 let db;
 const CHAVE = randomBytes(32).toString("hex"); // chave de teste, só neste banco local
-const URL_OK = (nome) => `https://abcdefghij.supabase.co/storage/v1/object/public/images/${nome}`;
+const URL_OK = (nome) => `https://rtludbkopxbhiwlwycid.supabase.co/storage/v1/object/public/images/${nome}`;
 
 before(async () => {
   db = await montarBanco();
