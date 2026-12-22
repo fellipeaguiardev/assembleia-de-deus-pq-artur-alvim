@@ -2865,9 +2865,13 @@ body.modal-open {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
+/* O campo não tem contorno próprio (outline: 0): a caixa inteira mostra o mesmo
+   anel de 2 px do resto do site (N-40), na cor de foco de cada tema. */
 .video-search:focus-within {
   border-color: var(--c-primary);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-primary) 14%, transparent);
+  outline: 2px solid var(--focus-ring, var(--c-primary));
+  outline-offset: 2px;
 }
 .video-search > .ic {
   flex: 0 0 auto;

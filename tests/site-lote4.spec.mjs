@@ -41,6 +41,15 @@ test("N-27: cartões de /videos e /departamentos com nome que contém todo o tex
   await expect(vid).toHaveAccessibleName(/^Jovens Cantata de Natal ?, em 2 partes 13 de dezembro de 2026 ?, assistir$/i);
 });
 
+test("N-40: a busca de /videos mostra o anel de foco de 2 px, como o resto do site", async ({ page }) => {
+  await page.goto("/videos");
+  const busca = page.locator("#videoSearch");
+  await busca.waitFor();
+  await busca.focus();
+  const anel = await page.locator(".video-search").evaluate((el) => ({ estilo: getComputedStyle(el).outlineStyle, largura: getComputedStyle(el).outlineWidth }));
+  expect(anel).toEqual({ estilo: "solid", largura: "2px" });
+});
+
 test("AUD-93: /eventos tem h2 e 'não encontrado' tem h1", async ({ page }) => {
   await page.goto("/eventos");
   await expect(page.locator("main h2", { hasText: "Próximos eventos" })).toBeAttached();
