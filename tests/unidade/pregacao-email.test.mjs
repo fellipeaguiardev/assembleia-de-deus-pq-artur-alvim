@@ -33,6 +33,23 @@ test("conferir: a soma das partes decide o aviso de saudação", () => {
   assert.match(e.text, /YouTube: .*AAAAAAAAAAA.* · .*BBBBBBBBBBB/);
 });
 
+test("N-30: dois trechos da mesma live também têm emenda, sem dizer que a transmissão caiu", () => {
+  const p = { ...base, inicio: 600, fim: 1200, partes: [], trechos: [{ video: A, inicio: 600, fim: 1200 }, { video: A, inicio: 1500, fim: 3000 }], emendas: [599] };
+  const e = emailPregacao(p);
+  assert.match(e.text, /O áudio junta 2 trechos da pregação\. Ouça a emenda em 0:09:59 do áudio \(entre o trecho 1 e o trecho 2\)\./);
+  assert.doesNotMatch(e.text, /caiu durante|Parte \d/);
+  const c = emailPregacao({ ...p, status: "conferir", emendas: [], trechos: [{ video: A, inicio: 600, fim: 700 }, { video: A, inicio: 800, fim: 1000 }] });
+  assert.match(c.text, /Somando os trechos, a pregação tem/);
+  assert.match(c.html, /Ver o trecho 1/);
+  assert.match(c.html, /Ver o trecho 2/);
+});
+
+test("N-30: num culto em partes, a emenda dentro da mesma parte diz qual parte", () => {
+  const p = { ...base, inicio: 600, fim: 1200, partes: [A, B], trechos: [{ video: A, inicio: 600, fim: 1200 }, { video: A, inicio: 1500, fim: null }, { video: B, inicio: 0, fim: 900 }], emendas: [599, 2000] };
+  const e = emailPregacao(p);
+  assert.match(e.text, /A transmissão caiu durante a pregação: o áudio junta 2 partes\. Ouça a emenda em 0:09:59 do áudio \(entre o trecho 1 e o trecho 2, os dois da Parte 1\) e em 0:33:20 do áudio \(entre a Parte 1 e a Parte 2\)\./);
+});
+
 test("live sozinha: o e-mail continua igual", () => {
   const p = { ...base, inicio: 3600, fim: 6000, partes: [], trechos: null, emendas: [] };
   const e = emailPregacao(p);

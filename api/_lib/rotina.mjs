@@ -199,7 +199,12 @@ export function trechosDaPregacao(p) {
   const texto = emPartes
     ? `Trecho: ${trechos.map((t) => `Parte ${parte(t.video)}, de ${hms(t.inicio)} até ${t.fim == null ? "o fim da parte" : hms(t.fim)}`).join(" + ")}.`
     : `Trecho: ${hms(p.inicio)} até ${hms(p.fim)} da live.`;
-  const emendas = (Array.isArray(p.emendas) ? p.emendas : []).map((seg, k) => `${hms(seg)} do áudio (entre a Parte ${parte(trechos[k]?.video)} e a Parte ${parte(trechos[k + 1]?.video)})`);
+  // dois trechos da mesma parte (tirou uma interrupção do meio) também têm emenda (N-30)
+  const entre = (k) =>
+    trechos[k]?.video !== trechos[k + 1]?.video
+      ? `entre a Parte ${parte(trechos[k]?.video)} e a Parte ${parte(trechos[k + 1]?.video)}`
+      : `entre o trecho ${k + 1} e o trecho ${k + 2}${emPartes ? `, os dois da Parte ${parte(trechos[k]?.video)}` : ""}`;
+  const emendas = (Array.isArray(p.emendas) ? p.emendas : []).map((seg, k) => `${hms(seg)} do áudio (${entre(k)})`);
   // minutos da pregação somando os trechos (null se algum vai "até o fim" da parte)
   const minutos = trechos.every((t) => t.inicio != null && t.fim != null) ? trechos.reduce((s, t) => s + (t.fim - t.inicio), 0) / 60 : null;
   return { trechos, partes, parte, emPartes, juntou, texto, emendas, minutos, primeiro: trechos[0], ultimo: trechos[trechos.length - 1] };
@@ -214,9 +219,10 @@ export function emailPregacao(p) {
   const ondeCorrigir = `no painel, aba Vídeos, na live “${live}”${tr.emPartes ? " (Parte 1)" : ""}.`;
   const trecho = tr.texto;
   // A transmissão caiu durante a pregação: o áudio junta as partes; a equipe ouve a emenda.
+  const ouca = tr.emendas.length ? ` Ouça a emenda em ${tr.emendas.join(" e em ")}.` : "";
   const emendaTxt = tr.juntou
-    ? `A transmissão caiu durante a pregação: o áudio junta ${new Set(tr.trechos.map((t) => t.video)).size} partes.${tr.emendas.length ? ` Ouça a emenda em ${tr.emendas.join(" e em ")}.` : ""}`
-    : "";
+    ? `A transmissão caiu durante a pregação: o áudio junta ${new Set(tr.trechos.map((t) => t.video)).size} partes.${ouca}`
+    : ouca && `O áudio junta ${tr.trechos.length} trechos da pregação.${ouca}`;
   const fimSeg = tr.ultimo.fim;
   const fimVideo = tr.ultimo.video;
   const rodape = RODAPE_TEXTO("Aviso automático do programa da pregação.");
@@ -273,13 +279,13 @@ Painel: ${painel}`;
     // Trecho curto: o Gemini provavelmente pegou uma saudação (api/_lib/pregacao.mjs).
     // Culto em partes: vale a soma dos trechos.
     const min = achou && tr.minutos !== null ? Math.round(tr.minutos) : null;
-    const saudacao = min !== null && min < PREGACAO_MIN_MINUTOS ? ` ${tr.trechos.length > 1 ? "Somando as partes, a pregação tem" : "O trecho tem"} só ${Math.max(1, min)} min: pode ser uma saudação, não a pregação (que costuma ser mais longa e mais para o fim do culto).` : "";
+    const saudacao = min !== null && min < PREGACAO_MIN_MINUTOS ? ` ${tr.trechos.length > 1 ? `Somando ${tr.juntou ? "as partes" : "os trechos"}, a pregação tem` : "O trecho tem"} só ${Math.max(1, min)} min: pode ser uma saudação, não a pregação (que costuma ser mais longa e mais para o fim do culto).` : "";
     const onde = tr.emPartes ? tr.texto.replace(/^Trecho: /, "").replace(/\.$/, "") : `${hms(p.inicio)} até ${hms(p.fim)}`;
     const msg = achou
       ? `O Gemini não teve certeza de onde está a pregação (achou ${onde}).${saudacao}${tr.juntou ? " A transmissão caiu durante a pregação: confira a emenda entre as partes." : ""} Confira no YouTube e, no painel, corrija ${tr.emPartes ? "os trechos" : "o início e o fim"} se precisar e toque em “Gerar o áudio”.`
       : `O Gemini não achou pregação ${tr.emPartes ? `neste culto (${tr.partes.length} partes)` : "nesta live"}. Se tiver, digite no painel onde ela começa e termina e toque em “Gerar o áudio”. Se não tiver, toque em “Não publicar”.`;
     const links = achou
-      ? tr.trechos.map((t) => linkPequeno(yt(t.inicio, t.video), tr.trechos.length > 1 ? `Ver a Parte ${tr.parte(t.video)}` : "Ver no YouTube")).join("")
+      ? tr.trechos.map((t, k) => linkPequeno(yt(t.inicio, t.video), tr.trechos.length < 2 ? "Ver no YouTube" : tr.trechos.filter((x) => x.video === t.video).length > 1 ? `Ver o trecho ${k + 1}` : `Ver a Parte ${tr.parte(t.video)}`)).join("")
       : linkPequeno(yt(null), "Ver no YouTube");
     blocos = [caixa("aviso", `${esc(msg)}${links}`), `<p style="margin:14px 0 0;">${botao(painel, "Abrir o painel")}</p>`];
     texto = `${msg}
