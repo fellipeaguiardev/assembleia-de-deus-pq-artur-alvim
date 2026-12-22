@@ -119,13 +119,28 @@ test("quando a Parte 1 termina: conta 5 s e segue; Cancelar para; mensagem de ou
   await page.evaluate(() => window.dispatchEvent(new MessageEvent("message", { origin: "https://golpe.example", data: '{"event":"onStateChange","info":0}' })));
   await expect(dialog.getByText(/começa em/)).toHaveCount(0);
 
+  // o foco estava em "Assistir a Parte 2", que some: passa para "Assistir agora" (N-26)
+  await dialog.getByRole("button", { name: "Assistir a Parte 2" }).focus();
   await page.evaluate(() => videoParteTerminou());
   await expect(dialog.locator(".partes-segue")).toHaveText(/A Parte 2 começa em \d s/);
+  await expect(dialog.getByRole("button", { name: "Assistir agora" })).toBeFocused();
+  // uma região viva só, com a frase uma vez; o número que desce não é lido (N-26)
+  await expect(dialog.locator("#parteAnuncio")).toHaveText("A Parte 2 começa em 5 segundos. Para ficar nesta parte, use o botão Cancelar.");
+  expect(await dialog.locator(".partes-segue").evaluate((el) => !!el.closest("[aria-live], [role=status]"))).toBe(false);
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   await expect(dialog.getByText(/começa em/)).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Assistir a Parte 2" })).toBeFocused();
+  await expect(dialog.locator("#parteAnuncio")).toHaveText("Contagem cancelada. Você continua na Parte 1.");
 
+  // depois de Cancelar, outro "terminou" da mesma parte não recomeça (N-47)...
   await page.evaluate(() => videoParteTerminou());
+  await page.waitForTimeout(300);
+  await expect(dialog.getByText(/começa em/)).toHaveCount(0);
+  // ...até a pessoa dar play de novo
+  await page.evaluate(() => {
+    videoParteTocando();
+    videoParteTerminou();
+  });
   await expect(dialog.getByRole("button", { name: "Parte 2", exact: true })).toHaveAttribute("aria-pressed", "true", { timeout: 8000 });
   await expect(dialog.locator("#parteFrame [data-src]")).toHaveAttribute("data-src", /embed\/BBBBBBBBBBB\?/);
 

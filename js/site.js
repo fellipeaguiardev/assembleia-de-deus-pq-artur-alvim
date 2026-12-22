@@ -1976,7 +1976,7 @@ function openVideoModal(id) {
    Se as mensagens não vierem, o botão "Assistir a Parte 2" está sempre lá. */
 const YT_ORIGENS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
 const PARTE_SEGUE_S = 5;
-let videoPartes = null; // { partes, i, escuta, conta, ouviu }
+let videoPartes = null; // { partes, i, escuta, conta, ouviu, cancelou }
 
 // liberado: a pessoa já tocou em "Carregar YouTube" numa parte deste culto (o player
 // está na tela). A parte seguinte abre direto, sem o aviso de cookies de novo.
@@ -2000,7 +2000,9 @@ function proximaParteHTML() {
   const { partes, i, conta } = videoPartes;
   if (i >= partes.length - 1) return "";
   if (conta != null)
-    return `<p class="partes-segue" role="status">A Parte ${i + 2} começa em <strong id="parteConta">${conta}</strong> s.</p>
+    // Sem região viva aqui (N-26): o número que desce não é relido a cada segundo.
+    // O leitor de tela ouve a frase uma vez só, em anunciarParte().
+    return `<p class="partes-segue">A Parte ${i + 2} começa em <strong id="parteConta">${conta}</strong> s.</p>
       <div class="partes-acoes">
         <button class="btn btn-accent btn-sm" type="button" data-onclick="videoProximaParte()">${icon("play", 14)} Assistir agora</button>
         <button class="btn btn-ghost btn-sm" type="button" data-onclick="videoCancelarSeguir()">Cancelar</button>
@@ -2035,7 +2037,7 @@ function openPartesModal(partes, i = 0) {
       <h3>${esc(v.title)}</h3>
       <p class="partes-aviso">A transmissão caiu e voltou: este culto ficou em ${partes.length} partes.</p>
       <div class="filter-row partes-botoes" id="parteBotoes" role="group" aria-label="Partes do culto">${partesBotoesHTML()}</div>
-      <div id="parteProxima" aria-live="polite">${proximaParteHTML()}</div>
+      <div id="parteProxima">${proximaParteHTML()}</div>
       <p class="video-desc" id="parteDesc"${parteDescHTML() ? "" : " hidden"}>${parteDescHTML()}</p>
       <p class="sr-only" id="parteAnuncio" role="status"></p>
     </div>`,
@@ -2052,6 +2054,7 @@ function videoParte(id) {
   videoPartes.i = k;
   videoPartes.conta = null;
   videoPartes.ouviu = false;
+  videoPartes.cancelou = null;
   const frame = document.getElementById("parteFrame");
   if (!frame) return;
   frame.innerHTML = parteFrameHTML(videoPartes.partes[k], !!frame.querySelector("iframe"));
@@ -2077,17 +2080,27 @@ function videoCancelarSeguir() {
   if (!videoPartes) return;
   clearInterval(videoPartes.contaTimer);
   videoPartes.conta = null;
+  // Cancelar vale até a pessoa dar play de novo (N-47): um novo "terminou" do
+  // player na mesma parte não recomeça a contagem.
+  videoPartes.cancelou = videoPartes.i;
   const el = document.getElementById("parteProxima");
   if (el) el.innerHTML = proximaParteHTML();
   el?.querySelector("button")?.focus({ preventScroll: true });
+  anunciarParte(`Contagem cancelada. Você continua na Parte ${videoPartes.i + 1}.`);
 }
 
 // A parte que está tocando acabou: conta 5 s e segue para a próxima.
 function videoParteTerminou() {
   if (!videoPartes || videoPartes.conta != null || videoPartes.i >= videoPartes.partes.length - 1) return;
+  if (videoPartes.cancelou === videoPartes.i) return;
   videoPartes.conta = PARTE_SEGUE_S;
   const el = document.getElementById("parteProxima");
+  // O botão com o foco vai ser trocado: o foco passa para "Assistir agora" em vez
+  // de cair no body (N-26).
+  const tinhaFoco = !!el?.contains(document.activeElement);
   if (el) el.innerHTML = proximaParteHTML();
+  if (tinhaFoco) el.querySelector("button")?.focus({ preventScroll: true });
+  anunciarParte(`A Parte ${videoPartes.i + 2} começa em ${PARTE_SEGUE_S} segundos. Para ficar nesta parte, use o botão Cancelar.`);
   videoPartes.contaTimer = setInterval(() => {
     if (!videoPartes || !document.getElementById("parteFrame")) return pararPartes();
     videoPartes.conta -= 1;
@@ -2095,6 +2108,11 @@ function videoParteTerminou() {
     const n = document.getElementById("parteConta");
     if (n) n.textContent = videoPartes.conta;
   }, 1000);
+}
+
+// O player voltou a tocar: um novo fim de parte volta a contar (N-47).
+function videoParteTocando() {
+  if (videoPartes) videoPartes.cancelou = null;
 }
 
 // Pede ao player que avise as mudanças de estado. O iframe pode demorar a existir
@@ -2134,8 +2152,10 @@ window.addEventListener("message", (e) => {
   }
   if (!msg || typeof msg !== "object") return;
   videoPartes.ouviu = true;
-  // 0 = terminou (YT.PlayerState.ENDED)
-  if ((msg.event === "onStateChange" && msg.info === 0) || (msg.event === "infoDelivery" && msg.info?.playerState === 0)) videoParteTerminou();
+  // 0 = terminou (YT.PlayerState.ENDED), 1 = tocando (PLAYING)
+  const estado = msg.event === "onStateChange" ? msg.info : msg.event === "infoDelivery" ? msg.info?.playerState : undefined;
+  if (estado === 1) videoParteTocando();
+  if (estado === 0) videoParteTerminou();
 });
 
 // Transmissão que ainda não começou: aviso de quando começa no lugar do player
