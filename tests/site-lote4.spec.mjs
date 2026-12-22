@@ -20,7 +20,25 @@ test("AUD-92: logo e cartões começam o nome pelo texto visível", async ({ pag
     min: ministryCardHTML({ id: "2", name: " Banda", description: "" }),
   }));
   expect(r.ev).toContain('aria-label="Congresso, ver detalhes"');
-  expect(r.min).toContain('aria-label="Banda, ver departamento"');
+  // Departamento: o nome vem do texto do cartão, sem aria-label (N-27)
+  expect(r.min).not.toContain("aria-label=");
+  expect(r.min).toContain('<span class="sr-only">, ver departamento</span>');
+});
+
+test("N-27: cartões de /videos e /departamentos com nome que contém todo o texto visível", async ({ page }) => {
+  await page.goto("/departamentos");
+  await page.waitForFunction(() => storageReady === true);
+  await page.evaluate(() => {
+    document.getElementById("main").innerHTML =
+      ministryCardHTML({ id: "m1", name: "Banda", responsible: "Pr. João", description: "Louvor aos domingos" }) +
+      videoCardHTML({ rep: { id: "v1", title: "Cantata de Natal", category: "Jovens", date: "2026-12-13", youtubeUrl: "" }, partes: [{ id: "v1" }, { id: "v2" }] }, 5);
+  });
+  const min = page.locator(".ministry-card");
+  await expect(min).not.toHaveAttribute("aria-label", /.*/);
+  await expect(min).toHaveAccessibleName(/^Departamento Banda Pr\. João Louvor aos domingos ?, ver departamento$/);
+  const vid = page.locator(".video-card");
+  await expect(vid).not.toHaveAttribute("aria-label", /.*/);
+  await expect(vid).toHaveAccessibleName(/^Jovens Cantata de Natal ?, em 2 partes 13 de dezembro de 2026 ?, assistir$/i);
 });
 
 test("AUD-93: /eventos tem h2 e 'não encontrado' tem h1", async ({ page }) => {

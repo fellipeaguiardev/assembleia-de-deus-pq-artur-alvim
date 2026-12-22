@@ -37,8 +37,10 @@ const NAV_LINKS = [...NAV_PRIMARY, ...NAV_MORE];
 const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 
 // Atributos para tornar um elemento não-botão clicável por mouse e teclado.
+// Sem label, o nome vem do texto do próprio cartão (N-27): quem usa comando de voz
+// acha o cartão por qualquer palavra que vê nele.
 function pressable(fn, id, label) {
-  return `role="button" tabindex="0" data-id="${esc(id)}" aria-label="${esc(label)}" data-onclick="${fn}(this.dataset.id)" data-onkeydown="pressKey(event, ${fn}, this)"`;
+  return `role="button" tabindex="0" data-id="${esc(id)}"${label ? ` aria-label="${esc(label)}"` : ""} data-onclick="${fn}(this.dataset.id)" data-onkeydown="pressKey(event, ${fn}, this)"`;
 }
 
 function pressKey(e, fn, el = e.currentTarget) {
@@ -896,15 +898,16 @@ function ministriesHomeHTML() {
 
 function ministryCardHTML(m, slide = false) {
   return `
-  <div class="card ministry-card ${slide ? "carousel-slide" : ""}" ${pressable("openMinistryModal", m.id, `${String(m.name || "").trim()}, ver departamento`)}>
+  <div class="card ministry-card ${slide ? "carousel-slide" : ""}" ${pressable("openMinistryModal", m.id)}>
     <div class="card-media" style="${bgImage(imgThumb(m.image, 640))}">
-      <span class="card-hint">Ver departamento ${icon("external", 13)}</span>
+      <span class="card-hint" aria-hidden="true">Ver departamento ${icon("external", 13)}</span>
     </div>
     <div class="card-body">
       <span class="card-kicker">Departamento</span>
       <h3>${esc(m.name)}</h3>
       ${m.responsible ? `<div class="who">${esc(m.responsible)}</div>` : ""}
       <p class="clamp-3">${esc(m.description)}</p>
+      <span class="sr-only">, ver departamento</span>
     </div>
   </div>`;
 }
@@ -1268,11 +1271,12 @@ function videoCardHTML(item, i) {
   const agendada = videoAgendado(v);
   const partes = partesTexto(g.partes.length);
   return `
-    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id, `${String(v.title || "").trim()}${partes ? `, em ${partes}` : ""}, ${agendada ? "transmissão agendada" : "assistir"}`)}>
-      <div class="thumb">${ytThumbImg(v.youtubeUrl, { lista: true, cedo: i < 2 })}${agendada ? `<span class="scheduled-tag">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}${partes ? `<span class="partes-tag">${icon("youtube", 13)} ${partes}</span>` : ""}</div>
+    <div class="video-card${agendada ? " is-scheduled" : ""}" ${pressable("openVideoModal", v.id)}>
+      <div class="thumb">${ytThumbImg(v.youtubeUrl, { lista: true, cedo: i < 2 })}${agendada ? `<span class="scheduled-tag" aria-hidden="true">${icon("clock", 14)} Agendada</span>` : `<span class="play-btn sm">${icon("play", 18)}</span>`}${partes ? `<span class="partes-tag" aria-hidden="true">${icon("youtube", 13)} ${partes}</span>` : ""}</div>
       <span class="card-kicker">${esc(v.category)}</span>
-      <h3>${esc(v.title)}</h3>
+      <h3>${esc(v.title)}${partes ? `<span class="sr-only">, em ${partes}</span>` : ""}</h3>
       <span class="date">${agendada ? "Começa " + esc(quandoComeca(v)) : fmtDateLong(v.date)}</span>
+      <span class="sr-only">, ${agendada ? "transmissão agendada" : "assistir"}</span>
     </div>`;
 }
 

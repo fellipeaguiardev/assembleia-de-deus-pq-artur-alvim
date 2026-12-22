@@ -38,8 +38,10 @@ test("um card por culto, com o selo '2 partes'; a busca acha palavra da Parte 2"
   await expect(cards).toHaveCount(2);
   await expect(page.locator("#videosCount")).toHaveText("2 vídeos");
   await expect(cards.first().locator(".partes-tag")).toHaveText(/2 partes/);
-  await expect(cards.first()).toHaveAttribute("aria-label", /em 2 partes/);
-  await expect(cards.first().locator("h3")).toHaveText("Culto da Família - 20 de dezembro de 2026", { useInnerText: true });
+  await expect(cards.first()).toHaveAccessibleName(/^Cultos Culto da Família - 20 de dezembro de 2026 ?, em 2 partes 20 de dezembro de 2026 ?, assistir$/);
+  // o "em 2 partes" do título é só para o leitor de tela (N-27)
+  await expect(cards.first().locator("h3")).toHaveText("Culto da Família - 20 de dezembro de 2026, em 2 partes");
+  await expect(cards.first().locator("h3 .sr-only")).toHaveText(", em 2 partes");
   await expect(cards.nth(1).locator(".partes-tag")).toHaveCount(0);
 
   await page.fill("#videoSearch", "esperança");
