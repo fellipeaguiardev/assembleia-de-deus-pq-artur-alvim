@@ -254,16 +254,7 @@ async function initEbdView(param) {
 /* ---------- Aviso da equipe (Painel → EBD), ex.: recesso de fim de ano ----------
    Aparece no topo da página da EBD e na seção da página inicial. Some sozinho
    no dia marcado em "ate" (se houver). */
-function ebdAvisoTexto(today = spToday()) {
-  const a = data.ebdAviso || {};
-  const texto = String(a.texto || "").trim();
-  if (!a.ativo || !texto) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(a.ate || "") && today >= a.ate) return "";
-  return texto;
-}
-
-// Recesso: com o aviso no ar e "pausa" marcada, não há "lição da semana" para mostrar.
-const ebdEmPausa = () => !!ebdAvisoTexto() && data.ebdAviso?.pausa !== false;
+// ebdAvisoTexto e ebdEmPausa ficam em js/core.js: os horários dos cultos também usam.
 
 function ebdAvisoHTML() {
   const t = ebdAvisoTexto();

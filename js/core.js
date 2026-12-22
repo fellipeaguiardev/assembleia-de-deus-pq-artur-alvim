@@ -458,9 +458,28 @@ function movedInto(day, item, date) {
   for (const s of movedSources(day, item)) {
     const from = new Date(date);
     from.setDate(from.getDate() - moveOffset(s.day, day));
+    if (isEbdService(s.src.name) && ebdEmPausa(localISO(date))) continue; // recesso: não há lição
     if (weekOfMonth(from) === s.rule.week) return s.src.name;
   }
   return "";
+}
+
+/* ---------- Aviso e recesso da EBD (Painel → EBD) ----------
+   Com "pausa" marcada, enquanto o aviso está no ar não há aula: o site não mostra a
+   EBD como próximo culto, nem "com a lição da EBD" no culto que receberia a lição. */
+function ebdAvisoTexto(today = SITE_SHARED.spToday()) {
+  const a = data.ebdAviso || {};
+  const texto = String(a.texto || "").trim();
+  if (!a.ativo || !texto) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(a.ate || "") && today >= a.ate) return "";
+  return texto;
+}
+const ebdEmPausa = (dia) => !!ebdAvisoTexto(dia) && data.ebdAviso?.pausa !== false;
+// "em recesso, volta em 03/01" (sem data para voltar: "em recesso")
+function ebdRecessoNota() {
+  if (!ebdEmPausa()) return "";
+  const [, m, d] = /^\d{4}-(\d{2})-(\d{2})$/.exec(data.ebdAviso.ate || "") || [];
+  return d ? `em recesso, volta em ${d}/${m}` : "em recesso";
 }
 
 const movedLabel = (name) => (isEbdService(name) ? "a lição da EBD" : name);
@@ -498,10 +517,10 @@ function serviceLines(d) {
   (d.items || []).forEach((it) => {
     const m = monthlyRule(it);
     const extra = movedSources(d.day, it)
-      .filter((s) => movedNoteActive(d.day, s))
+      .filter((s) => movedNoteActive(d.day, s) && !(isEbdService(s.src.name) && ebdEmPausa()))
       .map((s) => `${onWeekday(d.day)} após o ${nthWeekdayLabel(s.rule.week, s.day)} do mês, com ${movedLabel(s.src.name)}`)
       .join("; ");
-    lines.push({ item: it, time: it.time, name: it.name, note: m ? `exceto no ${nthWeekdayLabel(m.week, d.day)} do mês` : "", extra });
+    lines.push({ item: it, time: it.time, name: it.name, note: [m ? `exceto no ${nthWeekdayLabel(m.week, d.day)} do mês` : "", isEbdService(it.name) ? ebdRecessoNota() : ""].filter(Boolean).join("; "), extra });
     if (m) lines.push({ item: it, time: it.time, name: m.name, note: `${nthWeekdayLabel(m.week, d.day)} do mês`, monthly: true });
   });
   return lines;
@@ -538,10 +557,18 @@ function nextScheduledService(now = new Date()) {
       let add = (wd - diaSemanaISO(hoje) + 7) % 7;
       // Considera o culto "atual" até 90 min depois do início.
       if (add === 0 && spInstante(hoje, hm).getTime() + 90 * 60000 < now.getTime()) add = 7;
-      const dia = somaDiasISO(hoje, add);
+      // Recesso da EBD: pula os domingos sem aula (no dia da Ceia, o horário vale).
+      let dia, civil, name;
+      const semAula = () => isEbdService(name) && ebdEmPausa(dia);
+      const ultima = add + 7 * 7;
+      do {
+        dia = somaDiasISO(hoje, add);
+        civil = new Date(dia + "T12:00:00"); // só para "que semana do mês é" (dia do calendário)
+        name = serviceNameOn(it, civil);
+        add += 7;
+      } while (semAula() && add <= ultima);
+      if (semAula()) continue;
       const date = spInstante(dia, hm);
-      const civil = new Date(dia + "T12:00:00"); // só para "que semana do mês é" (dia do calendário)
-      const name = serviceNameOn(it, civil);
       if (!best || date < best.date) best = { date, name, baseName: it.name, monthly: name !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
     }
   }
