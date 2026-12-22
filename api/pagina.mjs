@@ -18,6 +18,29 @@ import { metaDaRota, aplicarMeta, lerShell } from "./_lib/paginas.mjs";
 const TEMPO_MAX_MS = 2500;
 const CACHE = "public, max-age=0, s-maxage=300, stale-while-revalidate=86400";
 
+// Título e descrição de cada caminho ficam guardados aqui por 5 min (o mesmo tempo
+// da CDN), enquanto a função estiver acordada (N-09). A CDN guarda pelo endereço
+// inteiro, e a Vercel repassa para cá os parâmetros do endereço original
+// (/videos?q=louvor, ?fbclid=… dos links do Facebook): cada parâmetro novo chegava
+// aqui e, nas páginas com banco (notícia, livro, episódio, EBD), virava uma consulta.
+// Esses parâmetros não podem ser recusados (quebraria a busca e os links
+// compartilhados); com a memória, eles só custam a troca das tags no index.html.
+const MEMORIA_MS = 5 * 60 * 1000;
+const MEMORIA_MAX = 500;
+const memoria = new Map(); // caminho → { meta, ate }
+
+async function metaGuardada(caminho) {
+  const agora = Date.now();
+  const tem = memoria.get(caminho);
+  if (tem && tem.ate > agora) return tem.meta;
+  const meta = await metaDaRota(caminho);
+  memoria.delete(caminho);
+  if (memoria.size >= MEMORIA_MAX) memoria.delete(memoria.keys().next().value); // sai o mais antigo
+  memoria.set(caminho, { meta, ate: agora + MEMORIA_MS });
+  return meta;
+}
+export const esquecerMemoria = () => memoria.clear(); // testes
+
 const html = (body, status = 200, cache = CACHE) =>
   new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": cache } });
 
@@ -33,7 +56,7 @@ export async function GET(request) {
   }
   try {
     const meta = await Promise.race([
-      metaDaRota(caminho),
+      metaGuardada(caminho),
       new Promise((_, nao) => setTimeout(() => nao(new Error("demorou")), TEMPO_MAX_MS)),
     ]);
     return html(aplicarMeta(shell, meta), meta.status || 200);
