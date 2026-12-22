@@ -34,3 +34,14 @@ test("migrations novas rodam duas vezes sem mudar nada", { skip: NOVAS.length ? 
   assert.equal(depois, antes, "a segunda rodada mudou o banco");
   await db.close();
 });
+
+test("N-18: visitante e logado sem TRUNCATE, TRIGGER e REFERENCES; o logado continua lendo e gravando", async () => {
+  const db = await montarBanco();
+  const { rows } = await db.query(`select table_name, grantee, privilege_type from information_schema.role_table_grants
+                                    where table_schema = 'public' and grantee in ('anon', 'authenticated')
+                                      and privilege_type in ('TRUNCATE', 'TRIGGER', 'REFERENCES')`);
+  assert.deepEqual(rows, []);
+  const r = (await db.query("select has_table_privilege('authenticated', 'public.videos', 'select, insert, update, delete') ok")).rows[0];
+  assert.equal(r.ok, true);
+  await db.close();
+});
