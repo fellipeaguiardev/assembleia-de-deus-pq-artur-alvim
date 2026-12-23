@@ -337,6 +337,47 @@ button.bible-nav-link {
 .ebd-archive-card strong {
   color: var(--c-secondary-ink);
 }
+/* Trimestre anterior: o cartão abre e mostra as lições */
+.ebd-archive-grid.is-lista {
+  grid-template-columns: minmax(0, 1fr);
+}
+details.ebd-archive-card {
+  display: block;
+  padding: 0;
+}
+.ebd-archive-card summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.ebd-archive-card summary::-webkit-details-marker {
+  display: none;
+}
+.ebd-archive-card summary > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ebd-archive-card summary .ic {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.ebd-archive-card[open] summary .ic {
+  transform: rotate(180deg);
+}
+.ebd-archive-licoes {
+  padding: 0 12px 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ebd-archive-card summary .ic {
+    transition: none;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .ebd-archive-card:hover {
     border-color: color-mix(in srgb, var(--c-primary) 35%, transparent);

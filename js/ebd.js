@@ -189,6 +189,24 @@ function ebdQuarterRunning(q, today = spToday()) {
   return q.start_date <= isoAddDays(today, 6) && today <= end;
 }
 
+// O trimestre já começou? Vira no 1º dia do trimestre do calendário (1º de janeiro, abril,
+// julho e outubro), mesmo que a 1ª lição seja só no domingo seguinte.
+const ebdTrimestreComecou = (q, today = spToday()) =>
+  q.start_date <= today || `${q.year}-${String((q.quarter - 1) * 3 + 1).padStart(2, "0")}-01` <= today;
+
+// Separa os trimestres da página da EBD: no topo, o mais recente que já começou (todas as
+// revistas dele); depois os próximos; e os anteriores. A troca acontece sozinha na virada.
+function ebdSepararTrimestres(quarters, today = spToday()) {
+  const ordem = (q) => q.year * 10 + q.quarter;
+  const comecou = quarters.filter((q) => ebdTrimestreComecou(q, today));
+  const base = comecou.length ? Math.max(...comecou.map(ordem)) : Math.min(...quarters.map(ordem));
+  return {
+    atuais: quarters.filter((q) => ordem(q) === base),
+    futuros: quarters.filter((q) => ordem(q) > base).sort((a, b) => ordem(a) - ordem(b)),
+    anteriores: quarters.filter((q) => ordem(q) < base).sort((a, b) => ordem(b) - ordem(a)),
+  };
+}
+
 // Horário da EBD tirado da programação de cultos (nada é inventado aqui).
 function ebdScheduleText() {
   const recesso = ebdRecessoNota(); // no recesso, sem a explicação do 3º domingo: não há aula
@@ -390,14 +408,39 @@ function ebdLessonListHTML(q, lessons) {
   }).join("")}</ol>`;
 }
 
-// Cartões de trimestres (próximos ou anteriores), separados por ano, na ordem recebida.
-function ebdTrimestresHTML(titulo, lista) {
+// Cartões de trimestres, separados por ano, na ordem recebida. Os próximos levam à página
+// do trimestre; os anteriores (abre = true) abrem ali mesmo e mostram as lições.
+function ebdTrimestresHTML(titulo, lista, abre = false) {
   if (!lista.length) return "";
-  const cartao = (q) => `<a class="ebd-archive-card" href="${ebdQuarterPath(q)}"><small>${esc(ebdQuarterLabel(q))} · ${esc(q.magazine)}</small><strong>${esc(q.theme || "Lições do trimestre")}</strong></a>`;
+  const texto = (q) => `<small>${esc(ebdQuarterLabel(q))} · ${esc(q.magazine)}</small><strong>${esc(q.theme || "Lições do trimestre")}</strong>`;
+  const cartao = (q) =>
+    abre
+      ? `<details class="ebd-archive-card">
+          <summary data-id="${esc(q.id)}" data-onclick="ebdAbrirTrimestre(this)"><span>${texto(q)}</span>${icon("down", 18)}</summary>
+          <div class="ebd-archive-licoes"></div>
+        </details>`
+      : `<a class="ebd-archive-card" href="${ebdQuarterPath(q)}">${texto(q)}</a>`;
   return `<section class="ebd-archive" data-reveal>
         <h2>${titulo}</h2>
-        ${[...new Set(lista.map((q) => q.year))].map((y) => `<h3>${y}</h3><div class="ebd-archive-grid">${lista.filter((q) => q.year === y).map(cartao).join("")}</div>`).join("")}
+        ${[...new Set(lista.map((q) => q.year))].map((y) => `<h3>${y}</h3><div class="ebd-archive-grid${abre ? " is-lista" : ""}">${lista.filter((q) => q.year === y).map(cartao).join("")}</div>`).join("")}
       </section>`;
+}
+
+// As lições de um trimestre anterior só são buscadas quando a pessoa abre o cartão.
+async function ebdAbrirTrimestre(summary) {
+  const caixa = summary.parentElement.querySelector(".ebd-archive-licoes");
+  if (!caixa || caixa.dataset.estado) return; // já carregou ou está carregando
+  caixa.dataset.estado = "carregando";
+  caixa.innerHTML = `<p role="status">Carregando as lições…</p>`;
+  try {
+    const q = (await ebdLoadQuarters()).find((x) => x.id === summary.dataset.id);
+    caixa.innerHTML = ebdLessonListHTML(q, await ebdLoadQuarterLessons(q.id));
+    caixa.dataset.estado = "pronto";
+  } catch (e) {
+    console.error("EBD:", e);
+    caixa.innerHTML = `<p role="status">Não foi possível carregar as lições agora. Feche e abra de novo para tentar.</p>`;
+    delete caixa.dataset.estado;
+  }
 }
 
 async function renderEbdHub(root, alive) {
@@ -409,14 +452,9 @@ async function renderEbdHub(root, alive) {
   setMeta(ROUTE_META.ebd[0], ROUTE_META.ebd[1], "/ebd");
   announce("Lições da Escola Bíblica carregadas");
 
-  // Trimestres em andamento (um por revista); se nenhum, o mais recente.
-  let running = quarters.filter((q) => ebdQuarterRunning(q));
-  if (!running.length) running = [quarters.find((q) => q.start_date <= spToday()) || quarters[quarters.length - 1]];
+  const { atuais: running, futuros, anteriores } = ebdSepararTrimestres(quarters);
   const lessonsOf = await Promise.all(running.map((q) => ebdLoadQuarterLessons(q.id)));
   if (!alive()) return;
-  const others = quarters.filter((q) => !running.includes(q));
-  const futuros = others.filter((q) => q.start_date > spToday()).sort((a, b) => a.start_date.localeCompare(b.start_date));
-  const anteriores = others.filter((q) => !futuros.includes(q));
 
   root.innerHTML =
     ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.", ebdAvisoHTML()) +
@@ -439,7 +477,7 @@ async function renderEbdHub(root, alive) {
         )
         .join("")}
       ${ebdTrimestresHTML(futuros.length && new Set(futuros.map((q) => q.start_date)).size > 1 ? "Próximos trimestres" : "Próximo trimestre", futuros)}
-      ${ebdTrimestresHTML("Trimestres anteriores", anteriores)}
+      ${ebdTrimestresHTML("Trimestres anteriores", anteriores, true)}
       ${ebdNoteHTML(running[0])}
     </div>`;
   initReveal(root);

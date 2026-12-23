@@ -59,3 +59,31 @@ test("sem recesso, ou sem data de volta: só as que passaram ficam concluídas",
     await expect(page.locator("#ebdRoot .ebd-chip")).toHaveText("Próxima lição");
   }
 });
+
+test("virada do ano: o trimestre novo sobe sozinho e o que passou abre com as lições", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-31T23:59:00-03:00"));
+  await abrir(page, {});
+  const topo = page.locator("#ebdRoot .ebd-quarter-block");
+  await expect(topo).toContainText("Tema 4/2026");
+
+  await page.clock.setFixedTime(new Date("2027-01-01T00:01:00-03:00"));
+  await abrir(page, {});
+  await expect(topo).toHaveCount(1);
+  await expect(topo).toContainText("Tema 1/2027");
+  await expect(topo.locator(".ebd-chip")).toHaveText("Próxima lição");
+  await expect(topo.locator(".ebd-feita")).toHaveCount(0);
+  await expect(page.locator("#ebdRoot")).not.toContainText("Próximo trimestre");
+
+  const cartoes = page.locator("#ebdRoot details.ebd-archive-card");
+  await expect(cartoes).toHaveCount(2);
+  const passado = cartoes.first();
+  await expect(passado).toContainText("Tema 4/2026");
+  await expect(passado.locator(".ebd-row")).toHaveCount(0);
+  await passado.locator("summary").click();
+  await expect(passado.locator(".ebd-row")).toHaveCount(13);
+  await expect(passado.locator(".ebd-feita")).toHaveCount(13);
+  await expect(passado.locator(".ebd-row").first()).toBeVisible();
+  if (process.env.FOTO) await page.screenshot({ path: process.env.FOTO, fullPage: true });
+  await passado.locator("summary").click();
+  await expect(passado.locator(".ebd-row").first()).toBeHidden();
+});
