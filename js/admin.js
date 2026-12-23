@@ -1493,6 +1493,126 @@ function trechosPregacaoHTML(i, partes, trechos) {
     </div>`;
 }
 
+/* ---- A mesma pregação em duas partes (cada live analisada sozinha) ----
+   Se as lives foram juntadas num culto só DEPOIS da análise, cada parte pode ter
+   ficado com a sua linha e o seu episódio da mesma pregação (visto em 13/12/2026).
+   O painel avisa e junta numa só: trechos em ordem, um episódio, um áudio. */
+const trechosDaLinha = (r) => (r.trechos?.length ? r.trechos : [{ video: r.video_id, inicio: r.inicio, fim: r.fim ?? null }]);
+
+// Parte (1, 2…) cuja pregação já inclui esta live, ou 0.
+function pregacaoEmOutraParte(v) {
+  const outra = (x) => x !== v && pregRows?.[x.youtube_id] && !["ignorar", "arquivada"].includes(pregRows[x.youtube_id].status) && pregRows[x.youtube_id].trechos?.some((t) => t.video === v.youtube_id);
+  return partesDoCulto(v).findIndex(outra) + 1;
+}
+
+// → { destino, partes, linhas } quando duas ou mais partes têm a mesma pregação; senão null.
+function pregacaoRepetida(v) {
+  const doCulto = partesDoCulto(v).filter((x) => x.youtube_id);
+  if (doCulto.length < 2) return null;
+  const dur = (id) => doCulto.find((x) => x.youtube_id === id)?.duracao || null;
+  const ativas = doCulto.map((x) => pregRows?.[x.youtube_id]).filter((r) => r && r.inicio != null && ["conferir", "fila", "pronta", "erro"].includes(r.status));
+  const ids = doCulto.map((x) => x.youtube_id);
+  const mesma = (a, b) => {
+    const ta = trechosDaLinha(a);
+    if (ta.some((t) => t.video === b.video_id)) return true;
+    if (normalizeText(a.tema) && normalizeText(a.tema) === normalizeText(b.tema)) return true;
+    // vai até o fim de uma parte e segue logo no começo da seguinte (até 2 min, como no Gemini)
+    const [fim, ini] = [ta[ta.length - 1], trechosDaLinha(b)[0]];
+    const chega = fim.fim == null || (dur(fim.video) && dur(fim.video) - fim.fim <= 120);
+    return !!chega && ini.inicio <= 120 && ids.indexOf(ini.video) === ids.indexOf(fim.video) + 1;
+  };
+  const grupos = [];
+  for (const r of ativas) {
+    const g = grupos[grupos.length - 1];
+    if (g && mesma(g[g.length - 1], r)) g.push(r);
+    else grupos.push([r]);
+  }
+  const linhas = grupos.find((g) => g.length > 1);
+  if (!linhas) return null;
+  // Fica na Parte 1; se a Parte 1 tem outra pregação, na primeira parte desta.
+  const destino = ativas.some((r) => r.video_id === ids[0] && !linhas.includes(r)) ? linhas[0].video_id : ids[0];
+  return { destino, partes: ids.slice(ids.indexOf(destino)), linhas, dur };
+}
+
+// As linhas da mesma pregação → a linha única (na fila), e a linha de onde vem o episódio.
+function linhaJuntada({ destino, partes, linhas, dur }) {
+  const base = pregRows[destino];
+  const trechos = [];
+  for (const t of linhas.flatMap(trechosDaLinha)) {
+    // a parte já entrou por um trecho de outra linha
+    if (linhas.some((r) => r.video_id !== t.video && r.trechos?.some((x) => x.video === t.video)) && trechos.some((x) => x.video === t.video)) continue;
+    const ateOFim = t.fim == null || (dur(t.video) && t.fim >= dur(t.video) - 2);
+    trechos.push({ video: t.video, inicio: t.inicio, fim: ateOFim ? null : t.fim });
+  }
+  const tam = (r) => trechosDaLinha(r).reduce((s, t) => s + Math.max(0, (t.fim ?? dur(t.video) ?? t.inicio) - t.inicio), 0);
+  const maiores = [...linhas].sort((a, b) => tam(b) - tam(a));
+  const primeiro = (k) => maiores.map((r) => r[k]).find(Boolean);
+  const publicado = (r) => (data.podcasts || []).some((p) => String(p.id) === String(r.episodio) && isPublished(p));
+  // um episódio só: o que já está publicado, ou o primeiro (o programa troca o áudio dele)
+  const dono = linhas.find((r) => r.episodio && publicado(r)) || linhas.find((r) => r.episodio) || null;
+  const video = data.videos.find((x) => x.youtube_id === destino);
+  const linha = {
+    video_id: destino,
+    titulo: base?.titulo || video?.title || "",
+    culto_em: base?.culto_em || linhas[0].culto_em,
+    inicio: trechos[0].inicio,
+    fim: null,
+    trechos,
+    partes,
+    pregador: primeiro("pregador") || "",
+    tema: primeiro("tema") || "",
+    texto: primeiro("texto") || "",
+    ...(pregTemResumo() && { resumo: primeiro("resumo") || null }),
+    status: "fila",
+    tentativas: 0,
+    detalhe: "",
+    episodio: dono?.episodio || null,
+    arquivo: dono?.arquivo || "",
+    lixo: [...(base?.lixo || []), ...(base?.arquivo && base !== dono ? [base.arquivo] : [])],
+    atualizado_em: new Date().toISOString(),
+  };
+  return { linha, dono };
+}
+
+function juntarPregacoesHTML(v, i) {
+  const g = pregacaoRepetida(v);
+  if (!g?.linhas.some((r) => r.video_id === v.youtube_id)) return "";
+  const n = (r) => partesDoCulto(v).findIndex((x) => x.youtube_id === r.video_id) + 1;
+  const nomes = g.linhas.map((r) => `Parte ${n(r)}`);
+  return `<div class="admin-note admin-warn preg-repetida" role="status">${icon("link", 14)}<span>Parece a <strong>mesma pregação</strong>, separada em ${esc(nomes.slice(0, -1).join(", "))} e ${esc(nomes[nomes.length - 1])} porque a transmissão caiu.
+      <button class="btn btn-primary btn-sm" type="button" onclick="juntarPregacoes(${i})">Juntar numa pregação só</button></span></div>`;
+}
+
+async function juntarPregacoes(i) {
+  const g = pregacaoRepetida(data.videos[i]);
+  if (!g) return;
+  const { linha, dono } = linhaJuntada(g);
+  const outras = g.linhas.filter((r) => r.video_id !== g.destino);
+  const sobram = [...new Set(g.linhas.map((r) => r.episodio).filter((e) => e && e !== dono?.episodio))];
+  const titulo = (e) => (data.podcasts || []).find((p) => String(p.id) === String(e))?.title || "episódio repetido";
+  const aviso = sobram.length ? `\n\nEpisódio repetido que será excluído (não dá para desfazer):\n${sobram.map((e) => `• ${titulo(e)}`).join("\n")}` : "";
+  if (!confirm(`Juntar numa pregação só?\n\nO computador gera um áudio único com os ${linha.trechos.length} trechos, em ordem, na próxima rodada (de hora em hora).${aviso}`)) return;
+  const salvo = await dbWrite(db("pregacoes").upsert(linha).select().single(), null, "Não foi possível juntar a pregação.");
+  if (!salvo) return;
+  pregRows[g.destino] = salvo === true ? { ...pregRows[g.destino], ...linha } : salvo;
+  // as outras partes deixam de ter pregação própria; o áudio delas vai para o lixo
+  for (const r of outras) {
+    const muda = { status: "ignorar", episodio: null, arquivo: "", trechos: null, partes: [], lixo: [...(r.lixo || []), ...(r.arquivo && r !== dono ? [r.arquivo] : [])], atualizado_em: new Date().toISOString() };
+    if (!(await dbWrite(db("pregacoes").update(muda).eq("video_id", r.video_id), null, "A pregação foi juntada, mas uma parte não foi atualizada. Tente de novo."))) return renderAdmin();
+    pregRows[r.video_id] = { ...r, ...muda };
+    delete pregacoes[r.video_id];
+    delete pregRascunho[r.video_id];
+  }
+  delete pregacoes[g.destino];
+  delete pregRascunho[g.destino];
+  for (const e of sobram) {
+    if (!(await dbWrite(db("podcasts").delete().eq("id", e), null, "A pregação foi juntada, mas o episódio repetido não saiu: exclua na aba Podcast."))) return renderAdmin();
+    data.podcasts = data.podcasts.filter((p) => String(p.id) !== String(e));
+  }
+  showToast("Pregação juntada! O computador gera o áudio único na próxima rodada.", "success");
+  renderAdmin();
+}
+
 function pregacaoHTML(v, i) {
   if (!v.youtube_id) return "";
   const id = v.youtube_id;
@@ -1500,6 +1620,8 @@ function pregacaoHTML(v, i) {
   const r = pregacoes[id];
   // culto em partes: a pregação fica na Parte 1
   const doCulto = partesDoCulto(v);
+  const naParte = !row || row.status === "ignorar" ? pregacaoEmOutraParte(v) : 0;
+  if (naParte && !r) return `<p class="admin-note">${icon("headphones", 14)}<span>A pregação deste culto fica na Parte ${naParte}.</span></p>`;
   if (doCulto.length > 1 && doCulto[0] !== v && !row && !r) return `<p class="admin-note">${icon("headphones", 14)}<span>A pregação deste culto fica na Parte 1.</span></p>`;
   const partes = partesDaPregacao(v, row);
   const emPartes = partes.length > 1;
@@ -1671,8 +1793,9 @@ async function naoPublicarPregacao(i) {
 
 async function acharPregacaoDoVideo(i) {
   // culto em partes: o Gemini assiste todas as partes, e a pregação fica na Parte 1
-  const p1 = partesDoCulto(data.videos[i])[0];
-  if (p1 && p1 !== data.videos[i] && !pregRows?.[data.videos[i].youtube_id]) i = data.videos.indexOf(p1);
+  const lives = partesDoCulto(data.videos[i]);
+  const p1 = lives[pregacaoEmOutraParte(data.videos[i]) - 1] || lives[0];
+  if (p1 && p1 !== data.videos[i] && (!pregRows?.[data.videos[i].youtube_id] || pregRows[data.videos[i].youtube_id].status === "ignorar")) i = data.videos.indexOf(p1);
   const v = data.videos[i];
   if (!v?.youtube_id || pregacoes[v.youtube_id]?.carregando) return;
   if (!(await adminEnsureAccess())) return;
@@ -1745,6 +1868,7 @@ function tabVideos() {
           ${field("Descrição", `<textarea onchange="updateVideo(${i},'description',this.value)">${esc(v.description)}</textarea>`, true)}
         </div>
         ${partesAdminHTML(v, i)}
+        ${juntarPregacoesHTML(v, i)}
         ${pregacaoHTML(v, i)}
         <div class="admin-card-foot end">
           ${v.youtube_id ? `<button class="btn btn-ghost btn-sm" type="button" data-pregacao-btn onclick="acharPregacaoDoVideo(${i})">${icon("mic", 14)} Achar a pregação</button>` : ""}

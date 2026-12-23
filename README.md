@@ -1094,6 +1094,12 @@ na linha da **Parte 1** (`pregacoes.video_id`) e volta em `trechos` (`[{ video, 
   pregação" em qualquer parte manda o culto inteiro. Salvar confere as mesmas regras do banco
   (`validarTrechos`); mudar um trecho põe na fila de novo. Um trecho só, na Parte 1, grava como
   sempre (início e fim, sem `trechos`).
+- **Mesma pregação separada** (`pregacaoRepetida`, `juntarPregacoes` em `js/admin.js`): se as lives foram
+  juntadas num culto só depois da análise (13/12/2026), cada parte pode ter a sua linha e o seu episódio da
+  mesma pregação. O painel compara as partes (mesmo tema, ou uma vai até o fim e a outra começa logo no
+  começo), avisa e mostra **"Juntar numa pregação só"**: um episódio, os trechos em ordem, um áudio novo na
+  próxima rodada. O episódio repetido só é excluído depois da confirmação. Pregações diferentes no mesmo
+  culto (22/11/2026) continuam separadas.
 - **E-mail** (`emailPregacao`, `trechosDaPregacao` em `api/_lib/rotina.mjs`): diz em que parte e
   minuto fica cada trecho, com link para cada parte; quando o áudio junta partes, avisa "A
   transmissão caiu durante a pregação" e dá o **minuto da emenda no áudio** (`pregacoes.emendas`,

@@ -348,3 +348,90 @@ test("painel: um trecho só, na Parte 1, grava como sempre (início e fim, sem t
   }, VIDEOS);
   expect(linha).toMatchObject({ video_id: "AAAAAAAAAAA", inicio: 3600, fim: 6000, trechos: null, partes: ["AAAAAAAAAAA", "BBBBBBBBBBB"] });
 });
+
+/* ---- A mesma pregação separada em duas partes (13/12/2026) ---- */
+const [A, B, C] = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"];
+async function abrirRepetidas(page, { linhas, episodios }) {
+  await page.goto("/admin");
+  await page.waitForFunction(() => typeof juntarPregacoesHTML === "function", null, { timeout: 30000 });
+  await page.evaluate(
+    ({ linhas, episodios }) => {
+      const video = (id, parte, duracao) => ({ id, title: `Cantata ${parte}`, youtube_id: id, youtubeUrl: `https://youtu.be/${id}`, date: "2026-12-13", culto: "c1", parte, duracao });
+      data.videos = [video("CCCCCCCCCCC", 3, 350), video("BBBBBBBBBBB", 2, 656), video("AAAAAAAAAAA", 1, 5669)];
+      data.podcasts = episodios;
+      pregRows = Object.fromEntries(linhas.map((l) => [l.video_id, { pregador: "", tema: "", texto: "", trechos: null, partes: [], lixo: [], arquivo: "", episodio: null, resumo: null, ...l }]));
+      window.gravado = [];
+      const ok = async () => ({ data: null, error: null });
+      supabaseClient.from = (t) => ({
+        upsert: (l) => (gravado.push(["upsert", t, l]), { select: () => ({ single: async () => ({ data: l, error: null }) }) }),
+        update: (m) => ({ eq: (_, id) => (gravado.push(["update", t, id, m]), ok()) }),
+        delete: () => ({ eq: (_, id) => (gravado.push(["delete", t, id]), ok()) }),
+      });
+      window.adminEnsureAccess = async () => true;
+      window.confirm = (m) => ((window.pergunta = m), true);
+      const caixa = document.createElement("div");
+      caixa.style.cssText = "position:relative;z-index:99999;background:#fff;padding:16px";
+      document.body.prepend(caixa);
+      window.renderAdmin = () => {
+        caixa.innerHTML = data.videos.map((v, i) => `<div class="admin-card" id="cx-${v.parte}">${juntarPregacoesHTML(v, i)}${pregacaoHTML(v, i)}</div>`).join("");
+      };
+      renderAdmin();
+    },
+    { linhas, episodios },
+  );
+}
+
+test("painel: a mesma pregação em duas partes vira uma só (um episódio, trechos em ordem)", async ({ page }) => {
+  const comum = { status: "pronta", pregador: "Pr. João", tema: "O Arrebatamento", texto: "Apocalipse 1:17-18" };
+  await abrirRepetidas(page, {
+    linhas: [
+      { video_id: A, titulo: "Cantata", culto_em: "2026-12-13T20:44:19Z", status: "ignorar", inicio: 0, fim: null },
+      { video_id: B, inicio: 36, fim: 657, episodio: "e2", arquivo: "pregacoes/b.mp3", ...comum },
+      { video_id: C, inicio: 0, fim: 351, episodio: "e3", arquivo: "pregacoes/c.mp3", ...comum },
+    ],
+    episodios: [
+      { id: "e2", title: "O Arrebatamento", status: "Rascunho", audio_url: "" },
+      { id: "e3", title: "O Arrebatamento", status: "Rascunho", audio_url: "" },
+    ],
+  });
+  await expect(page.locator("#cx-1 .preg-repetida")).toHaveCount(0);
+  await expect(page.locator("#cx-3 .preg-repetida")).toContainText("mesma pregação, separada em Parte 2 e Parte 3");
+  await page.locator("#cx-2").getByRole("button", { name: "Juntar numa pregação só" }).dispatchEvent("click");
+  await expect(page.locator(".preg-repetida")).toHaveCount(0);
+
+  expect(await page.evaluate(() => pergunta)).toContain("excluído (não dá para desfazer)");
+  const g = await page.evaluate(() => gravado);
+  expect(g.map((x) => x.slice(0, 3).map((y) => y.video_id || y))).toEqual([["upsert", "pregacoes", A], ["update", "pregacoes", B], ["update", "pregacoes", C], ["delete", "podcasts", "e3"]]);
+  expect(g[0][2]).toMatchObject({
+    titulo: "Cantata", status: "fila", inicio: 36, fim: null, episodio: "e2", arquivo: "pregacoes/b.mp3", lixo: [], partes: [A, B, C], ...{ ...comum, status: "fila" },
+    trechos: [{ video: B, inicio: 36, fim: null }, { video: C, inicio: 0, fim: null }],
+  });
+  // o áudio do episódio que ficou não vai para o lixo aqui (o programa troca); o do repetido vai
+  expect(g[1][3]).toMatchObject({ status: "ignorar", episodio: null, arquivo: "", lixo: [] });
+  expect(g[2][3]).toMatchObject({ status: "ignorar", episodio: null, arquivo: "", lixo: ["pregacoes/c.mp3"] });
+
+  // Parte 1 com os dois trechos; as outras só apontam para ela
+  await expect(page.locator("#cx-1 .preg-trecho")).toHaveCount(2);
+  await expect(page.locator("#cx-2")).toHaveText(/A pregação deste culto fica na Parte 1/);
+  await expect(page.locator("#cx-3")).toHaveText(/A pregação deste culto fica na Parte 1/);
+});
+
+test("painel: pregações diferentes no mesmo culto continuam separadas; a corrida até o fim da parte junta", async ({ page }) => {
+  await abrirRepetidas(page, {
+    linhas: [
+      { video_id: A, status: "pronta", inicio: 2645, fim: 3548, tema: "A boa parte" },
+      { video_id: B, status: "pronta", inicio: 280, fim: 600, tema: "Conviver em união" },
+    ],
+    episodios: [],
+  });
+  await expect(page.locator(".preg-repetida")).toHaveCount(0);
+
+  // Parte 1 tem outra pregação; a das partes 2 e 3 segue sem parar: junta na Parte 2
+  const r = await page.evaluate(() => {
+    pregRows.BBBBBBBBBBB.fim = null;
+    pregRows.CCCCCCCCCCC = { video_id: "CCCCCCCCCCC", status: "conferir", inicio: 10, fim: 300, tema: "", trechos: null, partes: [], lixo: [], arquivo: "", episodio: null };
+    const g = pregacaoRepetida(data.videos[0]);
+    return { destino: g.destino, partes: g.partes, trechos: linhaJuntada(g).linha.trechos };
+  });
+  expect(r).toEqual({ destino: B, partes: [B, C], trechos: [{ video: B, inicio: 280, fim: null }, { video: C, inicio: 10, fim: 300 }] });
+});
