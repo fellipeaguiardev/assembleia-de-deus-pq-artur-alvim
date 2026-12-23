@@ -231,6 +231,13 @@ a.ebd-row:active {
   font-size: calc(12.5px * var(--fs));
   color: var(--c-text-faint);
 }
+.ebd-feita {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ebd-feita .ic {
+  vertical-align: -2px;
+}
 .ebd-row.is-current {
   border-color: color-mix(in srgb, var(--c-accent) 70%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent) 22%, transparent);

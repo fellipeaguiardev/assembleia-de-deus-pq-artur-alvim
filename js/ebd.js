@@ -191,10 +191,12 @@ function ebdQuarterRunning(q, today = spToday()) {
 
 // Horário da EBD tirado da programação de cultos (nada é inventado aqui).
 function ebdScheduleText() {
+  const recesso = ebdRecessoNota(); // no recesso, sem a explicação do 3º domingo: não há aula
   const out = [];
   (data.services || []).forEach((d) =>
     (d.items || []).forEach((i) => {
       if (!isEbdService(i.name)) return;
+      if (recesso) return out.push(`${d.day} · ${i.time} (${recesso})`);
       const m = monthlyRule(i);
       const to = monthlyMoveTarget(m);
       const moved = to ? `; a lição é dada ${onWeekday(to.day)} seguinte, no ${to.name}` : "";
@@ -289,12 +291,23 @@ function renderEbdSoon(root) {
 const ebdTemConteudo = (l) =>
   !!(l && (l.golden_ref || l.reading_ref || safeUrl(l.source_url) || l.key_idea || l.summary || (l.daily_refs || []).some(Boolean) || (Array.isArray(l.questions) && l.questions.length)));
 
+// Lição já encerrada: passou o dia em que foi estudada ou, no recesso com data para
+// voltar, o trimestre em andamento termina antes da volta (as que sobraram não terão aula).
+function ebdConcluida(q, lessonDate, today = spToday()) {
+  if (ebdStudyDate(lessonDate) < today) return true;
+  const volta = data.ebdAviso?.ate || "";
+  if (!ebdEmPausa(today) || !/^\d{4}-\d{2}-\d{2}$/.test(volta)) return false;
+  return q.start_date <= today && isoAddDays(q.start_date, 7 * (q.lesson_count - 1)) < volta;
+}
+
 // Número da "Lição de hoje" e da "Próxima lição" (pela data em que é estudada)
 function ebdHojeProxima(q, lessons, today = spToday()) {
   let hoje = 0;
   let proxima = 0;
   for (let n = 1; n <= q.lesson_count; n++) {
-    const d = ebdStudyDate(lessons.find((l) => l.number === n)?.lesson_date || ebdLessonDate(q, n));
+    const iso = lessons.find((l) => l.number === n)?.lesson_date || ebdLessonDate(q, n);
+    if (ebdConcluida(q, iso, today)) continue;
+    const d = ebdStudyDate(iso);
     if (d === today) hoje = n;
     else if (d > today && !proxima) proxima = n;
   }
@@ -359,20 +372,32 @@ function ebdLessonListHTML(q, lessons) {
   return `<ol class="ebd-list">${Array.from({ length: q.lesson_count }, (_, k) => {
     const n = k + 1;
     const l = lessons.find((x) => x.number === n);
-    const s = ebdStudyInfo(l?.lesson_date || ebdLessonDate(q, n));
+    const iso = l?.lesson_date || ebdLessonDate(q, n);
+    const s = ebdStudyInfo(iso);
+    const concluida = ebdConcluida(q, iso);
     const pronta = ebdTemConteudo(l);
     const titulo = l?.title || `Lição ${n}`;
     const chip = n === hoje ? `<span class="ebd-chip">Lição de hoje</span>` : n === proxima ? `<span class="ebd-chip">Próxima lição</span>` : "";
     const destaque = n === hoje || (!hoje && n === proxima) ? " is-current" : "";
     const inner = `
       <span class="ebd-num">${n}</span>
-      <span class="ebd-row-main"><strong>${esc(titulo)}</strong><small>${esc(fmtDate(s.date))}${s.moved ? ` · ${esc(onWeekday(s.day))}, no ${esc(s.service)} (${esc(s.reason)} ${esc(onWeekday(s.fromDay))})` : ""}${pronta ? "" : " · ainda não disponível"}</small></span>
+      <span class="ebd-row-main"><strong>${esc(titulo)}</strong><small>${esc(fmtDate(s.date))}${concluida ? ` · <span class="ebd-feita">${icon("check", 13)} Concluída</span>` : s.moved ? ` · ${esc(onWeekday(s.day))}, no ${esc(s.service)} (${esc(s.reason)} ${esc(onWeekday(s.fromDay))})` : ""}${pronta || concluida ? "" : " · ainda não disponível"}</small></span>
       ${chip}
       ${pronta ? icon("right", 16) : icon("clock", 16)}`;
     return pronta
       ? `<li><a class="ebd-row${destaque}" href="${ebdLessonPath(q, n)}">${inner}</a></li>`
       : `<li><button type="button" class="ebd-row is-soon${destaque}" data-n="${n}" data-titulo="${esc(titulo)}" data-data="${esc(s.date)}" data-onclick="ebdAvisoIndisponivel(this.dataset)" aria-label="Lição ${n}: ${esc(titulo)} — ainda não disponível">${inner}</button></li>`;
   }).join("")}</ol>`;
+}
+
+// Cartões de trimestres (próximos ou anteriores), separados por ano, na ordem recebida.
+function ebdTrimestresHTML(titulo, lista) {
+  if (!lista.length) return "";
+  const cartao = (q) => `<a class="ebd-archive-card" href="${ebdQuarterPath(q)}"><small>${esc(ebdQuarterLabel(q))} · ${esc(q.magazine)}</small><strong>${esc(q.theme || "Lições do trimestre")}</strong></a>`;
+  return `<section class="ebd-archive" data-reveal>
+        <h2>${titulo}</h2>
+        ${[...new Set(lista.map((q) => q.year))].map((y) => `<h3>${y}</h3><div class="ebd-archive-grid">${lista.filter((q) => q.year === y).map(cartao).join("")}</div>`).join("")}
+      </section>`;
 }
 
 async function renderEbdHub(root, alive) {
@@ -390,7 +415,8 @@ async function renderEbdHub(root, alive) {
   const lessonsOf = await Promise.all(running.map((q) => ebdLoadQuarterLessons(q.id)));
   if (!alive()) return;
   const others = quarters.filter((q) => !running.includes(q));
-  const years = [...new Set(others.map((q) => q.year))];
+  const futuros = others.filter((q) => q.start_date > spToday()).sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const anteriores = others.filter((q) => !futuros.includes(q));
 
   root.innerHTML =
     ebdHeroHTML("Escola Bíblica Dominical", "EBD", "A lição da semana, as referências bíblicas e perguntas para aprofundar o estudo.", ebdAvisoHTML()) +
@@ -412,21 +438,8 @@ async function renderEbdHub(root, alive) {
         </section>`,
         )
         .join("")}
-      ${
-        others.length
-          ? `<section class="ebd-archive" data-reveal>
-        <h2>Trimestres anteriores</h2>
-        ${years
-          .map(
-            (y) => `<h3>${y}</h3><div class="ebd-archive-grid">${others
-              .filter((q) => q.year === y)
-              .map((q) => `<a class="ebd-archive-card" href="${ebdQuarterPath(q)}"><small>${esc(ebdQuarterLabel(q))} · ${esc(q.magazine)}</small><strong>${esc(q.theme || "Lições do trimestre")}</strong></a>`)
-              .join("")}</div>`,
-          )
-          .join("")}
-      </section>`
-          : ""
-      }
+      ${ebdTrimestresHTML(futuros.length && new Set(futuros.map((q) => q.start_date)).size > 1 ? "Próximos trimestres" : "Próximo trimestre", futuros)}
+      ${ebdTrimestresHTML("Trimestres anteriores", anteriores)}
       ${ebdNoteHTML(running[0])}
     </div>`;
   initReveal(root);
@@ -531,7 +544,7 @@ async function renderEbdLesson(root, q, n, alive) {
           <span class="eyebrow">Lição ${n} · ${esc(fmtDateFull(study.date))}${chipLicao ? ` <span class="ebd-chip">${chipLicao}</span>` : ""}</span>
           <h1 data-listen data-listen-text="${esc(`Lição ${n}. ${title}.`)}">${esc(title)}</h1>
           ${q.theme ? `<p class="ebd-theme">Trimestre: ${esc(q.theme)}</p>` : ""}
-          ${study.moved ? `<p class="ebd-moved">${icon("calendar", 16)} <span>${esc(ebdMovedText(study))}</span></p>` : ""}
+          ${study.moved && !ebdConcluida(q, lesson.lesson_date) ? `<p class="ebd-moved">${icon("calendar", 16)} <span>${esc(ebdMovedText(study))}</span></p>` : ""}
           <div class="ebd-actions">
             ${listenButtonHTML()}
             <button class="btn btn-ghost btn-sm" type="button" data-onclick="ebdShare()">${icon("share", 15)} Compartilhar</button>

@@ -60,10 +60,11 @@ test("recesso: a EBD não é o próximo culto; volta no dia marcado; a Ceia no m
 });
 
 test("recesso: a programação escreve 'em recesso, volta em 03/01' na linha da EBD", () => {
-  js(`SITE_SHARED.spToday = () => "2026-12-22";`);
+  // SITE_SHARED é congelado: troca por uma cópia com a data fixa.
+  js(`var siteOriginal = SITE_SHARED; SITE_SHARED = { ...SITE_SHARED, spToday: () => "2026-12-22" };`);
   aviso();
   assert.equal(js("ebdRecessoNota()"), "em recesso, volta em 03/01");
-  assert.equal(js("serviceLines(data.services[0])[0].note"), "exceto no 3º domingo do mês; em recesso, volta em 03/01");
+  assert.equal(js("serviceLines(data.services[0])[0].note"), "em recesso, volta em 03/01");
   assert.equal(js("serviceLines(data.services[0])[1].note"), "3º domingo do mês");
   assert.equal(js("serviceLines(data.services[1])[0].extra"), "");
   aviso({ ate: "" });
@@ -71,6 +72,7 @@ test("recesso: a programação escreve 'em recesso, volta em 03/01' na linha da 
   aviso({ ativo: false });
   assert.equal(js("serviceLines(data.services[0])[0].note"), "exceto no 3º domingo do mês");
   assert.match(js("serviceLines(data.services[1])[0].extra"), /com a lição da EBD/);
+  js("SITE_SHARED = siteOriginal;");
 });
 
 /* ---------- Mudanças em datas especiais ---------- */

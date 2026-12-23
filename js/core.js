@@ -523,7 +523,9 @@ function serviceLines(d) {
       .filter((s) => movedNoteActive(d.day, s) && !(isEbdService(s.src.name) && ebdEmPausa()))
       .map((s) => `${onWeekday(d.day)} após o ${nthWeekdayLabel(s.rule.week, s.day)} do mês, com ${movedLabel(s.src.name)}`)
       .join("; ");
-    lines.push({ item: it, time: it.time, name: it.name, note: [m ? `exceto no ${nthWeekdayLabel(m.week, d.day)} do mês` : "", isEbdService(it.name) ? ebdRecessoNota() : ""].filter(Boolean).join("; "), extra });
+    // No recesso não há aula em nenhum domingo: a exceção da troca do mês não precisa aparecer.
+    const recesso = isEbdService(it.name) ? ebdRecessoNota() : "";
+    lines.push({ item: it, time: it.time, name: it.name, note: recesso || (m ? `exceto no ${nthWeekdayLabel(m.week, d.day)} do mês` : ""), extra });
     if (m) lines.push({ item: it, time: it.time, name: m.name, note: `${nthWeekdayLabel(m.week, d.day)} do mês`, monthly: true });
   });
   return lines;
