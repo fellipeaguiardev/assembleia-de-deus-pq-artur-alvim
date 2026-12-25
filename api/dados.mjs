@@ -18,7 +18,8 @@
 // baixar o livro inteiro da Bíblia para mostrar um versículo (AUD-42).
 // Cache: 1 min "fresco" e, depois, até 1 dia servindo a cópia anterior enquanto renova
 // (AUD-43): ninguém espera as consultas, e a mudança do painel aparece em ~1 min para
-// quem chega depois da visita que renovou.
+// quem chega depois da visita que renovou. Quem recebeu a cópia antiga a troca pela nova
+// em poucos segundos (geradoEm; atualizarPacoteVelho em js/core.js).
 // Só leitura, com a chave publicável: o RLS mostra só o que é público.
 //
 // GET /api/dados?o=ao-vivo — a igreja está transmitindo agora? (o botão "Ao

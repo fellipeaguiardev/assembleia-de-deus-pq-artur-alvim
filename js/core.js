@@ -1124,7 +1124,32 @@ async function dadosEmCache() {
   }
 }
 
-async function loadData() {
+/* O pacote pode ser uma cópia antiga: depois de 1 min, a Vercel entrega a que tem, na hora, e só
+   então renova (AUD-43). Ninguém espera, mas quem abrisse o site pelo aviso "o culto mudou" veria
+   o horário de antes. Com mais de 2 min de idade, o site pede de novo logo em seguida e, se algo
+   mudou, a página se atualiza sozinha. */
+const PACOTE_VELHO_MS = 2 * 60000;
+const PAGINAS_QUE_SE_ATUALIZAM = ["home", "cultos", "eventos", "noticias", "videos", "podcast"];
+
+// Com uma janela ou o menu aberto, ou com algo escrito num campo, a página fica como está.
+const podeTrocarPagina = () =>
+  PAGINAS_QUE_SE_ATUALIZAM.includes(currentRoute()) &&
+  !document.querySelector("[data-modal], #mobileMenu.open") &&
+  ![...document.querySelectorAll("#siteRoot input, #siteRoot textarea")].some((c) => c === document.activeElement || (c.type !== "checkbox" && c.value));
+
+async function atualizarPacoteVelho(pacote, buscar = dadosEmCache, espera = 2500) {
+  if (!(Date.now() - Date.parse(pacote?.geradoEm || "") > PACOTE_VELHO_MS)) return;
+  let novo = null;
+  for (let i = 0; i < 3 && (!novo || novo.geradoEm === pacote.geradoEm); i++) {
+    await new Promise((ok) => setTimeout(ok, espera)); // o tempo de a Vercel renovar
+    novo = await buscar();
+  }
+  const conteudo = (p) => JSON.stringify({ ...p, geradoEm: "" });
+  if (novo && conteudo(novo) !== conteudo(pacote) && podeTrocarPagina()) await loadData(novo);
+}
+
+// pronto: um pacote que já veio (atualizarPacoteVelho); sem ele, busca.
+async function loadData(pronto = null) {
   // Sem conexão: abre na hora com a última cópia salva. (A biblioteca do
   // Supabase tentaria de novo por vários segundos antes de desistir.)
   if (navigator.onLine === false && hasSnapshot()) {
@@ -1146,7 +1171,7 @@ async function loadData() {
     // O que todo visitante pede igual vem num pacote só, do cache da Vercel
     // (/api/dados, 1 min): o Supabase não recebe 9 consultas por visita. Se o
     // pacote falhar (ou faltar alguma parte), faz a consulta direta de sempre.
-    const pacote = (pacoteDados = await dadosEmCache());
+    const pacote = (pacoteDados = pronto || (await dadosEmCache()));
     const doPacote = (chave, consulta) => (pacote?.[chave] && !pacote[chave].error ? Promise.resolve(pacote[chave]) : consulta());
     const lista = (tabela, chave) => (fullNow === tabela ? listQuery(tabela, true) : doPacote(chave, () => listQuery(tabela, false)));
     const [settings, events, videos, services, announcements, ministries, news, donationTypes, podcasts] =
@@ -1216,6 +1241,7 @@ async function loadData() {
   storageReady = true;
   applyTheme();
   renderSite();
+  if (!pronto) atualizarPacoteVelho(pacoteDados);
 }
 
 /* ---------- Cópia local para abrir sem internet ----------

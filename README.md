@@ -1610,7 +1610,10 @@ Supabase (configurações, cultos, eventos, vídeos, notícias, podcasts…), to
 mundo. Agora o site pede um pacote só, `/api/dados` (`api/dados.mjs`), que fica **1 minuto no cache
 da Vercel**: mil pessoas viram ~1 consulta por minuto ao Supabase. Se o pacote falhar, o site faz as
 consultas diretas de sempre. O painel lê tudo direto do banco depois do login; uma mudança feita nele
-aparece para os visitantes em até ~1 minuto. (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
+aparece para os visitantes em até ~1 minuto. Depois de um tempo sem visitas, a primeira pessoa ainda
+recebe a cópia antiga (a Vercel entrega na hora e renova em seguida): o site percebe pela hora do
+pacote, pede de novo e se atualiza sozinho em poucos segundos (`atualizarPacoteVelho` em `js/core.js`;
+teste em `tests/pacote-velho.spec.mjs`). (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
 as imagens de versículo, sem prazo.)
 
 **O teste** (`tests/carga/visitante.js`): cada "pessoa" abre uma página (mais o início, os cultos e
