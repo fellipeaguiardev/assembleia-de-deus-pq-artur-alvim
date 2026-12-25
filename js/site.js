@@ -568,10 +568,13 @@ function toggleMobileMenu(open) {
     }
   });
   if (open) {
-    const foca = () => menu.querySelector(".mobile-link.active, .mobile-link")?.focus({ preventScroll: true });
-    foca();
-    // Com "reduzir movimento", o menu ainda pode estar invisível neste instante: tenta de novo.
-    setTimeout(() => menu.contains(document.activeElement) || foca(), 60);
+    // Com "reduzir movimento", o menu ainda pode estar invisível neste instante: tenta por meio segundo.
+    const foca = (vezes) => {
+      if (!menu.classList.contains("open") || menu.contains(document.activeElement)) return;
+      menu.querySelector(".mobile-link.active, .mobile-link")?.focus({ preventScroll: true });
+      if (vezes) setTimeout(foca, 50, vezes - 1);
+    };
+    foca(10);
     acertarHistorico();
   } else if (estavaAberto) {
     document.querySelector(".hamburger")?.focus({ preventScroll: true }); // o foco volta ao ☰
