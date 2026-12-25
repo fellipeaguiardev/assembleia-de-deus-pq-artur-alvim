@@ -734,6 +734,10 @@ tanto no modo normal quanto com alto contraste e letra "Muito grande". Para isso
   - Quem chegou por link direto (Google, WhatsApp) não tem página anterior: o botão sobe um nível
     (`paginaDeCima`), por exemplo `/biblia/joao/3` → `/biblia/joao` e lição da EBD → trimestre → `/ebd`.
   - O logo do topo tem a dica "Ir para a página inicial".
+- **Voltar do celular com uma janela aberta**: vídeo, episódio, foto ampliada ou menu ☰ contam como
+  uma entrada a mais no histórico (`acertarHistorico` em `js/site.js`). O voltar do Android, ou o
+  gesto do iPhone, fecha só o que está por cima; fechar no X tira a entrada junto. Quem abre uma
+  janela é sempre `openModal`, então janela nova já funciona assim. Teste: `tests/voltar-celular.spec.mjs`.
 - **Foco ao trocar de página**: depois de cada navegação interna, o foco vai para o `h1` da página
   (sem contorno), para o leitor de tela anunciar a página nova; sem `h1`, para o `<main>`. Em link de
   versículo ou de doação, vai para o alvo da rolagem. Páginas que carregam o conteúdo depois (Bíblia,

@@ -112,10 +112,67 @@ function migrateLegacyHash() {
 }
 
 function navigateTo(path, { replace = false } = {}) {
-  if (replace) history.replaceState(history.state, "", path);
-  else if (path !== location.pathname + location.search) history.pushState({ dentro: (history.state?.dentro || 0) + 1 }, "", path);
+  const { dentro = 0, janelas } = history.state || {};
+  if (replace) history.replaceState({ dentro }, "", path);
+  else if (path !== location.pathname + location.search) {
+    if (janelas) history.replaceState({ ...history.state, passagem: true }, ""); // link dentro do menu ou de uma janela
+    history.pushState({ dentro: dentro + 1 }, "", path);
+  }
   onRouteChange();
 }
+
+/* ---------- O "voltar" do celular fecha o que está por cima ----------
+   Janela, foto ampliada e menu ☰ são uma entrada a mais no histórico, no mesmo endereço:
+   o voltar (botão do Android, gesto do iPhone) tira essa entrada e fecha só o que está por
+   cima, sem sair da página. Fechar no X também tira a entrada. Em history.state:
+   - dentro: quantas páginas do site a pessoa já abriu (voltarPagina);
+   - janelas: quantas estão abertas (1, ou 2 com uma por cima da outra);
+   - base: o endereço da página que está embaixo (o episódio usa /podcast/<id>);
+   - passagem: a pessoa saiu dali por um link. Ao voltar ou avançar, o site pula a entrada.
+   Por que não o CloseWatcher do navegador: com o toque dentro do player do YouTube, o
+   Chrome não avisa esta página, e o voltar sairia dela com o vídeo aberto. */
+const enderecoAtual = () => location.pathname + location.search + location.hash;
+const paginaDaEntrada = () => `${history.state?.dentro || 0} ${history.state?.base || enderecoAtual()}`;
+let paginaNaTela = ""; // a última página montada (renderSite), no formato de paginaDaEntrada
+let pulandoDesde = -Infinity; // o site pediu ao navegador para sair da entrada de uma janela já fechada
+const pulandoEntrada = () => performance.now() - pulandoDesde < 1000;
+
+// O episódio aberto pelo próprio endereço (data-da-rota) não conta: dele, o voltar sai como de qualquer página.
+const janelasAbertas = () => document.querySelectorAll("#modalRoot [data-modal]:not(.closing, [data-da-rota]), #photoLightbox, #mobileMenu.open").length;
+
+// Fecha a foto, a janela ou o menu ☰: o que estiver por cima. Devolve false se não havia nada.
+function fecharDeCima() {
+  if (document.getElementById("photoLightbox")) closePhotoLightbox();
+  else if (document.querySelector("#modalRoot [data-modal]:not(.closing)")) closeModal();
+  else if (document.body.classList.contains("mobile-menu-open")) toggleMobileMenu(false);
+  else return false;
+  return true;
+}
+
+// Deixa o histórico com uma entrada para cada janela aberta. Quem fecha chama com
+// setTimeout: o mesmo toque pode fechar uma janela e abrir outra, ou trocar de página.
+function acertarHistorico(avancando = false) {
+  if (pulandoEntrada()) return; // o popstate chama de novo
+  const abertas = janelasAbertas();
+  const { janelas = 0, base = enderecoAtual(), passagem, ...estado } = history.state || {};
+  if (abertas > janelas) {
+    paginaNaTela = paginaDaEntrada();
+    for (let i = janelas + 1; i <= abertas; i++) history.pushState({ ...estado, janelas: i, base }, "");
+  } else if (abertas < janelas) {
+    pulandoDesde = performance.now();
+    history.go(avancando && passagem ? 1 : abertas - janelas);
+  }
+}
+
+window.addEventListener("popstate", () => {
+  const { janelas = 0, base } = history.state || {};
+  const pulou = pulandoEntrada();
+  pulandoDesde = -Infinity;
+  // Outra página, ou um episódio (a janela com endereço próprio): monta pelo endereço.
+  if (paginaDaEntrada() !== paginaNaTela || (janelas && base !== enderecoAtual())) return onRouteChange();
+  if (!pulou) for (let n = janelasAbertas() - janelas; n > 0; n--) fecharDeCima();
+  acertarHistorico(true);
+});
 
 // Links internos trocam de página sem recarregar o site.
 document.addEventListener("click", (e) => {
@@ -130,7 +187,6 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   navigateTo(url.pathname + url.search);
 });
-window.addEventListener("popstate", onRouteChange);
 window.addEventListener("hashchange", () => migrateLegacyHash() && onRouteChange());
 
 function onRouteChange() {
@@ -140,6 +196,7 @@ function onRouteChange() {
   migrateRenamedRoute(); // ex.: um link antigo para /ministerios gravado em algum aviso
   const route = currentRoute();
   if (route === "admin") {
+    paginaNaTela = paginaDaEntrada(); // o painel não passa pelo renderSite
     openAdminRoute(); // baixa o código do painel na primeira vez (js/core.js)
     return;
   }
@@ -223,6 +280,7 @@ function focusRouteStart(target) {
 }
 
 function afterRoute(route) {
+  setTimeout(acertarHistorico); // voltou (ou recarregou) na entrada de uma janela que já não está aberta
   const base = routeBase(route);
   const param = routeParam(route);
   if (base === "doacoes" && param) {
@@ -237,7 +295,7 @@ function afterRoute(route) {
   }
   // Na Bíblia, a rolagem até o versículo é feita depois que o capítulo carrega.
   scrollToTop();
-  if (base === "podcast" && param) openPodcastModal(param);
+  if (base === "podcast" && param) openPodcastModal(param, !history.state?.janelas);
   // Link de versículo: o foco vai para o versículo quando o capítulo é montado (js/bible.js).
   if (!(base === "biblia" && param.split("/")[2])) requestAnimationFrame(() => focusRouteStart());
 }
@@ -291,6 +349,7 @@ function updateMeta(route) {
    ============================================================ */
 function renderSite() {
   if (!storageReady) return;
+  paginaNaTela = paginaDaEntrada();
   const route = currentRoute();
   const root = document.getElementById("siteRoot");
   root.innerHTML = headerHTML(route) + `<main id="main" class="page-enter" tabindex="-1">${voltarHTML(route)}${pageHTML(route)}</main>` + footerHTML();
@@ -511,8 +570,10 @@ function toggleMobileMenu(open) {
     foca();
     // Com "reduzir movimento", o menu ainda pode estar invisível neste instante: tenta de novo.
     setTimeout(() => menu.contains(document.activeElement) || foca(), 60);
+    acertarHistorico();
   } else if (estavaAberto) {
     document.querySelector(".hamburger")?.focus({ preventScroll: true }); // o foco volta ao ☰
+    setTimeout(acertarHistorico);
   }
 }
 
@@ -1899,11 +1960,12 @@ function shareLink(title) {
    ============================================================ */
 let lastFocus = null;
 
-function openModal(inner, { className = "", label = "" } = {}) {
+// daRota: aberta pelo endereço da página (link de um episódio), não por um toque.
+function openModal(inner, { className = "", label = "", daRota = false } = {}) {
   lastFocus = document.activeElement;
   const root = document.getElementById("modalRoot");
   root.innerHTML = `
-    <div class="modal-backdrop" data-modal data-onclick="fecharNoFundo(event, this, closeModal)">
+    <div class="modal-backdrop" data-modal${daRota ? " data-da-rota" : ""} data-onclick="fecharNoFundo(event, this, closeModal)">
       <div class="modal ${className}" role="dialog" aria-modal="true" aria-label="${esc(label)}">
         <button class="modal-close" type="button" data-onclick="closeModal()" aria-label="Fechar">${icon("x", 20)}</button>
         ${inner}
@@ -1911,6 +1973,7 @@ function openModal(inner, { className = "", label = "" } = {}) {
     </div>`;
   document.body.classList.add("modal-open");
   root.querySelector(".modal-close")?.focus({ preventScroll: true });
+  acertarHistorico();
 }
 
 function closeModal({ instant = false } = {}) {
@@ -1927,6 +1990,7 @@ function closeModal({ instant = false } = {}) {
     // Fecha o deep link do episódio sem criar entrada nova no histórico.
     if (/^\/podcast\/.+/.test(location.pathname)) history.replaceState(history.state, "", "/podcast");
   };
+  setTimeout(acertarHistorico);
   if (instant || reduceMotion()) return finish();
   backdrop.classList.add("closing");
   setTimeout(finish, 160);
@@ -1958,10 +2022,7 @@ function trapFocus(e) {
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (document.getElementById("photoLightbox")) closePhotoLightbox();
-    else if (document.querySelector("[data-modal]")) closeModal();
-    else if (document.body.classList.contains("mobile-menu-open")) toggleMobileMenu(false);
-    else if (document.querySelector(".nav-more-btn[aria-expanded='true']")) {
+    if (!fecharDeCima() && document.querySelector(".nav-more-btn[aria-expanded='true']")) {
       // "Mais" (computador): Esc fecha e devolve o foco ao botão (AUD-31)
       toggleNavMore(false);
       document.querySelector(".nav-more-btn")?.focus({ preventScroll: true });
@@ -2402,6 +2463,7 @@ function openPhotoLightbox(index) {
   );
   window.currentLightboxIndex = index;
   document.querySelector("#photoLightbox .lightbox-close")?.focus({ preventScroll: true });
+  acertarHistorico();
 }
 
 function changeLightboxPhoto(direction) {
@@ -2418,7 +2480,10 @@ function changeLightboxPhoto(direction) {
 }
 
 function closePhotoLightbox() {
-  document.getElementById("photoLightbox")?.remove();
+  const foto = document.getElementById("photoLightbox");
+  if (!foto) return;
+  foto.remove();
+  setTimeout(acertarHistorico);
 }
 
 /* ============================================================
