@@ -140,7 +140,7 @@ let pulandoDesde = -Infinity; // o site pediu ao navegador para sair da entrada 
 const pulandoEntrada = () => performance.now() - pulandoDesde < 1000;
 
 // O episódio aberto pelo próprio endereço (data-da-rota) não conta: dele, o voltar sai como de qualquer página.
-const janelasAbertas = () => document.querySelectorAll("#modalRoot [data-modal]:not(.closing, [data-da-rota]), #photoLightbox, #mobileMenu.open").length;
+const janelasAbertas = () => document.querySelectorAll("#modalRoot [data-modal]:not(.closing):not([data-da-rota]), #photoLightbox, #mobileMenu.open").length;
 
 // Fecha a foto, a janela ou o menu ☰: o que estiver por cima. Devolve false se não havia nada.
 function fecharDeCima() {
