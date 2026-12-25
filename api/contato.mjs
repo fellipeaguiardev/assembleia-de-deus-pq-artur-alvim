@@ -129,7 +129,7 @@ export async function POST(request) {
   if (vez === "geral") {
     // O formulário está bloqueado para todos: a equipe precisa saber (alerta diário).
     await anotar(false, "limite geral de 30 mensagens por hora atingido", { raro: true });
-    return json(503, { error: "Recebemos muitas mensagens agora. Tente de novo em uma hora ou fale conosco pelo WhatsApp." });
+    return json(503, { error: "Recebemos muitas mensagens agora. Tente de novo em uma hora." });
   }
 
   const apiKey = process.env.RESEND_API_KEY;

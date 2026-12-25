@@ -1704,6 +1704,7 @@ function firstVisitPageHTML() {
         <div class="fv-actions">
           ${wa ? `<a class="btn btn-primary btn-sm" href="${esc(wa)}" target="_blank" rel="noopener">${icon("whatsapp", 15)} WhatsApp</a>` : ""}
           ${c.phone ? `<a class="btn btn-ghost btn-sm" href="tel:${esc(phoneDigits)}">${icon("phone", 15)} Ligar</a>` : ""}
+          ${wa || c.phone ? "" : `<button class="btn btn-primary btn-sm" type="button" data-onclick="irParaRecado()">${icon("message", 15)} Deixar um recado</button>`}
         </div>
       </div>
     </div>
@@ -1720,13 +1721,24 @@ function firstVisitPageHTML() {
   }
   ${locationHTML()}
   <section class="block">
-    <div class="container narrow">
+    <div class="container narrow" id="recado">
       ${sectionHead("Opcional", "Quer avisar que vem?")}
       <p class="fv-form-note">Se quiser, deixe um recado para a recepção. Não é preciso se cadastrar.</p>
       ${prayerFormHTML("Quero visitar a igreja")}
     </div>
   </section>`
   );
+}
+
+// "Deixar um recado" (a igreja sem WhatsApp nem telefone no painel): desce até o formulário da página.
+function irParaRecado() {
+  const recado = document.getElementById("recado");
+  const titulo = recado?.querySelector("h2");
+  if (!titulo) return;
+  recado.scrollIntoView({ behavior: reduceMotion() ? "instant" : "smooth", block: "start" });
+  titulo.setAttribute("tabindex", "-1");
+  titulo.classList.add("focus-target");
+  titulo.focus({ preventScroll: true });
 }
 
 /* Convite pronto para mandar a um amigo (WhatsApp etc.): horários dos cultos,

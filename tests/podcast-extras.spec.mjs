@@ -172,6 +172,33 @@ test.describe("pedido de oração (AUD-115, AUD-93)", () => {
     await expect(page.locator(".prayer-done h3.prayer-done-title")).toHaveCount(1);
     await expect(page.locator(".prayer-done h2")).toHaveCount(0);
   });
+
+  test("/primeira-visita: sem WhatsApp nem telefone, a recepção leva ao formulário da página", async ({ page }) => {
+    await page.goto("/primeira-visita");
+    await page.waitForFunction(() => typeof nativeFetch === "function" && storageReady === true);
+    const contato = (whatsapp, phone) =>
+      page.evaluate(([w, p]) => { Object.assign(data.church, { whatsapp: w, phone: p }); renderSite(); }, [whatsapp, phone]);
+    const cartao = page.locator(".fv-card", { hasText: "Fale com a recepção" });
+    await contato("https://wa.me/5511999999999", "");
+    await expect(cartao.locator("a, button")).toHaveText(["WhatsApp"]);
+    await contato("", "(11) 2222-3333");
+    await expect(cartao.locator("a, button")).toHaveText(["Ligar"]);
+    await contato("", "");
+    await cartao.getByRole("button", { name: "Deixar um recado" }).click();
+    await expect(page.locator("#recado h2")).toBeFocused();
+    await expect(page.locator("#recado h2")).toBeInViewport();
+
+    // A resposta combina com o assunto, e a falha não manda para um WhatsApp que não existe
+    const form = page.locator("#recado .prayer-form");
+    await page.evaluate(() => (window.fetch = async () => new Response("{}", { status: 502 })));
+    await form.locator("textarea[name=mensagem]").fill("Teste automático: não enviar.");
+    await form.locator("input[name=consentimento]").check();
+    await form.locator("button[type=submit]").click();
+    await expect(form.locator(".pf-error")).toHaveText("Não foi possível enviar agora. Tente novamente em instantes.");
+    await page.evaluate(() => (window.fetch = async () => new Response('{"ok":true}', { status: 200 })));
+    await form.locator("button[type=submit]").click();
+    await expect(page.locator("#recado .prayer-done p")).toHaveText("Vai ser uma alegria receber você. Se você deixou um contato, retornaremos em breve.");
+  });
 });
 
 test.describe("adicionar à agenda (AUD-95)", () => {

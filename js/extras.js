@@ -10,6 +10,13 @@
    ============================================================ */
 const PRAYER_TYPES = ["Pedido de oração", "Quero visitar a igreja", "Quero conversar com um pastor", "Outro assunto"];
 const PRAYER_COOLDOWN_MS = 30000;
+// Depois do envio, conforme o assunto (sem a frase aqui, vale a do pedido de oração).
+const PRAYER_RETORNO = {
+  "Quero visitar a igreja": "Vai ser uma alegria receber você.",
+  "Quero conversar com um pastor": "Vamos levar o seu recado ao pastor.",
+  "Outro assunto": "Nossa equipe vai ler a sua mensagem.",
+};
+const prayerRetorno = (tipo) => `${PRAYER_RETORNO[tipo] || "Nossa equipe vai orar por você."} Se você deixou um contato, retornaremos em breve.`;
 
 // level: nível do título "Recebemos sua mensagem", o seguinte ao último título
 // antes do formulário (h2 em /oracao, logo após o h1; h3 sob um h2).
@@ -36,7 +43,7 @@ function prayerFormHTML(selectedType = "", level = 3) {
     <div class="prayer-done">
       <span class="prayer-done-icon">${icon("check", 26)}</span>
       <${h} class="prayer-done-title focus-target" tabindex="-1">Recebemos sua mensagem</${h}>
-      <p>Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.</p>
+      <p>${prayerRetorno(selectedType)}</p>
       <button class="btn btn-ghost btn-sm" type="button" data-onclick="resetPrayer(this)">Enviar outra mensagem</button>
     </div>
   </div>`;
@@ -120,11 +127,13 @@ async function submitPrayer(e) {
     // aria-live (o texto já estava na página e muitos leitores não o leriam):
     // o resto da mensagem é anunciado agora, no sucesso.
     form.inert = true;
+    const retorno = prayerRetorno(fd.get("tipo"));
+    card.querySelector(".prayer-done p").textContent = retorno;
     card.querySelector(".prayer-done-title")?.focus({ preventScroll: true });
-    announce("Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.");
+    announce(retorno);
   } catch (error) {
     console.error("Erro ao enviar formulário:", error);
-    fail("Não foi possível enviar agora. Tente novamente em instantes ou fale conosco pelo WhatsApp.");
+    fail(`Não foi possível enviar agora. Tente novamente em instantes${safeUrl(data.church.whatsapp) ? " ou fale conosco pelo WhatsApp" : ""}.`);
   } finally {
     delete form.dataset.sending;
     btn.disabled = false;
