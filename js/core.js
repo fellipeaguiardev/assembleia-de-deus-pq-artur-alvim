@@ -551,11 +551,12 @@ const spFormata = (date, opts) => date.toLocaleDateString("pt-BR", { timeZone: S
 
 /* ---------- Mudanças em datas especiais (Painel → Cultos) ----------
    Um dia fora do normal, sem mexer na programação da semana:
-     { id, data: "2026-12-31", tipo, culto, nome, hora, confirmar, recado }
+     { id, data: "2026-12-31", tipo, culto, nome, hora, confirmar, recado, aviso }
    - tipo "cancela": naquele dia não tem o culto das "culto" (ex.: "19:30");
    - tipo "muda": o culto das "culto" muda de nome e/ou de horário, ou só ganha um
      recado (nome e hora vazios = os de sempre; sem nada preenchido, não conta);
    - tipo "extra": um culto a mais.
+   aviso: { em, titulo, texto } = a última notificação no celular (só o painel usa).
    confirmar: true = "horário a confirmar". Passou o dia, some do site sozinha. */
 const mudancaCompleta = (m) => {
   const tem = (k) => !!String(m?.[k] || "").trim();
@@ -1293,7 +1294,8 @@ let saveTimer = null;
 
 // Aplica a mudança na tela e salva as configurações com debounce.
 // rerenderAdmin: true só quando a estrutura do painel muda (ex.: reordenar).
-function persist({ rerenderAdmin = false } = {}) {
+// silencioso: true não mostra "Alterações salvas" (o erro ao salvar aparece sempre).
+function persist({ rerenderAdmin = false, silencioso = false } = {}) {
   applyTheme();
   renderSite();
   if (rerenderAdmin && isAdminOpen()) renderAdmin();
@@ -1305,7 +1307,7 @@ function persist({ rerenderAdmin = false } = {}) {
     if (error) {
       console.error("Erro ao salvar configurações:", error);
       showToast("Erro ao salvar. Verifique sua conexão.", "error");
-    } else {
+    } else if (!silencioso) {
       showToast("Alterações salvas", "success");
     }
   }, 500);

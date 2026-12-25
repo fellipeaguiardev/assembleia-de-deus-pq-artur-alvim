@@ -706,6 +706,24 @@ function toggleSection(i) {
    mudancasDeCulto. As que já passaram há mais de 30 dias saem ao salvar. */
 const MUDANCA_TIPOS = { muda: "Muda o nome ou o horário", cancela: "Não vai ter o culto", extra: "Culto a mais neste dia" };
 
+// O que vai na notificação desta mudança.
+const mudancaMensagem = (m) => ({ titulo: mudancaDia(m), texto: capitalize(mudancaTexto(m)).slice(0, 200) });
+
+// Já avisou no celular? m.aviso = { em, titulo, texto }: o último envio que chegou a alguém.
+function mudancaAvisoHTML(m, i) {
+  const msg = mudancaMensagem(m);
+  const em = new Date(m.aviso?.em || NaN);
+  const avisada = !isNaN(em);
+  const igual = avisada && m.aviso.titulo === msg.titulo && m.aviso.texto === msg.texto;
+  const quando = avisada ? `Avisado em ${spFormata(em, { day: "2-digit", month: "2-digit" })} às ${em.toLocaleTimeString("pt-BR", { timeZone: SP_FUSO, hour: "2-digit", minute: "2-digit" })}` : "";
+  const situacao = igual ? quando : avisada ? "Mudou depois do aviso" : "Ainda não avisado no celular";
+  return `<div class="mudanca-aviso">
+              <span class="badge-inline ${igual ? "is-published" : "is-auto"}">${situacao}</span>
+              <button class="btn ${igual ? "btn-ghost" : "btn-primary"} btn-sm" type="button" data-push-btn onclick="avisarMudanca(${i})">${icon("bell", 14)} ${avisada ? "Avisar de novo" : "Avisar no celular"}</button>
+              ${avisada && !igual ? `<p class="field-hint">${quando}: “${esc(m.aviso.titulo)}: ${esc(m.aviso.texto)}”</p>` : ""}
+            </div>`;
+}
+
 function mudancasCultoAdminHTML() {
   const lista = data.cultosDatas || [];
   const cards = lista
@@ -738,7 +756,7 @@ function mudancasCultoAdminHTML() {
             </div>
             <button class="icon-btn" type="button" onclick="mudancaCultoRemover(${i})" aria-label="Excluir mudança ${i + 1}">🗑️</button>
             <p class="field-hint mudanca-previa">${esc(situacao)}</p>
-            ${texto && !passou && mudancaCompleta(m) ? `<button class="btn btn-ghost btn-sm" type="button" data-push-btn onclick="avisarMudanca(${i})">${icon("bell", 14)} Avisar no celular</button>` : ""}
+            ${texto && !passou && mudancaCompleta(m) ? mudancaAvisoHTML(m, i) : ""}
           </div>`;
     })
     .join("");
@@ -2512,6 +2530,7 @@ async function pushQuantos() {
   else el.textContent = `Hoje recebem: ${q.avisos} aparelho(s) os avisos e ${q.aovivo} o “Estamos ao vivo”.`;
 }
 
+// → false se não enviou; senão { total, enviadas, falhas }
 async function pushEnviar({ titulo, texto, url }) {
   if (!confirm(`Enviar agora para todos os celulares inscritos? Não dá para desfazer.\n\n${titulo}\n${texto}`)) return false;
   if (!(await adminEnsureAccess())) return false;
@@ -2528,7 +2547,7 @@ async function pushEnviar({ titulo, texto, url }) {
     const r = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(r.error || `HTTP ${res.status}`);
     showToast(r.total ? `Notificação enviada para ${r.enviadas} de ${r.total} aparelho(s).` : "Ninguém ligou os avisos ainda: nada foi enviado.", r.falhas ? "error" : "success");
-    return true;
+    return r;
   } catch (e) {
     console.error("notificar:", e);
     showToast(`Não deu para enviar: ${e.message}`, "error");
@@ -2546,9 +2565,15 @@ async function pushEnviarRascunho() {
   if (document.getElementById("pushCard")) renderAdmin();
 }
 
-function avisarMudanca(i) {
-  const m = data.cultosDatas[i];
-  return pushEnviar({ titulo: mudancaDia(m), texto: capitalize(mudancaTexto(m)).slice(0, 200), url: "/cultos" });
+// Anota na mudança o que foi enviado, só se chegou a pelo menos um aparelho.
+async function avisarMudanca(i) {
+  const { id } = data.cultosDatas[i];
+  const msg = mudancaMensagem(data.cultosDatas[i]);
+  const r = await pushEnviar({ ...msg, url: "/cultos" });
+  if (!r || !(r.enviadas > 0)) return;
+  // procura pelo id: a lista pode ter mudado durante o envio
+  data.cultosDatas = data.cultosDatas.map((m) => (m.id === id ? { ...m, aviso: { em: new Date().toISOString(), ...msg } } : m));
+  persist({ rerenderAdmin: true, silencioso: true }); // deixa na tela o "Notificação enviada para…"
 }
 
 /* ---- AVISOS ---- */
