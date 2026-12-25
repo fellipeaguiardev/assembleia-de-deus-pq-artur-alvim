@@ -37,6 +37,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 | **Palavra Diária** | Um versículo por dia para meditar, com os dias anteriores. |
 | **Modo ouvir** | Lê em voz alta a Bíblia, a lição da EBD, a Palavra Diária e as notícias com a voz do próprio aparelho, com velocidade, destaque do trecho e continuação no próximo capítulo. |
 | **Escola Bíblica Dominical** | Lição da semana de cada revista (Adultos, Jovens…), trimestres, texto áureo e leitura em classe com o texto bíblico, leitura diária para marcar, pontos principais, perguntas e link para a lição completa. |
+| **Plano de leitura** | Quatro planos (Evangelhos em 30 dias, Salmos e Provérbios em 60, Novo Testamento em 90, Bíblia em 1 ano), com a leitura do dia, dias seguidos, "Lido" no fim do capítulo e lembrete diário na agenda. Sem cadastro. |
 | **Harpa Cristã** | Índice dos 640 hinos com busca por número ou nome, "Meus hinos" no aparelho e atalhos para ouvir e ver a letra. |
 | **Biblioteca dos Jovens** | Acervo com busca e categorias, situação de cada livro (disponível, emprestado com data de volta, reservado), sinopse e pedido "Quero este livro" ou "Entrar na fila de espera". |
 | **Vídeos e podcast** | Cultos e lives do YouTube atualizados sozinhos, busca e filtros, botão "Ao vivo" e player de podcast que continua tocando enquanto se navega, com velocidade 1x / 1,25x / 1,5x / 2x (também no celular; a escolha fica guardada no aparelho). |
@@ -118,6 +119,7 @@ scripts/publicar.sh   publica na Vercel (carimba a versão para o app se atualiz
 scripts/verificar.mjs checagem automática (sintaxe, arquivos citados, rotas, migrations, hash de
                       vendor/, ações data-on…, hashes da CSP, segredos)
 scripts/csp.mjs       confere os hashes dos <script> inline do index.html na CSP
+scripts/gerar-planos.mjs   divide os planos de leitura em dias (escreve js/plano-dados.js)
 scripts/gerar-sitemap.mjs  monta o sitemap.xml na hora de publicar
 scripts/pregacao/     programa do computador que tira a pregação das lives e publica no podcast
 tests/                Playwright (*.spec.mjs, no navegador), unidade/ (node --test, sem rede) e
@@ -131,7 +133,7 @@ data/bible/blivre/    Bíblia Livre: index.json + um arquivo por livro (veja LIC
 data/bible/titulos/   subtítulos de seção por livro, traduzidos da BSB (veja LEIAME.txt)
 vendor/               supabase-js e qrcode-generator em versões fixas (VERSIONS.txt)
 css/
-  fonts.css base.css intro.css site.css podcast.css extras.css bible.css ebd.css harpa.css
+  fonts.css base.css intro.css site.css podcast.css extras.css bible.css ebd.css harpa.css plano.css
   biblioteca.css escuro.css (tema escuro) admin.css
 js/
   intro.js    vinheta de abertura (partículas, frase letra por letra, “Pular”)
@@ -148,6 +150,7 @@ js/
   notificacoes.js  avisos no celular: a janela de ligar e desligar
   ebd.js      Escola Bíblica Dominical (páginas públicas)
   harpa.js    Harpa Cristã (índice e hinos)
+  plano.js    plano de leitura da Bíblia; plano-dados.js tem os capítulos de cada dia (gerado)
   biblioteca.js  Biblioteca dos Jovens (acervo e pedidos)
   compartilhado.js  ROUTE_META, páginas que existem, Palavra Diária, livros da Bíblia, esc,
               PIX e outras funções iguais no navegador e no servidor
@@ -167,7 +170,7 @@ docs/telas/   imagens usadas neste README
 ## Endereços
 
 Cada página tem um endereço próprio: `/cultos`, `/eventos`, `/noticias/<slug>`, `/sobre`,
-`/primeira-visita`, `/biblia`, `/biblia/joao/3`, `/biblia/joao/3/16-18`, `/harpa`, `/harpa/15`,
+`/primeira-visita`, `/biblia`, `/biblia/joao/3`, `/biblia/joao/3/16-18`, `/harpa`, `/harpa/15`, `/plano`, `/plano/evangelhos`,
 `/biblioteca`, `/biblioteca/<id>`, `/podcast/<id>`,
 `/privacidade`, `/admin`. Os links antigos com `#` (ex.: `/#eventos`) continuam funcionando e
 são convertidos sozinhos. Na Vercel, a regra `rewrites` do `vercel.json` manda todos esses endereços
@@ -371,6 +374,23 @@ numeração de versículos da BSB é a mesma da Bíblia Livre (conferida em todo
 os subtítulos. "Esconder subtítulos", no rodapé do capítulo, fica guardado no navegador
 (`biblePrefs().titulos`). Se o arquivo não carregar, o capítulo abre sem eles (`bibleTitles` em
 `js/bible.js`).
+
+## Plano de leitura
+
+`/plano`: quatro planos (`PLANOS`, em `js/compartilhado.js`). Os capítulos de cada dia estão em
+`js/plano-dados.js`, gerado por `node scripts/gerar-planos.mjs`: a divisão conta as letras do texto,
+para os dias terem tamanho parecido. Mudou um plano ou os dias? Rode o script de novo; os capítulos
+já marcados continuam marcados, mas o número do dia de quem já começou pode mudar.
+
+- **Dia atual** é o primeiro dia por fazer, não a data: quem falha continua de onde parou.
+- **Dias seguidos** contam os dias com pelo menos um capítulo marcado. Hoje sem ler ainda não zera.
+- **Na Bíblia**, o cartão "Lido! Ir para…" aparece no fim do capítulo só se ele é da leitura do dia.
+- **Página inicial:** o cartão aparece junto da Palavra Diária, só para quem começou um plano.
+- **Lembrete:** um arquivo de agenda (.ics) com aviso todo dia no horário escolhido.
+- **O que fica guardado:** só no aparelho (`localStorage`, `plano-leitura`). Nada vai para o banco.
+  No iPhone, o Safari pode apagar esses dados depois de 7 dias sem abrir o site; com o site
+  instalado na Tela de Início, isso não acontece.
+- **Testes:** `tests/unidade/plano.test.mjs` e `tests/plano.spec.mjs`.
 
 ## Harpa Cristã
 
