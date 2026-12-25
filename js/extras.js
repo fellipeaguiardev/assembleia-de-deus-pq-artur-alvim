@@ -202,7 +202,8 @@ function icsFold(line) {
 }
 
 // start/end: hora de Brasília no formato do icsLocal.
-function buildICS({ uid, title, start, end, allDayDate, location, description, url, rrule }) {
+// alarme: quanto antes avisar ("-PT1H" = 1 hora antes; "PT0M" = na hora).
+function buildICS({ uid, title, start, end, allDayDate, location, description, url, rrule, alarme = "-PT1H" }) {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -221,7 +222,7 @@ function buildICS({ uid, title, start, end, allDayDate, location, description, u
     description ? `DESCRIPTION:${icsText(description)}` : "",
     url ? `URL:${url}` : "",
     "BEGIN:VALARM",
-    "TRIGGER:-PT1H",
+    `TRIGGER:${alarme}`,
     "ACTION:DISPLAY",
     `DESCRIPTION:${icsText(title)}`,
     "END:VALARM",

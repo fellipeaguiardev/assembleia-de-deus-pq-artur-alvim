@@ -17,6 +17,7 @@ const NAV_PRIMARY = [
 ];
 const NAV_MORE = [
   ["palavra", "Palavra Diária"],
+  ["plano", "Plano de leitura"],
   ["harpa", "Harpa Cristã"],
   ["biblioteca", "Biblioteca dos Jovens"],
   ["primeira-visita", "Primeira visita"],
@@ -29,7 +30,7 @@ const NAV_MORE = [
 // Menu do celular, em grupos.
 const NAV_GROUPS = [
   ["A igreja", [["home", "Início"], ["sobre", "Sobre nós"], ["primeira-visita", "Primeira visita"], ["departamentos", "Departamentos"], ["doacoes", "Doações"]]],
-  ["Palavra", [["palavra", "Palavra Diária"], ["biblia", "Bíblia"], ["harpa", "Harpa Cristã"], ["ebd", "Escola Bíblica (EBD)"], ["biblioteca", "Biblioteca dos Jovens"], ["videos", "Vídeos"], ["podcast", "Podcast"]]],
+  ["Palavra", [["palavra", "Palavra Diária"], ["biblia", "Bíblia"], ["plano", "Plano de leitura"], ["harpa", "Harpa Cristã"], ["ebd", "Escola Bíblica (EBD)"], ["biblioteca", "Biblioteca dos Jovens"], ["videos", "Vídeos"], ["podcast", "Podcast"]]],
   ["Agenda", [["cultos", "Cultos"], ["eventos", "Eventos"], ["noticias", "Notícias"]]],
 ];
 const NAV_LINKS = [...NAV_PRIMARY, ...NAV_MORE];
@@ -305,11 +306,13 @@ function renderSite() {
   if (base === "biblia") initBibleView(routeParam(route));
   if (base === "ebd") initEbdView(routeParam(route));
   if (base === "palavra") initPalavraView(routeParam(route));
+  if (base === "plano") initPlanoView(routeParam(route));
   if (base === "harpa") initHarpaView(routeParam(route));
   if (base === "biblioteca") initBibliotecaView(routeParam(route));
   if (base === "sobre") initCreedLinks();
   if (base === "home" || base === "admin") {
     initPalavraHome();
+    initPlanoHome();
     initEbdHome();
   }
 }
@@ -376,6 +379,8 @@ function pageHTML(route) {
       return ebdPageHTML();
     case "palavra":
       return palavraPageHTML();
+    case "plano":
+      return planoPageHTML();
     case "harpa":
       return harpaPageHTML();
     case "biblioteca":

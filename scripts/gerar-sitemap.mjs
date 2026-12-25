@@ -42,6 +42,9 @@ for (const b of lerJson("data/bible/blivre/index.json").books) {
   for (let c = 1; c <= b.chapters; c++) add(`/biblia/${b.slug}/${c}`);
 }
 
+// Planos de leitura.
+for (const p of S.PLANOS) add(`/plano/${p.id}`);
+
 // Harpa.
 lerJson("data/harpa/indice.json").hinos.forEach((_, i) => add(`/harpa/${i + 1}`));
 

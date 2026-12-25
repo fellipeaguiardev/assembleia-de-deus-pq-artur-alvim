@@ -1,0 +1,403 @@
+/* ============================================================
+   PLANO DE LEITURA (lista, página do plano, cartão na Bíblia e no início)
+   O topo da lista reaproveita .bible-hero.
+   ============================================================ */
+.plano-body {
+  padding-top: 32px;
+  padding-bottom: 88px;
+}
+.plano-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.plano-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  color: var(--c-text);
+  transition:
+    border-color 0.2s ease,
+    transform 160ms var(--ease-out);
+}
+.plano-card:active {
+  transform: scale(0.98);
+}
+.plano-card.is-ativo {
+  border-color: var(--c-primary-ink);
+}
+.plano-card h2 {
+  font-size: calc(21px * var(--fs));
+}
+.plano-card p {
+  color: var(--c-text-soft);
+  font-size: calc(15px * var(--fs));
+  line-height: 1.5;
+}
+.plano-selo {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--c-tint);
+  color: var(--c-primary-ink);
+  font-size: calc(12px * var(--fs));
+  font-weight: 700;
+}
+.plano-card-pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: calc(14px * var(--fs));
+  color: var(--c-text-soft);
+}
+.plano-card-pe > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.plano-card-pe b {
+  color: var(--c-primary-ink);
+}
+.plano-barra {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--c-line);
+}
+.plano-barra i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-primary-ink);
+}
+.plano-nota {
+  max-width: 640px;
+  margin-top: 28px;
+  font-size: calc(13.5px * var(--fs));
+  line-height: 1.6;
+  color: var(--c-text-faint);
+}
+
+/* ---------- Página do plano ---------- */
+.plano-um {
+  max-width: 720px;
+  padding-bottom: 88px;
+}
+.plano-head {
+  margin: 14px 0 22px;
+}
+.plano-head h1 {
+  font-size: calc(clamp(30px, 5vw, 44px) * var(--fs-titulo));
+  letter-spacing: -0.02em;
+}
+.plano-head p {
+  margin-top: 8px;
+  color: var(--c-text-soft);
+}
+.plano-comecar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.plano-comecar span,
+.plano-seq {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c-text-soft);
+  font-size: calc(15px * var(--fs));
+}
+.plano-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 18px;
+  margin-bottom: 10px;
+  color: var(--c-text-soft);
+}
+.plano-numeros b {
+  color: var(--c-text);
+}
+.plano-seq.is-hoje .ic {
+  color: var(--c-primary-ink);
+}
+.plano-fim {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--c-tint);
+  line-height: 1.5;
+}
+.plano-fim .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--c-primary-ink);
+}
+.plano-fim a {
+  color: var(--c-primary-ink);
+  font-weight: 600;
+}
+.plano-dia {
+  margin-top: 24px;
+  padding: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-surface);
+}
+.plano-dia.is-feito {
+  border-color: var(--c-primary-ink);
+}
+.plano-dia-topo {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  text-align: center;
+}
+.plano-dia-topo .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+.plano-dia-topo .icon-btn:disabled {
+  opacity: 0.3;
+}
+.plano-dia-topo h2 {
+  font-size: calc(28px * var(--fs));
+  outline: 0;
+}
+.plano-dia-topo small {
+  color: var(--c-text-faint);
+  font-size: calc(13.5px * var(--fs));
+}
+.plano-caps {
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.plano-caps li {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--c-line);
+}
+.plano-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 52px;
+  margin-left: -10px;
+  cursor: pointer;
+}
+.plano-check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--c-primary);
+  cursor: pointer;
+}
+.plano-caps a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  font-weight: 600;
+  color: var(--c-text);
+}
+.plano-caps a span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-primary-ink);
+}
+.plano-dia > .btn {
+  margin: 2px 6px 0 0;
+}
+.plano-todos {
+  margin-top: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-line);
+}
+.plano-todos summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 18px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.plano-todos summary::-webkit-details-marker {
+  display: none;
+}
+.plano-todos[open] summary .ic {
+  transform: rotate(180deg);
+}
+.plano-todos ol {
+  max-height: 420px;
+  margin: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+.plano-todos li button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-size: calc(15px * var(--fs));
+  text-align: left;
+  color: var(--c-text);
+  cursor: pointer;
+}
+.plano-todos li button[aria-current] {
+  background: var(--c-tint);
+}
+.plano-todos li b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 40px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--c-tint);
+  color: var(--c-primary-ink);
+  font-size: calc(13.5px * var(--fs));
+  font-variant-numeric: tabular-nums;
+}
+.plano-todos li .is-feito > span {
+  color: var(--c-text-faint);
+}
+.plano-lembrete {
+  margin-top: 28px;
+}
+.plano-lembrete h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: calc(19px * var(--fs));
+}
+.plano-lembrete p {
+  margin: 6px 0 12px;
+  color: var(--c-text-soft);
+  font-size: calc(15px * var(--fs));
+}
+.plano-lembrete div,
+.plano-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.plano-lembrete input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: calc(16px * var(--fs));
+}
+.plano-acoes {
+  margin-top: 28px;
+}
+
+/* ---------- Fim do capítulo, na Bíblia (o leitor tem tema próprio: cores herdadas) ---------- */
+.plano-leitor {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin-top: 40px;
+  padding: 20px 16px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  text-align: center;
+}
+.plano-leitor-nome {
+  color: inherit;
+  font-size: calc(14px * var(--fs));
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.plano-leitor p {
+  outline: 0;
+}
+.plano-leitor p .ic {
+  vertical-align: -3px;
+}
+.plano-leitor div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.bible-reader[data-theme="escuro"] .plano-leitor .btn-ghost {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: inherit;
+}
+
+/* ---------- Cartão que leva ao plano (página inicial e Bíblia) ---------- */
+.plano-convite {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--c-line);
+  background: var(--c-surface);
+  color: var(--c-text);
+  transition: transform 160ms var(--ease-out);
+}
+.plano-convite:active {
+  transform: scale(0.98);
+}
+.plano-convite > .ic {
+  flex: none;
+  color: var(--c-primary-ink);
+}
+.plano-convite > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.plano-convite small {
+  color: var(--c-text-soft);
+  font-size: calc(14px * var(--fs));
+}
+.bible-library > .plano-convite {
+  margin-bottom: 36px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .plano-card:hover,
+  .plano-convite:hover {
+    border-color: var(--c-primary-ink);
+  }
+  .plano-todos li button:hover {
+    background: var(--c-tint);
+  }
+}
+@media print {
+  .plano-leitor {
+    display: none;
+  }
+}
