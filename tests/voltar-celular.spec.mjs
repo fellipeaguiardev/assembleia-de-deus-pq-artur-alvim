@@ -193,6 +193,30 @@ test("fechar uma janela e abrir outra no mesmo toque continua com uma entrada s�
   await expect.poll(() => caminho(page)).toBe("/");
 });
 
+test("link tocado logo depois de fechar a janela abre a página, e o voltar cai na de antes", async ({ page }) => {
+  await entrar(page, "/cultos");
+  for (const espera of [0, 1, 5]) {
+    await page.evaluate(
+      (ms) =>
+        new Promise((ok) => {
+          openModal("<p>Teste</p>", { label: "Teste" });
+          setTimeout(() => {
+            closeModal();
+            setTimeout(() => ok(navigateTo("/sobre")), ms); // o navegador ainda está tirando a entrada da janela
+          }, 50);
+        }),
+      espera,
+    );
+    await expect.poll(() => caminho(page)).toBe("/sobre");
+    await page.waitForTimeout(250);
+    expect(await caminho(page)).toBe("/sobre");
+    await expect(page.locator("[data-modal]")).toHaveCount(0);
+    await page.goBack();
+    await expect.poll(() => caminho(page)).toBe("/cultos");
+    await expect.poll(() => page.evaluate(() => history.state?.janelas || 0)).toBe(0);
+  }
+});
+
 test("página recarregada com a janela aberta: não sobra um voltar sem efeito", async ({ page }) => {
   await entrar(page, "/cultos");
   await page.evaluate(() => openModal("<p>Teste</p>", { label: "Teste" }));

@@ -112,6 +112,8 @@ function migrateLegacyHash() {
 }
 
 function navigateTo(path, { replace = false } = {}) {
+  // Link tocado logo depois de fechar uma janela: espera o navegador tirar a entrada dela.
+  if (pulandoEntrada()) return void setTimeout(navigateTo, 20, path, { replace });
   const { dentro = 0, janelas } = history.state || {};
   if (replace) history.replaceState({ dentro }, "", path);
   else if (path !== location.pathname + location.search) {
