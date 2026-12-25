@@ -28,6 +28,8 @@ const ROTAS = [
   ["/oracao", /Pedido de oração/],
   ["/biblia", /Bíblia Sagrada/],
   ["/harpa/15", /Conversão/],
+  ["/plano", /Plano de leitura/],
+  ["/plano/evangelhos", /Evangelhos em 30 dias/],
 ];
 
 // Pedidos POST que só leem (RPC de consulta); qualquer outro não-GET é barrado.

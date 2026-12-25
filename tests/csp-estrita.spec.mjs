@@ -15,7 +15,7 @@ const ESTRITA = vercel.headers
   .value // em http://localhost, o upgrade-insecure-requests trocaria tudo para https
   .replace(/;\s*upgrade-insecure-requests/, "");
 
-const ROTAS = ["/", "/cultos", "/eventos", "/videos", "/podcast", "/noticias", "/palavra", "/biblia", "/biblia/joao/3", "/harpa", "/harpa/15", "/ebd", "/biblioteca", "/doacoes", "/departamentos", "/sobre", "/primeira-visita", "/oracao", "/privacidade", "/nao-existe"];
+const ROTAS = ["/", "/cultos", "/eventos", "/videos", "/podcast", "/noticias", "/palavra", "/biblia", "/biblia/joao/3", "/harpa", "/harpa/15", "/plano", "/plano/evangelhos", "/ebd", "/biblioteca", "/doacoes", "/departamentos", "/sobre", "/primeira-visita", "/oracao", "/privacidade", "/nao-existe"];
 
 test.beforeEach(async ({ page, context }) => {
   await context.route("**/*", async (route) => {
