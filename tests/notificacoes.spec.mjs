@@ -4,8 +4,10 @@ import { test, expect } from "@playwright/test";
 
 const CHAVE = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"; // exemplo da RFC 8291
 let pedidos;
+let resposta; // o que o "servidor" responde ao envio do painel
 test.beforeEach(async ({ context, page }) => {
   pedidos = [];
+  resposta = { ok: true, total: 3, enviadas: 3, falhas: 0 };
   await page.addInitScript(() => {
     localStorage.setItem("intro-vista", "1");
     // Navegador de mentira: aceita a permissão e cria uma inscrição.
@@ -35,7 +37,7 @@ test.beforeEach(async ({ context, page }) => {
     }
     if (/\/api\/rotina\/notificar$/.test(r.url())) {
       pedidos.push(r.postDataJSON());
-      return route.fulfill({ json: { ok: true, total: 3, enviadas: 3, falhas: 0 } });
+      return route.fulfill({ status: resposta.error ? 429 : 200, json: resposta });
     }
     return ["GET", "HEAD", "OPTIONS"].includes(r.method()) || /\/rpc\/library_status\b/.test(r.url()) ? route.continue() : route.abort();
   });
@@ -113,6 +115,8 @@ test("painel: envia a notificação escrita e a da mudança de culto, com confir
       { id: "b", data: "", tipo: "muda", culto: "", nome: "", hora: "", confirmar: false, recado: "" },
     ];
     adminTab = "services";
+    window.salvos = [];
+    window.persist = (o) => { window.salvos.push(o); renderAdmin(); };
     renderAdmin();
   });
   const botao = page.getByRole("button", { name: "Avisar no celular" });
@@ -120,4 +124,45 @@ test("painel: envia a notificação escrita e a da mudança de culto, com confir
   await botao.click();
   await expect.poll(() => pedidos.length).toBe(2);
   expect(pedidos[1]).toMatchObject({ texto: "Culto da Virada com horário a confirmar.", url: "/cultos" });
+  // fica anotado na mudança, e só nela
+  await expect(page.locator(".mudanca-aviso .badge-inline")).toHaveText(/^Avisado em \d\d\/\d\d às \d\d:\d\d$/);
+  await expect(page.locator("#appToast")).toContainText("3 de 3");
+  const [a, b] = await page.evaluate(() => data.cultosDatas);
+  expect(a.aviso).toMatchObject({ titulo: pedidos[1].titulo, texto: pedidos[1].texto });
+  expect(b.aviso).toBeUndefined();
+  expect(await page.evaluate(() => window.salvos.length)).toBe(1);
+});
+
+test("painel: sem ninguém receber, com erro ou sem confirmar, a mudança continua sem aviso", async ({ page }) => {
+  await page.goto("/admin");
+  await page.waitForFunction(() => typeof renderAdmin === "function" && storageReady === true);
+  await page.evaluate(() => {
+    window.fetch = nativeFetch;
+    adminEnsureAccess = async () => true;
+    adminAuthed = true; adminGate = null; adminCheckedAt = Date.now();
+    supabaseClient.auth.getSession = async () => ({ data: { session: { access_token: "t" } } });
+    data.cultosDatas = [{ id: "a", data: somaDiasISO(SITE_SHARED.spToday(), 9), tipo: "extra", culto: "", nome: "Culto da Virada", hora: "", confirmar: true, recado: "" }];
+    window.salvos = 0;
+    window.persist = () => { window.salvos++; renderAdmin(); };
+    adminTab = "services";
+    renderAdmin();
+  });
+  let aceitar = true;
+  page.on("dialog", (d) => (aceitar ? d.accept() : d.dismiss()));
+  const botao = page.getByRole("button", { name: "Avisar no celular" });
+  for (const [r, recado] of [
+    [{ ok: true, total: 0, enviadas: 0, falhas: 0 }, "Ninguém ligou os avisos"],
+    [{ ok: true, total: 2, enviadas: 0, falhas: 2 }, "0 de 2"],
+    [{ error: "Espere 30 segundos" }, "Espere 30 segundos"],
+  ]) {
+    resposta = r;
+    await botao.click();
+    await expect(page.locator("#appToast")).toContainText(recado);
+    await expect(botao).toBeEnabled();
+  }
+  aceitar = false;
+  await botao.click();
+  expect(pedidos.length).toBe(3); // sem confirmar, nem chama o servidor
+  await expect(page.locator(".mudanca-aviso .badge-inline")).toHaveText("Ainda não avisado no celular");
+  expect(await page.evaluate(() => [window.salvos, "aviso" in data.cultosDatas[0]])).toEqual([0, false]);
 });

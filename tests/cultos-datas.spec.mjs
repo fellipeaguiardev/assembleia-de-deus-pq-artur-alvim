@@ -52,12 +52,45 @@ test("painel: adicionar uma data mostra como fica no site; incompleta não apare
   await cx.locator('input[type="date"]').fill("2026-12-31");
   await cx.locator('input[type="date"]').dispatchEvent("change");
   await expect(cx.locator(".mudanca-previa")).toContainText("Ainda não aparece no site"); // culto da quinta já veio escolhido
+  await expect(cx.locator(".mudanca-aviso")).toHaveCount(0); // incompleta: nada para avisar
   await cx.getByPlaceholder("Ex.: Culto da Virada").fill("Culto da Virada");
   await cx.getByPlaceholder("Ex.: Culto da Virada").dispatchEvent("change");
   await cx.getByRole("checkbox").check();
   await expect(cx.locator(".mudanca-previa")).toContainText("Quinta-feira, 31/12: Culto da Virada com horário a confirmar");
+  await expect(cx.locator(".mudanca-aviso")).toContainText("Ainda não avisado no celular");
+  await expect(cx.getByRole("button", { name: "Avisar no celular" })).toHaveClass(/btn-primary/);
   await cx.locator("select").first().selectOption("cancela");
   await expect(cx.locator(".mudanca-previa")).toContainText("não haverá Culto Público (19:30)");
   if (process.env.FOTO) await page.screenshot({ path: `${process.env.FOTO}/painel-${test.info().project.name}.png` });
   expect(await page.evaluate(() => { const m = document.querySelector(".admin-main"); return m.scrollWidth <= m.clientWidth; })).toBe(true);
+});
+
+test("painel: avisado, mudou depois do aviso, e data que já passou", async ({ page }) => {
+  await page.goto("/admin");
+  await page.waitForFunction(() => typeof renderAdmin === "function" && storageReady === true);
+  await page.evaluate(() => {
+    data.services = [{ id: "s", day: "Quinta-feira", items: [{ name: "Culto Público", time: "19:30" }] }];
+    const m = { id: "a", data: "2026-12-31", tipo: "muda", culto: "19:30", nome: "", hora: "18:00", confirmar: false, recado: "" };
+    m.aviso = { em: "2026-12-28T02:05:00Z", titulo: "Quinta-feira, 31/12", texto: "Culto Público às 18:00, e não às 19:30." };
+    data.cultosDatas = [m, { ...m, id: "p", data: "2026-12-24" }];
+    window.persist = () => renderAdmin();
+    adminAuthed = true; adminGate = null; adminCheckedAt = Date.now(); adminTab = "services";
+    renderAdmin();
+  });
+  const aviso = page.locator("#mudancasCulto .mudanca-aviso");
+  await expect(aviso).toHaveCount(1); // a de 24/12 já passou
+  await expect(aviso.locator(".badge-inline")).toHaveText("Avisado em 27/12 às 23:05"); // horário de São Paulo
+  await expect(aviso.getByRole("button")).toHaveClass(/btn-ghost/);
+  const hora = page.locator('#mudancasCulto input[type="time"]').first();
+  await hora.fill("17:00");
+  await hora.dispatchEvent("change");
+  await expect(aviso.locator(".badge-inline")).toHaveText("Mudou depois do aviso");
+  await expect(aviso).toContainText("às 18:00, e não às 19:30."); // o que as pessoas receberam
+  await expect(aviso.getByRole("button", { name: "Avisar de novo" })).toHaveClass(/btn-primary/);
+  if (process.env.FOTO) await page.locator("#mudancasCulto").screenshot({ path: `${process.env.FOTO}/mudou-${test.info().project.name}.png` });
+  expect(await page.evaluate(() => { const m = document.querySelector(".admin-main"); return m.scrollWidth <= m.clientWidth; })).toBe(true);
+  // voltou ao que foi avisado: não precisa avisar de novo
+  await hora.fill("18:00");
+  await hora.dispatchEvent("change");
+  await expect(aviso.locator(".badge-inline")).toHaveText("Avisado em 27/12 às 23:05");
 });
