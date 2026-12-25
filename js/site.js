@@ -669,7 +669,7 @@ function nextHighlightHTML() {
   </div>`;
   }
   const now = new Date();
-  const live = !n.aConfirmar && n.date <= now && now - n.date < 90 * 60000;
+  const live = !n.aConfirmar && n.date <= now && now - n.date < n.minutos * 60000;
   const isEvent = n.kind === "event";
   const maps = isEvent ? n.ev.mapsUrl || data.church.mapsUrl : data.church.mapsUrl;
   const when = live ? "Acontecendo agora" : `${capitalize(relativeDayLabel(n.date))} · ${n.aConfirmar ? "horário a confirmar" : n.time || ""}`;

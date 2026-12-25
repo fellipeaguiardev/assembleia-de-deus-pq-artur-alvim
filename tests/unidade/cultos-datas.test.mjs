@@ -1,4 +1,4 @@
-// Programação dos cultos por data (js/core.js): recesso da EBD.
+// Programação dos cultos por data (js/core.js): recesso da EBD, datas especiais e quanto dura cada culto.
 // Sem rede: carrega js/compartilhado.js e js/core.js num contexto isolado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -111,4 +111,43 @@ test("data especial: só o horário, só o recado, e incompleta (não conta)", (
     assert.equal(textos("2026-12-01", 60).length, 0, JSON.stringify(x));
     assert.equal(proximo("2026-12-24T12:00").nome, "Culto Público");
   }
+});
+
+/* ---------- Quanto dura: 1h30 na semana, 2 h no domingo e em evento ---------- */
+test("duração: o culto da semana é o atual por 1h30; o de domingo, por 2 h", () => {
+  datas([]);
+  assert.equal(proximo("2026-12-22T20:59").nome, "Culto de Ensino"); // terça, 19:30
+  assert.equal(proximo("2026-12-22T21:00").nome, "Culto Público");
+  assert.equal(proximo("2026-12-27T19:45").nome, "Culto da Família"); // domingo, 18:00
+  assert.equal(proximo("2026-12-27T19:59").quando, "2026-12-27T21:00:00.000Z");
+  assert.equal(proximo("2026-12-27T20:00").nome, "Culto de Ensino");
+});
+
+test("duração: o Culto da Virada dura 2 h, mesmo no lugar do culto da quinta", () => {
+  datas([{ ...VIRADA, confirmar: false, hora: "22:00" }]);
+  assert.equal(proximo("2026-12-31T23:59").nome, "Culto da Virada");
+  assert.deepEqual(proximo("2027-01-01T00:00"), { nome: "Escola Bíblica Dominical", quando: "2027-01-03T12:00:00.000Z", com: "" });
+  // só o horário mudou: continua o culto da semana, com 1h30
+  datas([{ id: "a", data: "2026-12-31", tipo: "muda", culto: "19:30", hora: "18:00" }]);
+  assert.equal(proximo("2026-12-31T19:29").nome, "Culto Público");
+  assert.equal(proximo("2026-12-31T19:30").nome, "Escola Bíblica Dominical");
+});
+
+test("duração: culto que passa da meia-noite continua o atual no dia seguinte", () => {
+  datas([{ id: "a", data: "2027-01-01", tipo: "extra", nome: "Vigília", hora: "23:00" }]);
+  assert.equal(proximo("2027-01-02T00:59").nome, "Vigília");
+  assert.equal(proximo("2027-01-02T01:00").nome, "Escola Bíblica Dominical");
+  // sem horário marcado: vale só até o fim do dia
+  datas([{ id: "a", data: "2027-01-01", tipo: "extra", nome: "Vigília", confirmar: true }]);
+  assert.equal(proximo("2027-01-01T23:00").nome, "Vigília");
+  assert.equal(proximo("2027-01-02T00:10").nome, "Escola Bíblica Dominical");
+});
+
+test("duração: evento da agenda dura 2 h, ou o que estiver em duration", () => {
+  const acabou = (ev, quando) => js(`eventoAcabou(${JSON.stringify(ev)}, Date.parse("${quando}:00-03:00"))`);
+  const ev = { id: "e", name: "Vigília", date: "2026-12-26", time: "23:00" };
+  assert.equal(acabou(ev, "2026-12-27T00:59"), false);
+  assert.equal(acabou(ev, "2026-12-27T01:00"), true);
+  assert.equal(acabou({ ...ev, duration: 45 }, "2026-12-26T23:45"), true);
+  assert.equal(acabou({ ...ev, time: "" }, "2026-12-27T12:00"), false); // dia inteiro: quem tira da lista é a data
 });

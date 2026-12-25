@@ -401,7 +401,8 @@ function activeAnnouncements() {
 function upcomingEvents() {
   const today = SITE_SHARED.spToday(); // "hoje" em Brasília, não no fuso do aparelho (AUD-37)
   return (data.events || [])
-    .filter((e) => e.active !== false && e.date && e.date >= today)
+    // O de ontem à noite continua até acabar, mesmo depois da meia-noite.
+    .filter((e) => e.active !== false && e.date && (e.date >= today || (horaMinuto(e.time) && !eventoAcabou(e))))
     .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
 
@@ -570,6 +571,19 @@ function mudancasDeCulto(de = SITE_SHARED.spToday(), dias = 60) {
     .sort((a, b) => a.data.localeCompare(b.data) || String(a.hora || "99").localeCompare(String(b.hora || "99")));
 }
 
+/* ---------- Quanto dura ----------
+   Culto da semana: 1h30. Culto de domingo e qualquer evento: 2 h. Evento é o da aba
+   Eventos e, nas datas especiais, o culto a mais e o que troca de nome (ex.: Culto da
+   Virada no lugar do Culto Público). "duration" (em minutos, campo opcional nos dados)
+   vale mais que a regra. Usam: o cartão da página inicial e "Adicionar à agenda". */
+const EVENTO_MINUTOS = 120;
+const minutosValidos = (v) => {
+  const n = Math.round(Number(v));
+  return n > 0 && n <= 24 * 60 ? n : 0;
+};
+const cultoMinutos = (day, item) => minutosValidos(item?.duration) || (weekdayIndex(day) === 0 ? 120 : 90);
+const eventoMinutos = (ev) => minutosValidos(ev?.duration) || EVENTO_MINUTOS;
+
 // Os cultos de um dia do calendário (AAAA-MM-DD), já com a troca do mês, o recesso da
 // EBD e as mudanças da data. Quem foi cancelado vem com cancelado: true.
 function cultosDoDia(dia) {
@@ -583,11 +597,12 @@ function cultosDoDia(dia) {
       if (!hm) continue;
       const normal = serviceNameOn(it, civil);
       const m = mudancas.find((x) => x.tipo !== "extra" && x.culto === it.time);
-      const c = { hm, name: normal, baseName: it.name, monthly: normal !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
+      const c = { hm, name: normal, baseName: it.name, monthly: normal !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil), minutos: cultoMinutos(d.day, it) };
       if (m?.tipo === "cancela") Object.assign(c, { cancelado: true, mudanca: m });
       else if (m) {
         const novo = m.confirmar ? null : horaMinuto(m.hora) || hm;
         Object.assign(c, { name: String(m.nome || "").trim() || normal, normal, hm: novo, time: novo || "", mudanca: m });
+        if (c.name !== normal) c.minutos = EVENTO_MINUTOS;
       }
       else if (isEbdService(normal) && ebdEmPausa(dia)) continue; // recesso: não tem aula
       out.push(c);
@@ -595,7 +610,7 @@ function cultosDoDia(dia) {
   }
   for (const m of mudancas.filter((x) => x.tipo === "extra")) {
     const novo = m.confirmar ? null : horaMinuto(m.hora);
-    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", mudanca: m });
+    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", minutos: EVENTO_MINUTOS, mudanca: m });
   }
   return out;
 }
@@ -615,29 +630,29 @@ function mudancaTexto(m) {
 // "Quinta-feira, 31/12"
 const mudancaDia = (m) => capitalize(spFormata(spInstante(m.data, "12:00"), { weekday: "long", day: "2-digit", month: "2-digit" }));
 
-// Próximo culto: o primeiro dos próximos 60 dias que ainda não passou.
+// Próximo culto: o primeiro dos próximos 60 dias que ainda não acabou. Começa em ontem
+// por causa do culto que passa da meia-noite.
 function nextScheduledService(now = new Date()) {
   const hoje = spISO(now);
-  for (let k = 0; k <= 60; k++) {
+  for (let k = -1; k <= 60; k++) {
     const dia = somaDiasISO(hoje, k);
     const lista = cultosDoDia(dia)
       .filter((c) => !c.cancelado)
-      // sem horário ainda: fica depois dos outros do dia
-      .map(({ hm, ...c }) => ({ ...c, date: spInstante(dia, hm || "23:59"), aConfirmar: !hm }))
-      // Considera o culto "atual" até 90 min depois do início.
-      .filter((c) => c.date.getTime() + 90 * 60000 >= now.getTime())
+      // sem horário ainda: fica depois dos outros do dia (e só até o fim do dia)
+      .map(({ hm, ...c }) => ({ ...c, date: spInstante(dia, hm || "23:59"), minutos: hm ? c.minutos : 0, aConfirmar: !hm }))
+      .filter((c) => c.date.getTime() + c.minutos * 60000 > now.getTime())
       .sort((a, b) => a.date - b.date);
     if (lista.length) return lista[0];
   }
   return null;
 }
 
-// Evento com horário que começou há mais de 90 min já não é o "próximo" (AUD-36).
+// Evento com horário que já acabou não é o "próximo" (AUD-36).
 function eventoInstante(ev) {
   return spInstante(ev.date, horaMinuto(ev.time) || "23:59");
 }
 function eventoAcabou(ev, now = Date.now()) {
-  return !!horaMinuto(ev.time) && now - eventoInstante(ev).getTime() > 90 * 60000;
+  return !!horaMinuto(ev.time) && eventoInstante(ev).getTime() + eventoMinutos(ev) * 60000 <= now;
 }
 
 // O que mostrar no card "Próximo culto": o que acontecer primeiro,
@@ -648,12 +663,13 @@ function nextHighlight() {
   const evDate = ev ? eventoInstante(ev) : null;
   if (ev && (!svc || evDate <= svc.date)) {
     // Sem "local", mostra o endereço (AUD-96)
-    return { kind: "event", date: evDate, title: ev.name, time: ev.time, location: ev.location || ev.address, ev };
+    return { kind: "event", date: evDate, minutos: eventoMinutos(ev), title: ev.name, time: ev.time, location: ev.location || ev.address, ev };
   }
   if (svc) {
     return {
       kind: "service",
       date: svc.date,
+      minutos: svc.minutos,
       title: svc.name,
       baseName: svc.baseName,
       monthly: svc.monthly,

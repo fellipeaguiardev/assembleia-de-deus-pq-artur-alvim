@@ -35,6 +35,19 @@ test("página inicial e /cultos mostram a mudança, com o texto escapado", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("Culto da Virada na agenda: das 22:00 à meia-noite, só naquele dia", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => typeof mudancasDeCulto === "function" && storageReady === true);
+  await preparar(page);
+  const ics = await page.evaluate(() => {
+    Object.assign(data.cultosDatas[0], { nome: "Culto da Virada", hora: "22:00", confirmar: false });
+    window.downloadICS = (info) => (window.agenda = info);
+    addHighlightToCalendar();
+    return window.agenda;
+  });
+  expect([ics.title, ics.start, ics.end, ics.rrule]).toEqual(["Culto da Virada", "20261231T220000", "20270101T000000", undefined]);
+});
+
 test("painel: adicionar uma data mostra como fica no site; incompleta não aparece", async ({ page }) => {
   await page.goto("/admin");
   await page.waitForFunction(() => typeof renderAdmin === "function" && storageReady === true);
