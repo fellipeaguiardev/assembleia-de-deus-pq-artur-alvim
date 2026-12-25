@@ -62,6 +62,8 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
   datas especiais** (ex.: 31/12 tem Culto da Virada, ou numa quinta não vai ter culto): valem só naquele
   dia, o site avisa na página inicial nos 7 dias antes e volta ao normal sozinho (`data.cultosDatas`,
   `cultosDoDia` em `js/core.js`). Sem o horário ainda? Marque "Horário a confirmar".
+  Cada mudança mostra se já foi avisada no celular (veja
+  [Avisos no celular](#avisos-no-celular-notificações)).
 - **Notificação no celular** (aba Avisos): mensagem para quem ligou os avisos no site (veja
   [Avisos no celular](#avisos-no-celular-notificações)).
 - **Eventos, avisos, notícias, vídeos e podcast:** com publicação agendada e fotos enviadas pelo celular.
@@ -1263,6 +1265,11 @@ Safari comum, a janela mostra como instalar.
   Transmissão com "teste" no título não avisa ninguém.
 - **As da equipe:** Painel → **Avisos** → *Notificação no celular*, ou o botão **Avisar no celular** de
   cada mudança em Painel → **Cultos**. No máximo 10 por dia, 30 s entre uma e outra.
+- **Mudança de culto não sai sozinha** (o painel salva campo por campo, e iria aviso repetido ou pela
+  metade). A mudança mostra **Ainda não avisado no celular**, **Avisado em 24/12 às 21:30** ou, se o
+  texto ficou diferente do enviado, **Mudou depois do aviso**, com o botão para avisar de novo. O
+  último envio fica em `data.cultosDatas[].aviso` (`em`, `titulo`, `texto`), e só é anotado quando
+  chega a pelo menos um aparelho.
 - **O que fica guardado:** o endereço de entrega que o navegador cria, as chaves para cifrar e a
   escolha (`private.push_inscricoes`). Sem nome, telefone ou IP. O painel só vê quantos são.
 - **Código:** `js/notificacoes.js` (janela), `sw.js` (mostra), `api/_lib/push.mjs` (cifra e envia, sem
