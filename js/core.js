@@ -834,6 +834,17 @@ function mergeHomeSections(saved) {
   return result;
 }
 
+// As configurações (SETTINGS_KEYS) como estão no banco, completadas com o padrão do que falta.
+function settingsComPadrao(saved) {
+  const out = {};
+  for (const k of SETTINGS_KEYS) {
+    if (k === "homeSections") out[k] = mergeHomeSections(saved[k]);
+    else if (Array.isArray(defaultData[k])) out[k] = Array.isArray(saved[k]) ? saved[k] : [];
+    else out[k] = { ...structuredClone(defaultData[k]), ...(saved[k] || {}) };
+  }
+  return out;
+}
+
 const mapEvent = (ev) => ({ ...ev, mapsUrl: ev.maps_url || ev.mapsUrl || "", active: ev.active !== false });
 const mapVideo = (v) => ({
   ...v,
@@ -1118,6 +1129,7 @@ async function loadData() {
   // Supabase tentaria de novo por vários segundos antes de desistir.)
   if (navigator.onLine === false && hasSnapshot()) {
     restoreSnapshot();
+    settingsBase = copiaSettings();
     storageReady = true;
     applyTheme();
     renderSite();
@@ -1167,20 +1179,9 @@ async function loadData() {
     if (saved) {
       data = {
         ...structuredClone(defaultData),
-        theme: { ...defaultData.theme, ...(saved.theme || {}) },
-        church: { ...defaultData.church, ...(saved.church || {}) },
-        hero: { ...defaultData.hero, ...(saved.hero || {}) },
-        about: { ...defaultData.about, ...(saved.about || {}) },
-        firstVisit: { ...defaultData.firstVisit, ...(saved.firstVisit || {}) },
-        ebdSync: { ...defaultData.ebdSync, ...(saved.ebdSync || {}) },
-        ebdAviso: { ...defaultData.ebdAviso, ...(saved.ebdAviso || {}) },
-        cultosDatas: Array.isArray(saved.cultosDatas) ? saved.cultosDatas : [],
-        library: { ...defaultData.library, ...(saved.library || {}) },
-        socials: { ...defaultData.socials, ...(saved.socials || {}) },
-        donations: { ...defaultData.donations, ...(saved.donations || {}) },
+        ...settingsComPadrao(saved),
         // Cópia antiga (até 12/2026): só se a tabela falhar, e só os tipos ativos
         donationTypes: (saved.donationTypes || []).filter((t) => t && t.active !== false),
-        homeSections: mergeHomeSections(saved.homeSections),
         // Usados só se a tabela correspondente falhar ao carregar.
         services: saved.services || defaultData.services,
         events: saved.events || [],
@@ -1211,6 +1212,7 @@ async function loadData() {
     restoreSnapshot();
   }
 
+  settingsBase = copiaSettings();
   storageReady = true;
   applyTheme();
   renderSite();
@@ -1297,8 +1299,29 @@ async function loadAdminOnlyData() {
   [news.data && "news", podcasts.data && "podcasts", videos.data && "videos"].filter(Boolean).forEach((t) => fullLists.add(t));
 }
 
+// O site abre com o pacote de /api/dados, que pode ser uma cópia de horas atrás (AUD-43).
+// Depois do login, o painel relê do banco as configurações e a programação dos cultos.
+async function loadAdminSettings() {
+  const [settings, services] = await Promise.all([
+    db("settings").select("data").eq("id", "main").maybeSingle(),
+    db("services").select("*"),
+  ]);
+  if (settings.data?.data) {
+    Object.assign(data, settingsComPadrao(settings.data.data));
+    settingsBase = copiaSettings();
+    applyTheme();
+  }
+  if (services.data) data.services = services.data.map(mapService).sort(byWeekday);
+}
+
 /* ============================================================
    SALVAR CONFIGURAÇÕES (tabela settings)
+   ------------------------------------------------------------
+   As configurações são um JSON só, numa linha só. Com duas pessoas no painel, ou uma aba
+   aberta desde ontem, mandar o JSON inteiro da tela apagaria o que a outra mudou. Por isso
+   a gravação lê a linha na hora e junta três versões: como estava quando esta tela leu
+   (settingsBase), como está na tela e como está no banco. Só entra o que mudou aqui; se as
+   duas mexeram no mesmo campo, vale quem salvou por último.
    ============================================================ */
 function settingsPayload() {
   const out = {};
@@ -1306,7 +1329,65 @@ function settingsPayload() {
   return out;
 }
 
+const copiaSettings = () => JSON.parse(JSON.stringify(settingsPayload()));
+let settingsBase = {};
+
+const ehObjeto = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const temId = (v) => Array.isArray(v) && v.every((x) => ehObjeto(x) && x.id != null);
+
+// Mesmo conteúdo, sem ligar para a ordem dos campos (o Postgres reordena o jsonb).
+function mesmoConteudo(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const campos = Object.keys(a);
+  return campos.length === Object.keys(b).length && campos.every((k) => k in b && mesmoConteudo(a[k], b[k]));
+}
+
+// undefined = o campo (ou o item da lista) não existe nessa versão; devolvido, ele sai.
+function juntarMudancas(base, tela, banco) {
+  if (mesmoConteudo(tela, base)) return banco; // aqui ninguém mexeu
+  if (mesmoConteudo(banco, base)) return tela; // só aqui mexeram
+  if (ehObjeto(tela) && ehObjeto(banco)) {
+    const de = ehObjeto(base) ? base : {};
+    const campos = new Set([...Object.keys(banco), ...Object.keys(tela)]);
+    return Object.fromEntries([...campos].map((k) => [k, juntarMudancas(de[k], tela[k], banco[k])]).filter(([, v]) => v !== undefined));
+  }
+  if (temId(tela) && temId(banco) && temId(base)) {
+    const [b, t, d] = [base, tela, banco].map((lista) => new Map(lista.map((x) => [x.id, x])));
+    const ordem = (lista) => lista.map((x) => x.id).filter((id) => b.has(id) && t.has(id));
+    const mudeiAOrdem = !mesmoConteudo(ordem(tela), ordem(base));
+    const ids = new Set((mudeiAOrdem ? [...tela, ...banco] : [...banco, ...tela]).map((x) => x.id));
+    return [...ids].map((id) => juntarMudancas(b.get(id), t.get(id), d.get(id))).filter((x) => x !== undefined);
+  }
+  return tela; // o mesmo campo (ou uma lista sem id) mudou nos dois lados
+}
+
+// Devolve { error } ou { novidades }: true se o banco tinha mudanças que esta tela não mostra.
+async function gravarSettings() {
+  const tela = copiaSettings();
+  const lido = await db("settings").select("data").eq("id", "main").maybeSingle();
+  if (lido.error) return { error: lido.error };
+  const junto = juntarMudancas(settingsBase, tela, settingsComPadrao(lido.data?.data || {}));
+  const { error } = await db("settings").upsert({ id: "main", data: junto }, { onConflict: "id" });
+  if (error) return { error };
+  settingsBase = tela; // e não "junto": o que veio de fora não está na tela, e não pode parecer apagado aqui
+  return { novidades: !mesmoConteudo(junto, tela) };
+}
+
+async function salvarSettings(silencioso) {
+  try {
+    if (!(await adminEnsureAccess())) return;
+    const { error, novidades } = await gravarSettings();
+    if (error) throw error;
+    if (!silencioso) showToast(novidades ? "Alterações salvas. O painel também foi mudado em outro aparelho: recarregue a página para ver." : "Alterações salvas", "success");
+  } catch (e) {
+    console.error("Erro ao salvar configurações:", e);
+    showToast("Erro ao salvar. Verifique sua conexão.", "error");
+  }
+}
+
 let saveTimer = null;
+let gravando = Promise.resolve(); // uma gravação de cada vez, na ordem
 
 // Aplica a mudança na tela e salva as configurações com debounce.
 // rerenderAdmin: true só quando a estrutura do painel muda (ex.: reordenar).
@@ -1317,16 +1398,7 @@ function persist({ rerenderAdmin = false, silencioso = false } = {}) {
   if (rerenderAdmin && isAdminOpen()) renderAdmin();
 
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    if (!(await adminEnsureAccess())) return;
-    const { error } = await db("settings").upsert({ id: "main", data: settingsPayload() }, { onConflict: "id" });
-    if (error) {
-      console.error("Erro ao salvar configurações:", error);
-      showToast("Erro ao salvar. Verifique sua conexão.", "error");
-    } else if (!silencioso) {
-      showToast("Alterações salvas", "success");
-    }
-  }, 500);
+  saveTimer = setTimeout(() => (gravando = gravando.then(() => salvarSettings(silencioso))), 500);
 }
 
 /* ============================================================

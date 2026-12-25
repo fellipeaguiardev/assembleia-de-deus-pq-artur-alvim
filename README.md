@@ -70,6 +70,11 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 - **EBD:** trimestres e lições, com importação automática de títulos, datas e referências bíblicas, revisão e publicação.
 - **Biblioteca:** empréstimos com as regras da biblioteca (limite por pessoa, prazo, renovação, suspensão por atraso), fila de espera, mensagens prontas no WhatsApp, acervo com capas, leitores e exportação para planilha.
 - **Departamentos, sobre a igreja, primeira visita, igreja e redes, doações (PIX).**
+- **Duas pessoas no painel ao mesmo tempo:** aparência, página inicial, datas especiais, sobre, primeira
+  visita, igreja e redes ficam num JSON só (tabela `settings`). Ao salvar, o site lê esse JSON na hora e
+  grava só o que mudou naquela tela (`juntarMudancas` em `js/core.js`), então uma pessoa não apaga a
+  mudança da outra, nem uma aba esquecida aberta desfaz o que é mais novo. No mesmo campo, vale quem
+  salvou por último. Testes: `tests/unidade/painel-juntar.test.mjs` e `tests/painel-duas-telas.spec.mjs`.
 - **Entrada protegida:** e-mail e senha **e** confirmação por e-mail (“Liberar acesso” / “Não fui eu”) a cada login.
 - **No celular:** o painel nunca rola para os lados. A área do painel tem `overflow-x: hidden`, e no iPhone o campo de data perde a largura mínima nativa, que passava da tela (`css/admin.css`, `.admin-main` e `.field input[type="date"]`). As grades dos formulários usam `minmax(0, 1fr)`, não `1fr`: com `1fr` a coluna crescia até a largura natural do campo de data e o cartão inteiro passava da borda. **CSS novo no painel:** use `minmax(0, 1fr)` nas colunas de grade. Os campos têm 16 px, então o iPhone não dá zoom ao tocar neles. O toque duplo não dá zoom (`touch-action: manipulation`), mas o zoom de pinça continua, de propósito, para quem enxerga pouco.
 
@@ -1604,8 +1609,8 @@ no site: acrescente a rota na lista `ROTAS` do teste.
 Supabase (configurações, cultos, eventos, vídeos, notícias, podcasts…), todas iguais para todo
 mundo. Agora o site pede um pacote só, `/api/dados` (`api/dados.mjs`), que fica **1 minuto no cache
 da Vercel**: mil pessoas viram ~1 consulta por minuto ao Supabase. Se o pacote falhar, o site faz as
-consultas diretas de sempre. O painel continua lendo tudo fresco; uma mudança feita nele aparece
-para os visitantes em até ~1 minuto. (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
+consultas diretas de sempre. O painel lê tudo direto do banco depois do login; uma mudança feita nele
+aparece para os visitantes em até ~1 minuto. (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
 as imagens de versículo, sem prazo.)
 
 **O teste** (`tests/carga/visitante.js`): cada "pessoa" abre uma página (mais o início, os cultos e
