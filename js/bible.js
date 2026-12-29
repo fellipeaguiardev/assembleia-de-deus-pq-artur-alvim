@@ -446,6 +446,7 @@ function renderBibleLibrary(root) {
       </div>
     </div>
     <div class="container bible-library">
+      ${planoConviteHTML()}
       ${group("AT", "Antigo Testamento")}
       ${group("NT", "Novo Testamento")}
       <p class="bible-empty-filter" id="bibleNoBooks" hidden>Nenhum livro com esse nome. Para abrir uma passagem, digite a referência e toque em “Abrir”.</p>
@@ -630,6 +631,7 @@ function renderBibleChapter(root, book, chapter, verses, verseSpec, titulos = []
             .join("")
           }
         </p>
+        <div id="planoLeitor">${planoLeitorHTML(`${book.code}.${chapter}`)}</div>
         <nav class="bible-nav" aria-label="Capítulos">${navLink(prev, "prev")}${navLink(next, "next")}</nav>
         ${api ? bibleCreditApiHTML(api) : bibleCreditHTML(titulos.length > 0)}
       </article>
@@ -1062,7 +1064,8 @@ function palavraHomeHTML() {
       <p class="palavra-home-text"><span class="bible-skel"></span><span class="bible-skel short"></span></p>
       <span class="palavra-home-ref">&nbsp;</span>
     </a>
-  </section>`;
+  </section>
+  <section class="block tight plano-home" id="planoHome" hidden></section>`; // js/plano.js: só para quem começou um plano
 }
 
 async function initPalavraHome() {

@@ -8,6 +8,7 @@
      ROUTE_META             título e descrição padrão de cada página
      ROUTE_BASES            páginas que existem (o resto é "não encontrada")
      PALAVRA_REFS           lista da Palavra Diária (um versículo por dia)
+     PLANOS                 planos de leitura da Bíblia (/plano)
      spToday()              data de hoje em Brasília (AAAA-MM-DD)
      isoValido(iso)         AAAA-MM-DD que existe (2026-02-31 não passa)
      palavraDia(param)      dia pedido em /palavra/AAAA-MM-DD, ou hoje se
@@ -38,6 +39,7 @@
     cultos: ["Horários dos cultos", "Dias e horários dos cultos e da Escola Bíblica Dominical da AD Belém - Parque Artur Alvim."],
     biblia: ["Bíblia", "Leia a Bíblia Sagrada completa no site, gratuitamente, na tradução Bíblia Livre, e abra a mesma passagem na ARC, ARA, NVI, NTLH ou BKJ."],
     biblioteca: ["Biblioteca dos Jovens", "Livros de teologia, história, filosofia e literatura para emprestar: veja o acervo, a situação de cada livro e peça o seu. Aberta a todos."],
+    plano: ["Plano de leitura", "Leia a Bíblia um pouco por dia: os Evangelhos em 30 dias, o Novo Testamento em 90, Salmos e Provérbios em 60 ou a Bíblia toda em 1 ano."],
     harpa: ["Harpa Cristã", "Os 640 hinos da Harpa Cristã, o hinário das Assembleias de Deus: procure pelo número ou pelo nome e ouça."],
     ebd: ["Escola Bíblica Dominical", "Lição da semana da EBD, referências bíblicas e perguntas para aprofundar o estudo."],
     palavra: ["Palavra Diária", "Um versículo da Bíblia para meditar a cada dia."],
@@ -56,6 +58,15 @@
   // Primeira parte do endereço de cada página que o roteador (js/site.js) conhece.
   // "home" é a página inicial ("/"); "admin" é o painel.
   const ROUTE_BASES = [...Object.keys(ROUTE_META), "admin"];
+
+  // Planos de leitura (/plano/<id>). Os capítulos de cada dia: js/plano-dados.js, gerado
+  // por scripts/gerar-planos.mjs (rode de novo se mudar os dias).
+  const PLANOS = Object.freeze([
+    { id: "evangelhos", nome: "Evangelhos em 30 dias", dias: 30, descricao: "A vida de Jesus contada por Mateus, Marcos, Lucas e João. Bom para começar." },
+    { id: "salmos-proverbios", nome: "Salmos e Provérbios em 60 dias", dias: 60, descricao: "Oração, louvor e sabedoria para o dia a dia." },
+    { id: "novo-testamento", nome: "Novo Testamento em 90 dias", dias: 90, descricao: "De Mateus ao Apocalipse em três meses." },
+    { id: "biblia-em-1-ano", nome: "Bíblia em 1 ano", dias: 365, descricao: "A Bíblia inteira. Todo dia, um trecho do Antigo Testamento e outro do Novo, dos Salmos ou de Provérbios." },
+  ]);
 
   const PALAVRA_REFS = [
     "Salmos 23:1", "João 3:16", "Romanos 8:28", "Filipenses 4:13", "Jeremias 29:11", "Isaías 41:10", "Provérbios 3:5-6",
@@ -199,10 +210,10 @@
 
   // Data da política de privacidade (/privacidade): aparece no topo da página e no e-mail
   // de cada pedido de oração, como registro do consentimento (AUD-123).
-  const PRIVACY_UPDATED = "2026-12-22";
+  const PRIVACY_UPDATED = "2026-12-24";
 
   g.SITE_SHARED = Object.freeze({
-    SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
+    SITE_NAME, HOME_TITLE, ROUTE_META, ROUTE_BASES, PLANOS, PALAVRA_REFS, spToday, isoValido, palavraDia, palavraRefFor,
     chaveLivro, LIVRO_APELIDOS, livroPorNome, SPEC_OK, IMAGEM_VERSAO, PRIVACY_UPDATED, PALAVRA_INICIO,
     esc, semAcento, soDigitos, crc16, pixPayload, agruparPartes,
   });

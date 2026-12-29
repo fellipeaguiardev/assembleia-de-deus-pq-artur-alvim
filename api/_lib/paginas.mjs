@@ -171,6 +171,14 @@ async function metaHarpa(param) {
   return { title: `Hino ${n} — ${t}`, description: `Hino ${n} da Harpa Cristã: ${t}. Ouça e encontre a letra.`, path: `/harpa/${n}` };
 }
 
+// ---------- Plano de leitura (PLANOS, em js/compartilhado.js) ----------
+function metaPlano(param) {
+  if (!param) return { title: S.ROUTE_META.plano[0], description: S.ROUTE_META.plano[1] };
+  const p = S.PLANOS.find((x) => x.id === param);
+  // Os mesmos textos do navegador (js/plano.js).
+  return p ? { title: p.nome, description: p.descricao } : naoAchou("Plano não encontrado", "plano");
+}
+
 // "Salmos 23:1" → { book, cap, spec } usando os nomes do index.json
 async function refPorNome(ref) {
   const m = String(ref).match(/^(.+?)\s+(\d+):(\d+(?:-\d+)?)$/);
@@ -339,6 +347,7 @@ export async function metaDaRota(caminho) {
   else if (base === "eventos") m = await metaEventos();
   else if (base === "ebd") m = await metaEbd(param);
   else if (base === "harpa") m = await metaHarpa(param);
+  else if (base === "plano") m = metaPlano(param);
   else if (base === "biblioteca") m = await metaBiblioteca(param);
   else if (base === "podcast") m = await metaPodcast(param);
   else if (base === "admin") m = { title: "Painel", description: S.ROUTE_META.home[1], noindex: true };
@@ -351,7 +360,7 @@ export async function metaDaRota(caminho) {
 // Quem lê só o HTML (Bing, robôs de IA, leitores de prévia) recebe o título, a descrição
 // e os links das páginas principais. O site (js/site.js) troca este bloco pela página
 // de verdade ao montar; enquanto isso ele fica por baixo da abertura (#splash).
-const LINKS_SERVIDOR = ["cultos", "biblia", "palavra", "harpa", "ebd", "videos", "eventos", "noticias", "podcast", "sobre", "primeira-visita", "departamentos", "doacoes", "oracao"];
+const LINKS_SERVIDOR = ["cultos", "biblia", "palavra", "plano", "harpa", "ebd", "videos", "eventos", "noticias", "podcast", "sobre", "primeira-visita", "departamentos", "doacoes", "oracao"];
 export function conteudoServidor(meta) {
   const h1 = meta.title || S.HOME_TITLE.replace(/ \| .*$/, "");
   const links = LINKS_SERVIDOR.map((b) => `<li><a href="/${b}">${escAttr(S.ROUTE_META[b][0])}</a></li>`).join("");
