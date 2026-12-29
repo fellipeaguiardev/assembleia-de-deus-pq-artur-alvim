@@ -10,6 +10,13 @@
    ============================================================ */
 const PRAYER_TYPES = ["Pedido de oração", "Quero visitar a igreja", "Quero conversar com um pastor", "Outro assunto"];
 const PRAYER_COOLDOWN_MS = 30000;
+// Depois do envio, conforme o assunto (sem a frase aqui, vale a do pedido de oração).
+const PRAYER_RETORNO = {
+  "Quero visitar a igreja": "Vai ser uma alegria receber você.",
+  "Quero conversar com um pastor": "Vamos levar o seu recado ao pastor.",
+  "Outro assunto": "Nossa equipe vai ler a sua mensagem.",
+};
+const prayerRetorno = (tipo) => `${PRAYER_RETORNO[tipo] || "Nossa equipe vai orar por você."} Se você deixou um contato, retornaremos em breve.`;
 
 // level: nível do título "Recebemos sua mensagem", o seguinte ao último título
 // antes do formulário (h2 em /oracao, logo após o h1; h3 sob um h2).
@@ -36,7 +43,7 @@ function prayerFormHTML(selectedType = "", level = 3) {
     <div class="prayer-done">
       <span class="prayer-done-icon">${icon("check", 26)}</span>
       <${h} class="prayer-done-title focus-target" tabindex="-1">Recebemos sua mensagem</${h}>
-      <p>Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.</p>
+      <p>${prayerRetorno(selectedType)}</p>
       <button class="btn btn-ghost btn-sm" type="button" data-onclick="resetPrayer(this)">Enviar outra mensagem</button>
     </div>
   </div>`;
@@ -120,11 +127,13 @@ async function submitPrayer(e) {
     // aria-live (o texto já estava na página e muitos leitores não o leriam):
     // o resto da mensagem é anunciado agora, no sucesso.
     form.inert = true;
+    const retorno = prayerRetorno(fd.get("tipo"));
+    card.querySelector(".prayer-done p").textContent = retorno;
     card.querySelector(".prayer-done-title")?.focus({ preventScroll: true });
-    announce("Nossa equipe vai orar por você. Se você deixou um contato, retornaremos em breve.");
+    announce(retorno);
   } catch (error) {
     console.error("Erro ao enviar formulário:", error);
-    fail("Não foi possível enviar agora. Tente novamente em instantes ou fale conosco pelo WhatsApp.");
+    fail(`Não foi possível enviar agora. Tente novamente em instantes${safeUrl(data.church.whatsapp) ? " ou fale conosco pelo WhatsApp" : ""}.`);
   } finally {
     delete form.dataset.sending;
     btn.disabled = false;
@@ -253,22 +262,13 @@ function googleCalendarUrl({ title, start, end, allDayDate, location, descriptio
   return "https://calendar.google.com/calendar/render?" + p.toString();
 }
 
-// Duração na agenda, em minutos. O evento ou o culto pode ter "duration"
-// (campo opcional nos dados); sem ele, o evento fica com 2 h e o culto com
-// 2 h no domingo e 1h30 nos outros dias, como dura hoje.
-const icsMinutes = (v) => {
-  const n = Math.round(Number(v));
-  return n > 0 && n <= 24 * 60 ? n : 0;
-};
-const serviceMinutes = (day, item) => icsMinutes(item?.duration) || (weekdayIndex(day) === 0 ? 120 : 90);
-
+// A duração na agenda é a mesma do cartão da página inicial: "Quanto dura", em js/core.js.
 function eventCalendarInfo(ev) {
-  const minutes = icsMinutes(ev.duration) || 120;
   return {
     uid: "evento-" + ev.id,
     title: ev.name,
     start: ev.time ? icsLocal(ev.date, ev.time) : null,
-    end: ev.time ? icsLocal(ev.date, ev.time, minutes) : null,
+    end: ev.time ? icsLocal(ev.date, ev.time, eventoMinutos(ev)) : null,
     allDayDate: ev.time ? null : ev.date,
     location: [ev.location, ev.address].filter(Boolean).join(" — ") || data.church.address,
     description: ev.description,
@@ -300,7 +300,7 @@ function serviceCalendarInfo(day, item, monthly = false, hoje = SITE_SHARED.spTo
     uid: `culto-${slugify(day)}-${String(item.time).replace(":", "")}${monthly ? "-mensal" : ""}`,
     title,
     start: icsLocal(date, item.time),
-    end: icsLocal(date, item.time, serviceMinutes(day, item)),
+    end: icsLocal(date, item.time, cultoMinutos(day, item)),
     location: `${data.church.name} — ${data.church.address}`,
     description: monthly && m ? `${title} — ${nthWeekdayLabel(m.week, day)} do mês, às ${item.time}.` : m ? `${title} — ${everyWeekday(day)} às ${item.time} (exceto ${nth} do mês: ${m.name}).` : `${title} — ${everyWeekday(day)} às ${item.time}.`,
     url: location.origin + "/cultos",
@@ -330,7 +330,7 @@ function addHighlightToCalendar() {
       uid: `culto-${dia}-${n.time.replace(":", "")}`,
       title: n.title,
       start: icsLocal(dia, n.time),
-      end: icsLocal(dia, n.time, serviceMinutes(n.day, { name: n.title, time: n.time })),
+      end: icsLocal(dia, n.time, n.minutos),
       location: `${data.church.name} — ${data.church.address}`,
       description: `${n.title} — ${mudancaDia(n.mudanca)}, às ${n.time}.`,
       url: location.origin + "/cultos",

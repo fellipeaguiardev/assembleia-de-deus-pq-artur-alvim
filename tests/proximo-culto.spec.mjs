@@ -27,7 +27,7 @@ test("AUD-37: culto das 19:00 de Brasília é 'Hoje', às 22:00 UTC, mesmo com o
   expect(r.dia).toBe("20");
 });
 
-test("AUD-37: culto das 18:00 ainda é 'atual' até 90 min depois; o das 09:00 já passou e vai para o domingo seguinte", async ({ page }) => {
+test("AUD-37: culto de domingo das 18:00 ainda é 'atual' até 2 h depois; o das 09:00 já passou e vai para o domingo seguinte", async ({ page }) => {
   const r = await page.evaluate(() => {
     data.services = [{ day: "Domingo", items: [{ name: "Culto", time: "18:00" }] }];
     data.events = [];
@@ -48,6 +48,40 @@ test("AUD-36: evento de hoje que já acabou dá lugar ao próximo culto", async 
     return nextHighlight().kind;
   });
   expect(r).toBe("service");
+});
+
+// O cartão da página inicial, minuto a minuto: domingo é 2 h; durante a semana, 1h30.
+test("cartão: 'Acontecendo agora' até o fim do culto e, depois, o próximo", async ({ page }) => {
+  const cartao = (quando) =>
+    page.clock.setFixedTime(new Date(`${quando}:00-03:00`)).then(() =>
+      page.evaluate(() => {
+        data.services = [
+          { day: "Domingo", items: [{ name: "Culto da Família", time: "18:00" }] },
+          { day: "Terça-feira", items: [{ name: "Culto de Ensino", time: "19:30" }] },
+        ];
+        data.events = [];
+        const div = document.createElement("div");
+        div.innerHTML = nextHighlightHTML();
+        return `${div.querySelector("h2").textContent} | ${div.querySelector(".next-meta span").textContent.trim()}`;
+      }),
+    );
+  expect(await cartao("2026-12-20T19:45")).toBe("Culto da Família | Acontecendo agora");
+  expect(await cartao("2026-12-20T20:01")).toBe("Culto de Ensino | Terça-feira · 19:30");
+  expect(await cartao("2026-12-22T20:55")).toBe("Culto de Ensino | Acontecendo agora");
+  expect(await cartao("2026-12-22T21:01")).toBe("Culto da Família | Domingo · 18:00");
+});
+
+test("evento de ontem à noite continua na agenda enquanto não acaba", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T00:30:00-03:00"));
+  const r = await page.evaluate(() => {
+    data.services = [];
+    data.events = [
+      { id: "v", name: "Vigília", date: "2026-12-20", time: "23:00", active: true },
+      { id: "c", name: "Café", date: "2026-12-20", time: "08:00", active: true },
+    ];
+    return [upcomingEvents().map((e) => e.name), nextHighlight().title];
+  });
+  expect(r).toEqual([["Vigília"], "Vigília"]);
 });
 
 test("AUD-96: evento só com endereço mostra o endereço no cartão", async ({ page }) => {

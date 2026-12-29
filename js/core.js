@@ -401,7 +401,8 @@ function activeAnnouncements() {
 function upcomingEvents() {
   const today = SITE_SHARED.spToday(); // "hoje" em Brasília, não no fuso do aparelho (AUD-37)
   return (data.events || [])
-    .filter((e) => e.active !== false && e.date && e.date >= today)
+    // O de ontem à noite continua até acabar, mesmo depois da meia-noite.
+    .filter((e) => e.active !== false && e.date && (e.date >= today || (horaMinuto(e.time) && !eventoAcabou(e))))
     .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
 }
 
@@ -570,6 +571,19 @@ function mudancasDeCulto(de = SITE_SHARED.spToday(), dias = 60) {
     .sort((a, b) => a.data.localeCompare(b.data) || String(a.hora || "99").localeCompare(String(b.hora || "99")));
 }
 
+/* ---------- Quanto dura ----------
+   Culto da semana: 1h30. Culto de domingo e qualquer evento: 2 h. Evento é o da aba
+   Eventos e, nas datas especiais, o culto a mais e o que troca de nome (ex.: Culto da
+   Virada no lugar do Culto Público). "duration" (em minutos, campo opcional nos dados)
+   vale mais que a regra. Usam: o cartão da página inicial e "Adicionar à agenda". */
+const EVENTO_MINUTOS = 120;
+const minutosValidos = (v) => {
+  const n = Math.round(Number(v));
+  return n > 0 && n <= 24 * 60 ? n : 0;
+};
+const cultoMinutos = (day, item) => minutosValidos(item?.duration) || (weekdayIndex(day) === 0 ? 120 : 90);
+const eventoMinutos = (ev) => minutosValidos(ev?.duration) || EVENTO_MINUTOS;
+
 // Os cultos de um dia do calendário (AAAA-MM-DD), já com a troca do mês, o recesso da
 // EBD e as mudanças da data. Quem foi cancelado vem com cancelado: true.
 function cultosDoDia(dia) {
@@ -583,11 +597,12 @@ function cultosDoDia(dia) {
       if (!hm) continue;
       const normal = serviceNameOn(it, civil);
       const m = mudancas.find((x) => x.tipo !== "extra" && x.culto === it.time);
-      const c = { hm, name: normal, baseName: it.name, monthly: normal !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil) };
+      const c = { hm, name: normal, baseName: it.name, monthly: normal !== it.name, time: it.time, day: d.day, with: movedInto(d.day, it, civil), minutos: cultoMinutos(d.day, it) };
       if (m?.tipo === "cancela") Object.assign(c, { cancelado: true, mudanca: m });
       else if (m) {
         const novo = m.confirmar ? null : horaMinuto(m.hora) || hm;
         Object.assign(c, { name: String(m.nome || "").trim() || normal, normal, hm: novo, time: novo || "", mudanca: m });
+        if (c.name !== normal) c.minutos = EVENTO_MINUTOS;
       }
       else if (isEbdService(normal) && ebdEmPausa(dia)) continue; // recesso: não tem aula
       out.push(c);
@@ -595,7 +610,7 @@ function cultosDoDia(dia) {
   }
   for (const m of mudancas.filter((x) => x.tipo === "extra")) {
     const novo = m.confirmar ? null : horaMinuto(m.hora);
-    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", mudanca: m });
+    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", minutos: EVENTO_MINUTOS, mudanca: m });
   }
   return out;
 }
@@ -615,29 +630,29 @@ function mudancaTexto(m) {
 // "Quinta-feira, 31/12"
 const mudancaDia = (m) => capitalize(spFormata(spInstante(m.data, "12:00"), { weekday: "long", day: "2-digit", month: "2-digit" }));
 
-// Próximo culto: o primeiro dos próximos 60 dias que ainda não passou.
+// Próximo culto: o primeiro dos próximos 60 dias que ainda não acabou. Começa em ontem
+// por causa do culto que passa da meia-noite.
 function nextScheduledService(now = new Date()) {
   const hoje = spISO(now);
-  for (let k = 0; k <= 60; k++) {
+  for (let k = -1; k <= 60; k++) {
     const dia = somaDiasISO(hoje, k);
     const lista = cultosDoDia(dia)
       .filter((c) => !c.cancelado)
-      // sem horário ainda: fica depois dos outros do dia
-      .map(({ hm, ...c }) => ({ ...c, date: spInstante(dia, hm || "23:59"), aConfirmar: !hm }))
-      // Considera o culto "atual" até 90 min depois do início.
-      .filter((c) => c.date.getTime() + 90 * 60000 >= now.getTime())
+      // sem horário ainda: fica depois dos outros do dia (e só até o fim do dia)
+      .map(({ hm, ...c }) => ({ ...c, date: spInstante(dia, hm || "23:59"), minutos: hm ? c.minutos : 0, aConfirmar: !hm }))
+      .filter((c) => c.date.getTime() + c.minutos * 60000 > now.getTime())
       .sort((a, b) => a.date - b.date);
     if (lista.length) return lista[0];
   }
   return null;
 }
 
-// Evento com horário que começou há mais de 90 min já não é o "próximo" (AUD-36).
+// Evento com horário que já acabou não é o "próximo" (AUD-36).
 function eventoInstante(ev) {
   return spInstante(ev.date, horaMinuto(ev.time) || "23:59");
 }
 function eventoAcabou(ev, now = Date.now()) {
-  return !!horaMinuto(ev.time) && now - eventoInstante(ev).getTime() > 90 * 60000;
+  return !!horaMinuto(ev.time) && eventoInstante(ev).getTime() + eventoMinutos(ev) * 60000 <= now;
 }
 
 // O que mostrar no card "Próximo culto": o que acontecer primeiro,
@@ -648,12 +663,13 @@ function nextHighlight() {
   const evDate = ev ? eventoInstante(ev) : null;
   if (ev && (!svc || evDate <= svc.date)) {
     // Sem "local", mostra o endereço (AUD-96)
-    return { kind: "event", date: evDate, title: ev.name, time: ev.time, location: ev.location || ev.address, ev };
+    return { kind: "event", date: evDate, minutos: eventoMinutos(ev), title: ev.name, time: ev.time, location: ev.location || ev.address, ev };
   }
   if (svc) {
     return {
       kind: "service",
       date: svc.date,
+      minutos: svc.minutos,
       title: svc.name,
       baseName: svc.baseName,
       monthly: svc.monthly,
@@ -816,6 +832,17 @@ function mergeHomeSections(saved) {
     result.splice(at, 0, { ...def });
   });
   return result;
+}
+
+// As configurações (SETTINGS_KEYS) como estão no banco, completadas com o padrão do que falta.
+function settingsComPadrao(saved) {
+  const out = {};
+  for (const k of SETTINGS_KEYS) {
+    if (k === "homeSections") out[k] = mergeHomeSections(saved[k]);
+    else if (Array.isArray(defaultData[k])) out[k] = Array.isArray(saved[k]) ? saved[k] : [];
+    else out[k] = { ...structuredClone(defaultData[k]), ...(saved[k] || {}) };
+  }
+  return out;
 }
 
 const mapEvent = (ev) => ({ ...ev, mapsUrl: ev.maps_url || ev.mapsUrl || "", active: ev.active !== false });
@@ -1097,11 +1124,37 @@ async function dadosEmCache() {
   }
 }
 
-async function loadData() {
+/* O pacote pode ser uma cópia antiga: depois de 1 min, a Vercel entrega a que tem, na hora, e só
+   então renova (AUD-43). Ninguém espera, mas quem abrisse o site pelo aviso "o culto mudou" veria
+   o horário de antes. Com mais de 2 min de idade, o site pede de novo logo em seguida e, se algo
+   mudou, a página se atualiza sozinha. */
+const PACOTE_VELHO_MS = 2 * 60000;
+const PAGINAS_QUE_SE_ATUALIZAM = ["home", "cultos", "eventos", "noticias", "videos", "podcast"];
+
+// Com uma janela ou o menu aberto, ou com algo escrito num campo, a página fica como está.
+const podeTrocarPagina = () =>
+  PAGINAS_QUE_SE_ATUALIZAM.includes(currentRoute()) &&
+  !document.querySelector("[data-modal], #mobileMenu.open") &&
+  ![...document.querySelectorAll("#siteRoot input, #siteRoot textarea")].some((c) => c === document.activeElement || (c.type !== "checkbox" && c.value));
+
+async function atualizarPacoteVelho(pacote, buscar = dadosEmCache, espera = 2500) {
+  if (!(Date.now() - Date.parse(pacote?.geradoEm || "") > PACOTE_VELHO_MS)) return;
+  let novo = null;
+  for (let i = 0; i < 3 && (!novo || novo.geradoEm === pacote.geradoEm); i++) {
+    await new Promise((ok) => setTimeout(ok, espera)); // o tempo de a Vercel renovar
+    novo = await buscar();
+  }
+  const conteudo = (p) => JSON.stringify({ ...p, geradoEm: "" });
+  if (novo && conteudo(novo) !== conteudo(pacote) && podeTrocarPagina()) await loadData(novo);
+}
+
+// pronto: um pacote que já veio (atualizarPacoteVelho); sem ele, busca.
+async function loadData(pronto = null) {
   // Sem conexão: abre na hora com a última cópia salva. (A biblioteca do
   // Supabase tentaria de novo por vários segundos antes de desistir.)
   if (navigator.onLine === false && hasSnapshot()) {
     restoreSnapshot();
+    settingsBase = copiaSettings();
     storageReady = true;
     applyTheme();
     renderSite();
@@ -1118,7 +1171,7 @@ async function loadData() {
     // O que todo visitante pede igual vem num pacote só, do cache da Vercel
     // (/api/dados, 1 min): o Supabase não recebe 9 consultas por visita. Se o
     // pacote falhar (ou faltar alguma parte), faz a consulta direta de sempre.
-    const pacote = (pacoteDados = await dadosEmCache());
+    const pacote = (pacoteDados = pronto || (await dadosEmCache()));
     const doPacote = (chave, consulta) => (pacote?.[chave] && !pacote[chave].error ? Promise.resolve(pacote[chave]) : consulta());
     const lista = (tabela, chave) => (fullNow === tabela ? listQuery(tabela, true) : doPacote(chave, () => listQuery(tabela, false)));
     const [settings, events, videos, services, announcements, ministries, news, donationTypes, podcasts] =
@@ -1151,20 +1204,9 @@ async function loadData() {
     if (saved) {
       data = {
         ...structuredClone(defaultData),
-        theme: { ...defaultData.theme, ...(saved.theme || {}) },
-        church: { ...defaultData.church, ...(saved.church || {}) },
-        hero: { ...defaultData.hero, ...(saved.hero || {}) },
-        about: { ...defaultData.about, ...(saved.about || {}) },
-        firstVisit: { ...defaultData.firstVisit, ...(saved.firstVisit || {}) },
-        ebdSync: { ...defaultData.ebdSync, ...(saved.ebdSync || {}) },
-        ebdAviso: { ...defaultData.ebdAviso, ...(saved.ebdAviso || {}) },
-        cultosDatas: Array.isArray(saved.cultosDatas) ? saved.cultosDatas : [],
-        library: { ...defaultData.library, ...(saved.library || {}) },
-        socials: { ...defaultData.socials, ...(saved.socials || {}) },
-        donations: { ...defaultData.donations, ...(saved.donations || {}) },
+        ...settingsComPadrao(saved),
         // Cópia antiga (até 12/2026): só se a tabela falhar, e só os tipos ativos
         donationTypes: (saved.donationTypes || []).filter((t) => t && t.active !== false),
-        homeSections: mergeHomeSections(saved.homeSections),
         // Usados só se a tabela correspondente falhar ao carregar.
         services: saved.services || defaultData.services,
         events: saved.events || [],
@@ -1195,9 +1237,11 @@ async function loadData() {
     restoreSnapshot();
   }
 
+  settingsBase = copiaSettings();
   storageReady = true;
   applyTheme();
   renderSite();
+  if (!pronto) atualizarPacoteVelho(pacoteDados);
 }
 
 /* ---------- Cópia local para abrir sem internet ----------
@@ -1281,8 +1325,29 @@ async function loadAdminOnlyData() {
   [news.data && "news", podcasts.data && "podcasts", videos.data && "videos"].filter(Boolean).forEach((t) => fullLists.add(t));
 }
 
+// O site abre com o pacote de /api/dados, que pode ser uma cópia de horas atrás (AUD-43).
+// Depois do login, o painel relê do banco as configurações e a programação dos cultos.
+async function loadAdminSettings() {
+  const [settings, services] = await Promise.all([
+    db("settings").select("data").eq("id", "main").maybeSingle(),
+    db("services").select("*"),
+  ]);
+  if (settings.data?.data) {
+    Object.assign(data, settingsComPadrao(settings.data.data));
+    settingsBase = copiaSettings();
+    applyTheme();
+  }
+  if (services.data) data.services = services.data.map(mapService).sort(byWeekday);
+}
+
 /* ============================================================
    SALVAR CONFIGURAÇÕES (tabela settings)
+   ------------------------------------------------------------
+   As configurações são um JSON só, numa linha só. Com duas pessoas no painel, ou uma aba
+   aberta desde ontem, mandar o JSON inteiro da tela apagaria o que a outra mudou. Por isso
+   a gravação lê a linha na hora e junta três versões: como estava quando esta tela leu
+   (settingsBase), como está na tela e como está no banco. Só entra o que mudou aqui; se as
+   duas mexeram no mesmo campo, vale quem salvou por último.
    ============================================================ */
 function settingsPayload() {
   const out = {};
@@ -1290,7 +1355,65 @@ function settingsPayload() {
   return out;
 }
 
+const copiaSettings = () => JSON.parse(JSON.stringify(settingsPayload()));
+let settingsBase = {};
+
+const ehObjeto = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const temId = (v) => Array.isArray(v) && v.every((x) => ehObjeto(x) && x.id != null);
+
+// Mesmo conteúdo, sem ligar para a ordem dos campos (o Postgres reordena o jsonb).
+function mesmoConteudo(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const campos = Object.keys(a);
+  return campos.length === Object.keys(b).length && campos.every((k) => k in b && mesmoConteudo(a[k], b[k]));
+}
+
+// undefined = o campo (ou o item da lista) não existe nessa versão; devolvido, ele sai.
+function juntarMudancas(base, tela, banco) {
+  if (mesmoConteudo(tela, base)) return banco; // aqui ninguém mexeu
+  if (mesmoConteudo(banco, base)) return tela; // só aqui mexeram
+  if (ehObjeto(tela) && ehObjeto(banco)) {
+    const de = ehObjeto(base) ? base : {};
+    const campos = new Set([...Object.keys(banco), ...Object.keys(tela)]);
+    return Object.fromEntries([...campos].map((k) => [k, juntarMudancas(de[k], tela[k], banco[k])]).filter(([, v]) => v !== undefined));
+  }
+  if (temId(tela) && temId(banco) && temId(base)) {
+    const [b, t, d] = [base, tela, banco].map((lista) => new Map(lista.map((x) => [x.id, x])));
+    const ordem = (lista) => lista.map((x) => x.id).filter((id) => b.has(id) && t.has(id));
+    const mudeiAOrdem = !mesmoConteudo(ordem(tela), ordem(base));
+    const ids = new Set((mudeiAOrdem ? [...tela, ...banco] : [...banco, ...tela]).map((x) => x.id));
+    return [...ids].map((id) => juntarMudancas(b.get(id), t.get(id), d.get(id))).filter((x) => x !== undefined);
+  }
+  return tela; // o mesmo campo (ou uma lista sem id) mudou nos dois lados
+}
+
+// Devolve { error } ou { novidades }: true se o banco tinha mudanças que esta tela não mostra.
+async function gravarSettings() {
+  const tela = copiaSettings();
+  const lido = await db("settings").select("data").eq("id", "main").maybeSingle();
+  if (lido.error) return { error: lido.error };
+  const junto = juntarMudancas(settingsBase, tela, settingsComPadrao(lido.data?.data || {}));
+  const { error } = await db("settings").upsert({ id: "main", data: junto }, { onConflict: "id" });
+  if (error) return { error };
+  settingsBase = tela; // e não "junto": o que veio de fora não está na tela, e não pode parecer apagado aqui
+  return { novidades: !mesmoConteudo(junto, tela) };
+}
+
+async function salvarSettings(silencioso) {
+  try {
+    if (!(await adminEnsureAccess())) return;
+    const { error, novidades } = await gravarSettings();
+    if (error) throw error;
+    if (!silencioso) showToast(novidades ? "Alterações salvas. O painel também foi mudado em outro aparelho: recarregue a página para ver." : "Alterações salvas", "success");
+  } catch (e) {
+    console.error("Erro ao salvar configurações:", e);
+    showToast("Erro ao salvar. Verifique sua conexão.", "error");
+  }
+}
+
 let saveTimer = null;
+let gravando = Promise.resolve(); // uma gravação de cada vez, na ordem
 
 // Aplica a mudança na tela e salva as configurações com debounce.
 // rerenderAdmin: true só quando a estrutura do painel muda (ex.: reordenar).
@@ -1301,16 +1424,7 @@ function persist({ rerenderAdmin = false, silencioso = false } = {}) {
   if (rerenderAdmin && isAdminOpen()) renderAdmin();
 
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    if (!(await adminEnsureAccess())) return;
-    const { error } = await db("settings").upsert({ id: "main", data: settingsPayload() }, { onConflict: "id" });
-    if (error) {
-      console.error("Erro ao salvar configurações:", error);
-      showToast("Erro ao salvar. Verifique sua conexão.", "error");
-    } else if (!silencioso) {
-      showToast("Alterações salvas", "success");
-    }
-  }, 500);
+  saveTimer = setTimeout(() => (gravando = gravando.then(() => salvarSettings(silencioso))), 500);
 }
 
 /* ============================================================

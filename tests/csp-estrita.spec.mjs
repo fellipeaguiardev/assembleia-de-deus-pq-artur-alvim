@@ -53,6 +53,7 @@ test("botões, campos e formulários funcionam pelas ações (data-on…)", asyn
   await page.locator("label.a11y-size").nth(1).click(); // o rótulo visível ("Grande")
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("acessibilidade") || "{}").texto)).toBe(1);
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-modal]")).toHaveCount(0); // fechar a janela também mexe no histórico
 
   // Bíblia: tocar num versículo marca (onclick) e o filtro de livros responde ao digitar (oninput).
   await page.goto("/biblia/joao/3");

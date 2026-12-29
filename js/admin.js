@@ -137,7 +137,7 @@ async function adminCheckAccess({ request = true } = {}) {
     if (first) {
       adminPapel = await adminLerPapel();
       if (adminPapel === "biblioteca") adminTab = "biblioteca";
-      else await loadAdminOnlyData();
+      else await Promise.all([loadAdminOnlyData(), loadAdminSettings()]);
     }
     return;
   }

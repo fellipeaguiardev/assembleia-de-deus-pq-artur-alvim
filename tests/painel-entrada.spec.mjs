@@ -34,8 +34,13 @@ test("AUD-88: sem internet, /admin avisa que o painel precisa de internet", asyn
   await context.setOffline(false);
 });
 
-test("AUD-88: se o código do painel não baixar, o aviso aparece em vez da página inicial", async ({ page }) => {
-  await page.route(/\/js\/admin\.js/, (r) => r.abort());
-  await page.goto("/admin");
-  await expect(page.getByText("O painel precisa de internet")).toBeVisible();
+test.describe("sem o service worker", () => {
+  // Com ele no ar, quem baixa o js/admin.js é ele, e o page.route não vê (nem barra) o pedido.
+  test.use({ serviceWorkers: "block" });
+
+  test("AUD-88: se o código do painel não baixar, o aviso aparece em vez da página inicial", async ({ page }) => {
+    await page.route(/\/js\/admin\.js/, (r) => r.abort());
+    await page.goto("/admin");
+    await expect(page.getByText("O painel precisa de internet")).toBeVisible();
+  });
 });

@@ -2849,6 +2849,9 @@ body.modal-open {
 .fv-topic p {
   color: var(--c-text-soft);
 }
+#recado {
+  scroll-margin-top: calc(var(--header-h) + 20px);
+}
 .fv-form-note {
   margin: -16px 0 22px;
   color: var(--c-text-soft);

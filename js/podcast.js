@@ -212,11 +212,11 @@ function episodeSourceHTML(p, source) {
     </div>`;
 }
 
-function openPodcastModal(id) {
+// daRota: a página abriu direto em /podcast/<id> (afterRoute, em js/site.js).
+function openPodcastModal(id, daRota = false) {
   const p = findEpisode(id);
   if (!p) return;
   const sources = episodeSources(p);
-  if (routeBase(currentRoute()) === "podcast") history.replaceState(history.state, "", "/podcast/" + encodeURIComponent(p.id));
   openModal(
     `
     <div class="episode-modal">
@@ -246,8 +246,10 @@ function openPodcastModal(id) {
       <div id="episodeResumo"></div>
       ${p.description ? `<div class="episode-desc">${esc(p.description).replace(/\n/g, "<br>")}</div>` : ""}
     </div>`,
-    { className: "modal-episode", label: p.title },
+    { className: "modal-episode", label: p.title, daRota },
   );
+  // Depois de abrir: o endereço do episódio fica na entrada da janela, e a lista guarda o dela.
+  if (routeBase(currentRoute()) === "podcast") history.replaceState(history.state, "", "/podcast/" + encodeURIComponent(p.id));
   mostrarResumo(p.id);
 }
 

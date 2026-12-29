@@ -32,7 +32,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 
 | | |
 | --- | --- |
-| **Cultos e agenda** | Programação semanal com o **próximo culto calculado sozinho** (inclusive a Ceia do Senhor no 3º domingo do mês, quando a lição da EBD passa para o Culto de Ensino de terça; o aviso "na terça após o 3º domingo do mês, com a lição da EBD" só aparece na segunda e na terça depois desse domingo, até 23:59 de Brasília: `movedNoteActive` em `js/core.js`), eventos, avisos e notícias. Qualquer culto ou evento vai para a agenda do celular (.ics / Google Agenda) com um toque. |
+| **Cultos e agenda** | Programação semanal com o **próximo culto calculado sozinho** (inclusive a Ceia do Senhor no 3º domingo do mês, quando a lição da EBD passa para o Culto de Ensino de terça; o aviso "na terça após o 3º domingo do mês, com a lição da EBD" só aparece na segunda e na terça depois desse domingo, até 23:59 de Brasília: `movedNoteActive` em `js/core.js`), eventos, avisos e notícias. O cartão mostra "Acontecendo agora" enquanto o culto dura: **1h30 durante a semana e 2 h no domingo e em qualquer evento**, inclusive o culto a mais ou de nome novo de uma data especial (`cultoMinutos` e `eventoMinutos` em `js/core.js`). Qualquer culto ou evento vai para a agenda do celular (.ics / Google Agenda) com um toque, com essa mesma duração. |
 | **Bíblia Sagrada** | Bíblia completa no site (Bíblia Livre), busca por livro ou referência ("Jo 3.16", "Sl 23"), seleção de versículos para copiar, compartilhar ou gerar link, tamanho de letra e tema escuro, "continuar de onde parei" e leitura offline. O botão **Outras versões** troca para até 3 versões da API.Bible (NVT, NAA, ARC…) aqui mesmo, ou abre a passagem no Bíblia Online. |
 | **Palavra Diária** | Um versículo por dia para meditar, com os dias anteriores. |
 | **Modo ouvir** | Lê em voz alta a Bíblia, a lição da EBD, a Palavra Diária e as notícias com a voz do próprio aparelho, com velocidade, destaque do trecho e continuação no próximo capítulo. |
@@ -40,7 +40,7 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 | **Harpa Cristã** | Índice dos 640 hinos com busca por número ou nome, "Meus hinos" no aparelho e atalhos para ouvir e ver a letra. |
 | **Biblioteca dos Jovens** | Acervo com busca e categorias, situação de cada livro (disponível, emprestado com data de volta, reservado), sinopse e pedido "Quero este livro" ou "Entrar na fila de espera". |
 | **Vídeos e podcast** | Cultos e lives do YouTube atualizados sozinhos, busca e filtros, botão "Ao vivo" e player de podcast que continua tocando enquanto se navega, com velocidade 1x / 1,25x / 1,5x / 2x (também no celular; a escolha fica guardada no aparelho). |
-| **Comunidade** | Pedido de oração e contato (chega por e-mail à equipe), primeira visita (horários, endereço, como chegar, e o botão **"Convidar um amigo"**, que manda pelo WhatsApp um convite pronto com os cultos e a EBD, o endereço, o mapa, o "Como chegar" se tiver até 220 letras e o link da página: `conviteVisitaTexto` em `js/site.js`), departamentos, história e liderança da igreja e ofertas por PIX com QR Code. |
+| **Comunidade** | Pedido de oração e contato (chega por e-mail à equipe), primeira visita (horários, endereço, como chegar, "Fale com a recepção" pelo WhatsApp ou telefone do painel, ou, sem eles, pelo formulário da própria página, e o botão **"Convidar um amigo"**, que manda pelo WhatsApp um convite pronto com os cultos e a EBD, o endereço, o mapa, o "Como chegar" se tiver até 220 letras e o link da página: `conviteVisitaTexto` em `js/site.js`), departamentos, história e liderança da igreja e ofertas por PIX com QR Code. |
 | **Acessibilidade** | Botão com o bonequinho no topo (e link no rodapé): **tamanho da letra** em 4 níveis, **aparência** (automático, claro ou escuro: o site tem **tema escuro** próprio), **alto contraste**, **parar animações**, **tradutor de Libras** (VLibras, do Governo Federal) e **legendas** automáticas nos vídeos do YouTube. As escolhas ficam no aparelho. Detalhes em [Acessibilidade](#acessibilidade). |
 | **App e privacidade** | App instalável (PWA) com atalhos, abertura animada com o brasão montado em formas geométricas (na primeira visita), aviso de versão nova, política de privacidade (LGPD) e conteúdos de terceiros (YouTube, Spotify, Maps) só com permissão. |
 
@@ -70,6 +70,11 @@ lições, livros, vídeos, cores) é editado pela equipe num **painel administra
 - **EBD:** trimestres e lições, com importação automática de títulos, datas e referências bíblicas, revisão e publicação.
 - **Biblioteca:** empréstimos com as regras da biblioteca (limite por pessoa, prazo, renovação, suspensão por atraso), fila de espera, mensagens prontas no WhatsApp, acervo com capas, leitores e exportação para planilha.
 - **Departamentos, sobre a igreja, primeira visita, igreja e redes, doações (PIX).**
+- **Duas pessoas no painel ao mesmo tempo:** aparência, página inicial, datas especiais, sobre, primeira
+  visita, igreja e redes ficam num JSON só (tabela `settings`). Ao salvar, o site lê esse JSON na hora e
+  grava só o que mudou naquela tela (`juntarMudancas` em `js/core.js`), então uma pessoa não apaga a
+  mudança da outra, nem uma aba esquecida aberta desfaz o que é mais novo. No mesmo campo, vale quem
+  salvou por último. Testes: `tests/unidade/painel-juntar.test.mjs` e `tests/painel-duas-telas.spec.mjs`.
 - **Entrada protegida:** e-mail e senha **e** confirmação por e-mail (“Liberar acesso” / “Não fui eu”) a cada login.
 - **No celular:** o painel nunca rola para os lados. A área do painel tem `overflow-x: hidden`, e no iPhone o campo de data perde a largura mínima nativa, que passava da tela (`css/admin.css`, `.admin-main` e `.field input[type="date"]`). As grades dos formulários usam `minmax(0, 1fr)`, não `1fr`: com `1fr` a coluna crescia até a largura natural do campo de data e o cartão inteiro passava da borda. **CSS novo no painel:** use `minmax(0, 1fr)` nas colunas de grade. Os campos têm 16 px, então o iPhone não dá zoom ao tocar neles. O toque duplo não dá zoom (`touch-action: manipulation`), mas o zoom de pinça continua, de propósito, para quem enxerga pouco.
 
@@ -734,6 +739,10 @@ tanto no modo normal quanto com alto contraste e letra "Muito grande". Para isso
   - Quem chegou por link direto (Google, WhatsApp) não tem página anterior: o botão sobe um nível
     (`paginaDeCima`), por exemplo `/biblia/joao/3` → `/biblia/joao` e lição da EBD → trimestre → `/ebd`.
   - O logo do topo tem a dica "Ir para a página inicial".
+- **Voltar do celular com uma janela aberta**: vídeo, episódio, foto ampliada ou menu ☰ contam como
+  uma entrada a mais no histórico (`acertarHistorico` em `js/site.js`). O voltar do Android, ou o
+  gesto do iPhone, fecha só o que está por cima; fechar no X tira a entrada junto. Quem abre uma
+  janela é sempre `openModal`, então janela nova já funciona assim. Teste: `tests/voltar-celular.spec.mjs`.
 - **Foco ao trocar de página**: depois de cada navegação interna, o foco vai para o `h1` da página
   (sem contorno), para o leitor de tela anunciar a página nova; sem `h1`, para o `<main>`. Em link de
   versículo ou de doação, vai para o alvo da rolagem. Páginas que carregam o conteúdo depois (Bíblia,
@@ -1600,8 +1609,11 @@ no site: acrescente a rota na lista `ROTAS` do teste.
 Supabase (configurações, cultos, eventos, vídeos, notícias, podcasts…), todas iguais para todo
 mundo. Agora o site pede um pacote só, `/api/dados` (`api/dados.mjs`), que fica **1 minuto no cache
 da Vercel**: mil pessoas viram ~1 consulta por minuto ao Supabase. Se o pacote falhar, o site faz as
-consultas diretas de sempre. O painel continua lendo tudo fresco; uma mudança feita nele aparece
-para os visitantes em até ~1 minuto. (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
+consultas diretas de sempre. O painel lê tudo direto do banco depois do login; uma mudança feita nele
+aparece para os visitantes em até ~1 minuto. Depois de um tempo sem visitas, a primeira pessoa ainda
+recebe a cópia antiga (a Vercel entrega na hora e renova em seguida): o site percebe pela hora do
+pacote, pede de novo e se atualiza sozinho em poucos segundos (`atualizarPacoteVelho` em `js/core.js`;
+teste em `tests/pacote-velho.spec.mjs`). (Também ficam no cache: as páginas, 5 min; o "ao vivo", 1 min;
 as imagens de versículo, sem prazo.)
 
 **O teste** (`tests/carga/visitante.js`): cada "pessoa" abre uma página (mais o início, os cultos e
