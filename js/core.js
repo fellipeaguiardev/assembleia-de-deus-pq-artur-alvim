@@ -582,7 +582,14 @@ const minutosValidos = (v) => {
   return n > 0 && n <= 24 * 60 ? n : 0;
 };
 const cultoMinutos = (day, item) => minutosValidos(item?.duration) || (weekdayIndex(day) === 0 ? 120 : 90);
-const eventoMinutos = (ev) => minutosValidos(ev?.duration) || EVENTO_MINUTOS;
+// Na noite de 31/12 (a partir das 20:00), o culto vai pelo menos até a meia-noite.
+function minutosDaNoite(dia, hora) {
+  const hm = horaMinuto(hora);
+  if (!hm || hm < "20:00" || !String(dia || "").endsWith("-12-31")) return EVENTO_MINUTOS;
+  const [h, m] = hm.split(":").map(Number);
+  return Math.max(EVENTO_MINUTOS, 24 * 60 - h * 60 - m);
+}
+const eventoMinutos = (ev) => minutosValidos(ev?.duration) || minutosDaNoite(ev?.date, ev?.time);
 
 // Os cultos de um dia do calendário (AAAA-MM-DD), já com a troca do mês, o recesso da
 // EBD e as mudanças da data. Quem foi cancelado vem com cancelado: true.
@@ -602,7 +609,7 @@ function cultosDoDia(dia) {
       else if (m) {
         const novo = m.confirmar ? null : horaMinuto(m.hora) || hm;
         Object.assign(c, { name: String(m.nome || "").trim() || normal, normal, hm: novo, time: novo || "", mudanca: m });
-        if (c.name !== normal) c.minutos = EVENTO_MINUTOS;
+        if (c.name !== normal) c.minutos = minutosDaNoite(dia, novo);
       }
       else if (isEbdService(normal) && ebdEmPausa(dia)) continue; // recesso: não tem aula
       out.push(c);
@@ -610,7 +617,7 @@ function cultosDoDia(dia) {
   }
   for (const m of mudancas.filter((x) => x.tipo === "extra")) {
     const novo = m.confirmar ? null : horaMinuto(m.hora);
-    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", minutos: EVENTO_MINUTOS, mudanca: m });
+    out.push({ hm: novo, name: m.nome.trim(), baseName: m.nome.trim(), monthly: false, time: novo || "", day: "", with: "", minutos: minutosDaNoite(dia, novo), mudanca: m });
   }
   return out;
 }

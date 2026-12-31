@@ -133,6 +133,17 @@ test("duração: o Culto da Virada dura 2 h, mesmo no lugar do culto da quinta",
   assert.equal(proximo("2026-12-31T19:30").nome, "Escola Bíblica Dominical");
 });
 
+test("duração: na noite de 31/12, culto e evento vão pelo menos até a meia-noite", () => {
+  datas([{ ...VIRADA, confirmar: false, hora: "21:00" }]);
+  assert.equal(proximo("2026-12-31T23:59").nome, "Culto da Virada");
+  assert.equal(proximo("2027-01-01T00:00").nome, "Escola Bíblica Dominical");
+  const min = (date, time) => js(`eventoMinutos(${JSON.stringify({ date, time })})`);
+  assert.equal(min("2026-12-31", "21:00"), 180);
+  assert.equal(min("2026-12-31", "23:00"), 120);
+  assert.equal(min("2026-12-31", "10:00"), 120); // de dia, a regra é a de sempre
+  assert.equal(min("2026-12-30", "21:00"), 120);
+});
+
 test("duração: culto que passa da meia-noite continua o atual no dia seguinte", () => {
   datas([{ id: "a", data: "2027-01-01", tipo: "extra", nome: "Vigília", hora: "23:00" }]);
   assert.equal(proximo("2027-01-02T00:59").nome, "Vigília");
